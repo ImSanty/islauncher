@@ -75,18 +75,18 @@ El original comparte datos/protocolos con servidores externos y usuarios existen
 
 - [x] **T0.1** (2026-11-20) Crear estructura Gradle multi-módulo (`app`, `core`), `settings.gradle`, Java 21 toolchain, plugin `org.openjfx.javafxplugin`.
 - [x] **T0.2** (2026-11-20) Clase `Main` mínima con Stage vacío; `core` sin dependencias de JavaFX. (Gradle 9, toolchain 21 vía foojay, JDK 25 local)
-- [~] **T0.3** Tarea Gradle `jpackage` custom vía `java -m jdk.jpackage/jdk.jpackage.internal.Main`: `jpackageAppImage`, `jpackageMsi`, `jpackageExe`; icon `.ico` copiado. (pendiente verificación T0.3- checklist)
-- [~] **T0.4** Runtime `jlink` con JavaFX modules (`javafx.controls`, `javafx.fxml`, `javafx.graphics`) → app auto-contenido. (tarea `jlinkRuntime` creada; pendiente verificación)
+- [x] **T0.3** (2026-11-20) Tarea Gradle `jpackage` custom invocando `jpackage.exe` del toolchain JDK 21 (`--runtime-image` es el flag correcto, no `--runtime`): `jpackageAppImage`, `jpackageMsi`, `jpackageExe`; icon `.ico` copiado. App-image verificado; MSI/EXE pendientes de WiX (T0.5).
+- [x] **T0.4** (2026-11-20) Runtime `jlink` (módulo `jdk.jlink/jdk.tools.jlink.internal.Main` en JDK 21) con JavaFX (`javafx.controls/fxml/graphics` + base) → app auto-contenido. Verificado: exe del app-image arranca sin JAVA_HOME.
 - [ ] **T0.5** Instalar/verificar WiX 3.14 (requerido por jpackage msi/exe) en la máquina de dev. **Confirmado ausente (2026-11-20); pendiente instalar.**
 - [x] **T0.6** (2026-11-20) Copiar activos visuales del original a `app/src/main/resources` (icon, pngs, svgs, fuentes) y definir layout de resources. Nota: woff2 se copia raw; conversión a ttf en T5.2.
 - [x] **T0.7** (2026-11-20) README + CLAUDE.md inicial del nuevo repo; git init; `.gitignore` (build/, runtime/).
 - [~] **T0.8** CI básico (GitHub Actions): `build` + `jpackage` para Windows x64. (workflow creado; pendiente primer run verde)
 
 **Verificación Fase 0:**
-- [ ] `gradlew build` sin errores.
-- [ ] `gradlew jpackageAppImage` → carpeta app-image con `VoxeliteLauncher.exe` que arranca sin Java instalado.
-- [ ] `gradlew jpackageMsi` y `gradlew jpackageExe` → instaladores que se instalan y lanzan la app.
-- [ ] CI verde.
+- [x] (2026-11-20) `gradlew build` sin errores + SmokeTest PASSED.
+- [x] (2026-11-20) `gradlew jpackageAppImage` → app-image con `VoxeliteLauncher.exe` que arranca con su runtime jlink propio (JAVA_HOME no requerido; verificado con tasklist).
+- [~] `gradlew jpackageMsi` y `gradlew jpackageExe` → instaladores que se instalan y lanzan la app. **Tareas creadas; bloqueadas por WiX 3.14 (T0.5).**
+- [ ] CI verde (primer push).
 - [ ] Cerrar D-1 a D-7.
 
 ## Fase 1 — Fundamentos de core

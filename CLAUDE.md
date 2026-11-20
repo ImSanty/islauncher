@@ -22,7 +22,9 @@ Port de VoxeliteLauncher (Electron, `C:\Cosas\Dev\VoxeliteLauncher` — repo de 
 - Toolchain Java 21 (auto-descargado), JavaFX 21.0.4 vía `org.openjfx.javafxplugin`.
 - `gradlew build` / `run` / `jpackageAppImage` / `jpackageMsi` / `jpackageExe`.
 - MSI/EXE requieren WiX 3.14. El runtime jlink se arma en `app/build/runtime` (módulos: javafx.controls/fxml/graphics, java.net.http, java.xml, java.logging).
-- jpackage se invoca vía `java -m jdk.jpackage/jdk.jpackage.internal.Main` (respeta el toolchain, funciona sin JAVA_HOME global).
+- jpackage se invoca vía `jpackage.exe` del toolchain JDK 21 (se deriva de la ruta del `java.exe`; el flag es `--runtime-image`, no `--runtime`). El jar principal debe llamarse exactamente `app.jar` en el `--input` (`archiveFileName` fijo).
+- jlink se invoca vía `java -m jdk.jlink/jdk.tools.jlink.internal.Main` (NO `jdk.jtools` — el módulo cambió en 21.0.11).
+- **GRADLE_USER_HOME**: el path del usuario contiene `ü` (SantiAgüero), que rompe el worker daemon de Gradle. Usar `GRADLE_USER_HOME="C:/gradle_home"` para builds (en CI no aplica; los runners no tienen unicode).
 - `--win-upgrade-code` fijo en `app/build.gradle` (6F2B1C9A-…) — el MSI de release se actualiza in-place; no cambiar.
 
 ## Traps
