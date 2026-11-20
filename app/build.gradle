@@ -16,6 +16,10 @@ application {
     mainClass = 'dev.voxelite.launcher.LauncherApp'
 }
 
+tasks.named('jar') {
+    archiveFileName = 'app.jar'
+}
+
 def javaVersion = 21
 def upgradeCode = '6F2B1C9A-7D34-4E8F-9A21-C5B8E0D6F43A'
 def appName = 'VoxeliteLauncher'
@@ -24,6 +28,10 @@ def mainClass = 'dev.voxelite.launcher.LauncherApp'
 
 def javaLauncher = javaToolchains.launcherFor {
     languageVersion = JavaLanguageVersion.of(javaVersion)
+}
+// jpackage.exe al lado del java.exe del toolchain (jpackage interno como módulo no es estable por release)
+def jpackageExe = {
+    new File(javaLauncher.get().executablePath.asFile.parent, 'jpackage.exe').absolutePath
 }
 
 def runtimeDir = layout.buildDirectory.dir('runtime')
@@ -60,7 +68,7 @@ tasks.register('jlinkRuntime') {
             configurations.runtimeClasspath.files.toList()).join(File.pathSeparator)
         execTool([
             javaLauncher.get().executablePath.asFile.absolutePath,
-            '-m', 'jdk.jtools/jdk.jlink.JLink',
+            '-m', 'jdk.jlink/jdk.tools.jlink.internal.Main',
             '--module-path', modulePath,
             '--add-modules', 'javafx.controls,javafx.fxml,javafx.graphics,java.net.http,java.xml,java.logging',
             '--strip-debug',
@@ -76,8 +84,7 @@ def runJpackage = { String type ->
     def inDir = jpackageInputDir.get().asFile
     outDir.mkdirs()
     execTool([
-        javaLauncher.get().executablePath.asFile.absolutePath,
-        '-m', 'jdk.jpackage/jdk.jpackage.internal.Main',
+        jpackageExe(),
         '--type', type,
         '--name', appName,
         '--input', inDir.absolutePath,
@@ -86,8 +93,8 @@ def runJpackage = { String type ->
         '--dest', outDir.absolutePath,
         '--java-options', "-Dapp.version=${project.version}".toString(),
         '--icon', iconPath,
-        (type == 'app-image' ? ['--runtime', runtimeDir.get().asFile.absolutePath]
-            : ['--win-upgrade-code', upgradeCode]) as List
+        ['--runtime-image', runtimeDir.get().asFile.absolutePath] +
+            (type == 'app-image' ? [] : ['--win-upgrade-code', upgradeCode])
     ].flatten())
 }
 
@@ -97,7 +104,8 @@ tasks.register('jpackageAppImage') {
     def inDir = jpackageInputDir
     inputs.files(tasks.named('jlinkRuntime'), tasks.named('jar'), configurations.runtimeClasspath)
     doLast {
-        // app.jar (nombre del subproyecto) + core.jar + gson en el --input
+        // app.jar (nombre fijo) + core.jar + deps en el --input
+        inDir.get().asFile.deleteDir()
         copy {
             from jar.archiveFile
             from configurations.runtimeClasspath
@@ -111,6 +119,7 @@ tasks.register('jpackageAppImage') {
 tasks.register('jpackageMsi') {
     dependsOn 'jlinkRuntime', 'jar'
     doLast {
+        jpackageInputDir.get().asFile.deleteDir()
         copy {
             from jar.archiveFile
             from configurations.runtimeClasspath
@@ -124,6 +133,7 @@ tasks.register('jpackageMsi') {
 tasks.register('jpackageExe') {
     dependsOn 'jlinkRuntime', 'jar'
     doLast {
+        jpackageInputDir.get().asFile.deleteDir()
         copy {
             from jar.archiveFile
             from configurations.runtimeClasspath
