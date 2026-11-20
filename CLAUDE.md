@@ -1,0 +1,34 @@
+# CLAUDE.md
+
+Port de VoxeliteLauncher (Electron, `C:\Cosas\Dev\VoxeliteLauncher` — repo de referencia, no editar) a Java 21 + JavaFX 21 + jpackage.
+
+## Reglas del proyecto
+
+- `PLAN.md` es la fuente de verdad del progreso: fases, tareas con checkbox, verificaciones. Marcar `[x]` con fecha al cerrar.
+- **Funcional antes que visual** (Fases 0–4 → Fase 5 port visual 1:1 → Fase 6 packaging).
+- Strings UI en español, literales del original.
+- No cambiar esquemas de datos compartidos (config remoto, `.vdb`, `%APPDATA%\voxelite-launcher`); el launcher Electron actual lee los mismos datos.
+- El esquema `instances.json` conserva los typos originales (`loadder`, `loadder_type`, `loadder_version`).
+
+## Arquitectura
+
+- **`core`** (java-library, sin JavaFX): RemoteConfig, Database (.vdb: AES-256-CBC, key SHA256("VoxeliteLauncher"), `iv_hex:cipher_hex`), News+RSS, StatusServer (SLP + mcstatus.io + mcsrvstat), SkinHead, Logger, auth (Microsoft device-code, AZauth, Mojang), Launch engine (downloader paralelo, libs/rules, assets, Java resolver, Forge/NeoForge/Fabric/Quilt, args, ProcessBuilder).
+- **`app`** (JavaFX): 3 stages (splash 400x500, main 1280x720 min 980x552, console 880x560 min 540x360), paneles FXML (login/home/settings), popup, consola, Discord IPC, taskbar progress (JNA).
+- **No hay IPC**: UI y core viven en el mismo proceso JVM → event bus interno; los canales `ipcMain/ipcRenderer` del original desaparecen.
+- El `Launch engine` emite eventos con la misma semántica que `minecraft-core`: `download{start/end}`, `extract`, `progress(progress,size,element)`, `check`, `estimated`, `speed`, `patch`, `data(stdout)`, `close(exitCode)`, `error`.
+
+## Build
+
+- Toolchain Java 21 (auto-descargado), JavaFX 21.0.4 vía `org.openjfx.javafxplugin`.
+- `gradlew build` / `run` / `jpackageAppImage` / `jpackageMsi` / `jpackageExe`.
+- MSI/EXE requieren WiX 3.14. El runtime jlink se arma en `app/build/runtime` (módulos: javafx.controls/fxml/graphics, java.net.http, java.xml, java.logging).
+- jpackage se invoca vía `java -m jdk.jpackage/jdk.jpackage.internal.Main` (respeta el toolchain, funciona sin JAVA_HOME global).
+- `--win-upgrade-code` fijo en `app/build.gradle` (6F2B1C9A-…) — el MSI de release se actualiza in-place; no cambiar.
+
+## Traps
+
+- JavaFX CSS **no soporta `var()`** → tokens de `theme.css` del original se vuelcan a `theme.json` y se genera CSS JavaFX (Fase 5, T5.1).
+- JavaFX **no carga woff2** → `Icons.woff2` y `social-icons.woff2` se convierten a ttf con fonttools y se mapean codepoints (\e90e close, \e90b minimize, \e90c maximize, \e90d restore, \e901 add, \e902 delete, \e909 settings, \e90a monitor, \e002 arrow).
+- JavaFX no tiene `backdrop-filter` → aproximación translúcida para glass cards.
+- `backdrop`, `linear-gradient` y `box-shadow` CSS del original no mapean 1:1 a JavaFX; aproximar visualmente (Fase 5).
+- No usar `preductname` (bug del original); la versión viene por `-Dapp.version` (java-option de jpackage).

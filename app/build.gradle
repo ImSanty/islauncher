@@ -1,0 +1,138 @@
+plugins {
+    id 'application'
+    id 'org.openjfx.javafxplugin'
+}
+
+dependencies {
+    implementation project(':core')
+}
+
+javafx {
+    version = '21.0.4'
+    modules = ['javafx.controls', 'javafx.fxml', 'javafx.graphics']
+}
+
+application {
+    mainClass = 'dev.voxelite.launcher.LauncherApp'
+}
+
+def javaVersion = 21
+def upgradeCode = '6F2B1C9A-7D34-4E8F-9A21-C5B8E0D6F43A'
+def appName = 'VoxeliteLauncher'
+def iconPath = 'app/src/main/resources/images/icon.ico'
+def mainClass = 'dev.voxelite.launcher.LauncherApp'
+
+def javaLauncher = javaToolchains.launcherFor {
+    languageVersion = JavaLanguageVersion.of(javaVersion)
+}
+
+def runtimeDir = layout.buildDirectory.dir('runtime')
+def jpackageInputDir = layout.buildDirectory.dir('jpackage/input')
+def jpackageOutDir = layout.buildDirectory.dir('jpackage/out')
+
+// Diagnóstico del toolchain: imprime la ruta del java que resuelve Gradle
+tasks.register('printToolchain') {
+    doLast {
+        println "TOOLCHAIN-JAVA: " + javaLauncher.get().executablePath.asFile.absolutePath
+    }
+}
+
+def execTool = { List args ->
+    def p = new ProcessBuilder(args).redirectErrorStream(true).start()
+    def out = new String(p.inputStream.readAllBytes())
+    int code = p.waitFor()
+    print out
+    if (code != 0) {
+        throw new GradleException("Fallo el tool jdk (exit $code)")
+    }
+}
+
+// T0.4: runtime jlink auto-contenido (JavaFX + módulos usados; sin web/swt)
+tasks.register('jlinkRuntime') {
+    dependsOn 'jar'
+    def out = runtimeDir
+    inputs.files(configurations.runtimeClasspath, tasks.named('jar'))
+    outputs.dir(out)
+    doLast {
+        def outDir = out.get().asFile
+        outDir.deleteDir()
+        def modulePath = ([jar.archiveFile.get().asFile] +
+            configurations.runtimeClasspath.files.toList()).join(File.pathSeparator)
+        execTool([
+            javaLauncher.get().executablePath.asFile.absolutePath,
+            '-m', 'jdk.jtools/jdk.jlink.JLink',
+            '--module-path', modulePath,
+            '--add-modules', 'javafx.controls,javafx.fxml,javafx.graphics,java.net.http,java.xml,java.logging',
+            '--strip-debug',
+            '--no-man-pages',
+            '--no-header-files',
+            '--output', outDir.absolutePath
+        ])
+    }
+}
+
+def runJpackage = { String type ->
+    def outDir = jpackageOutDir.get().asFile
+    def inDir = jpackageInputDir.get().asFile
+    outDir.mkdirs()
+    execTool([
+        javaLauncher.get().executablePath.asFile.absolutePath,
+        '-m', 'jdk.jpackage/jdk.jpackage.internal.Main',
+        '--type', type,
+        '--name', appName,
+        '--input', inDir.absolutePath,
+        '--main-jar', 'app.jar',
+        '--main-class', mainClass,
+        '--dest', outDir.absolutePath,
+        '--java-options', "-Dapp.version=${project.version}".toString(),
+        '--icon', iconPath,
+        (type == 'app-image' ? ['--runtime', runtimeDir.get().asFile.absolutePath]
+            : ['--win-upgrade-code', upgradeCode]) as List
+    ].flatten())
+}
+
+// T0.3: app-image — arranca sin Java instalado (verificación Fase 0)
+tasks.register('jpackageAppImage') {
+    dependsOn 'jlinkRuntime', 'jar'
+    def inDir = jpackageInputDir
+    inputs.files(tasks.named('jlinkRuntime'), tasks.named('jar'), configurations.runtimeClasspath)
+    doLast {
+        // app.jar (nombre del subproyecto) + core.jar + gson en el --input
+        copy {
+            from jar.archiveFile
+            from configurations.runtimeClasspath
+            into inDir
+        }
+        runJpackage('app-image')
+    }
+}
+
+// T0.3: MSI — requiere WiX 3.14 (T0.5). Upgrade code estable para auto-update (T6.3)
+tasks.register('jpackageMsi') {
+    dependsOn 'jlinkRuntime', 'jar'
+    doLast {
+        copy {
+            from jar.archiveFile
+            from configurations.runtimeClasspath
+            into jpackageInputDir
+        }
+        runJpackage('msi')
+    }
+}
+
+// T0.3: EXE — installer app-image, también requiere WiX
+tasks.register('jpackageExe') {
+    dependsOn 'jlinkRuntime', 'jar'
+    doLast {
+        copy {
+            from jar.archiveFile
+            from configurations.runtimeClasspath
+            into jpackageInputDir
+        }
+        runJpackage('exe')
+    }
+}
+
+tasks.register('jpackage') {
+    dependsOn 'jpackageAppImage'
+}

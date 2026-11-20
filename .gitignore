@@ -1,0 +1,15 @@
+# Gradle
+.gradle/
+build/
+**/build/
+
+# jpackage/jlink
+runtime/
+jpackage/
+*.msi
+*.exe
+
+# IDE
+.idea/
+.vscode/
+*.iml

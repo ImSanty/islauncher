@@ -1,0 +1,290 @@
+# PLAN.md — Migración de VoxeliteLauncher (Electron) a Java + JavaFX + jpackage
+
+Port funcional del launcher desde `C:\Cosas\Dev\VoxeliteLauncher` (Electron v1.2.0, fork de CraftLaunch/Selvania de Luuxis) hacia un launcher nativo en **Java 21 + JavaFX**, empaquetado con **jpackage** (MSI y/o EXE).
+
+> **Prioridad declarada:** primero la parte **funcional** (Fases 0–4), luego el **port visual 1:1** (Fase 5), y por último empaquetado/packaging (Fase 6). La implementación interna NO es 1:1 con el original — solo la funcionalidad y el aspecto visual deben ser equivalentes.
+
+---
+
+## Índice de fases y estado
+
+| Fase | Nombre | Estado |
+|------|--------|--------|
+| 0 | Scaffolding del proyecto y build base | 🔄 En progreso |
+| 1 | Fundamentos de core (config, DB, news, status, skins, logger) | ⬜ Pendiente |
+| 2 | Autenticadores (Microsoft, AZauth, Mojang) | ⬜ Pendiente |
+| 3 | Motor de lanzamiento de Minecraft (Launch engine) | ⬜ Pendiente |
+| 4 | Shell de aplicación: ventanas, paneles y lógica UI funcional | ⬜ Pendiente |
+| 5 | Port visual 1:1 (CSS/FXML → JavaFX) | ⬜ Pendiente |
+| 6 | Empaquetado jpackage (MSI/EXE), auto-update y CI | ⬜ Pendiente |
+| 7 | Hardening: tests, QA E2E, performance | ⬜ Pendiente |
+| 8 | Aceptación final y paridad con el original | ⬜ Pendiente |
+
+**Leyenda de checkboxes:** `[ ]` pendiente → `[~]` en progreso → `[x]` completo. Cada fase debe cerrar con **todas** sus verificaciones marcadas antes de pasar a la siguiente. Registrar fecha de cierre al lado de cada `[x]`.
+
+---
+
+## Contrato de compatibilidad (lo que DEBE mantenerse idéntico)
+
+El original comparte datos/protocolos con servidores externos y usuarios existentes. Esto NO es negociable:
+
+1. **`config.json` remoto** (`https://api.imsanty.com/v1/launcher/config/config.json`): campos `client_id`, `online` (bool true=Microsoft / string URL=AZauth / false=offline), `maintenance`, `maintenance_message`, `rss`, `dataDirectory`.
+2. **`instances.json`**: esquema exacto, **incluidos los typos originales** (`loadder`, `loadder_type`, `loadder_version`), `url`, `verify`, `ignored[]`, `whitelistActive`, `whitelist[]`, `status`, `name`.
+3. **Endpoint de archivos** `GET /launcher/files?instance=<name>` (es el `url` del Launch).
+4. **`.vdb`**: AES-256-CBC, key = `SHA256("VoxeliteLauncher")`, formato `iv_hex:cipher_hex`, tablas `accounts` y `configClient` como array `{id, json_data}`.
+5. **userData path**: `%APPDATA%\voxelite-launcher` (Electron usa `package.json:name`). El launcher Java debe leer la misma ruta para no romper installs existentes.
+6. **Microsoft OAuth**: chain OAuth2 → Xbox Live → XSTS → Minecraft Services, con `client_id` del config.
+7. **Azul/Azul CDN (Celestia API)** para descarga de Java.
+8. **SLP (Server List Ping)** estándar + fallbacks `api.mcstatus.io` y `api.mcsrvstat.us/icon/`.
+9. **Eventos de Launch** (semántica exacta): `download{status: start/end, file}`, `extract`, `progress(progress,size,element)`, `check(progress,size,element)`, `estimated(seconds)`, `speed(bytes/s)`, `patch`, `data(stdout)`, `close(exitCode)`, `error(err)`.
+10. **Discord RPC**: App ID `1447501963955535892`, asset key `voxelite_launcher`.
+11. **Strings UI en español** (el original las mantiene en español).
+
+**No se porta** (excluido a propósito): obfuscación de JS, `src/`→`app/` rewrite, nodemon/DEV_TOOL/devtools, `electron-updater` (se reemplaza), paths mac/linux, `easterEgg` mac `intelEnabledMac` (opcional, ver T5.9).
+
+**Licencia**: el original es CC-BY-NC 4.0 y `minecraft-core` bajo "Luuxis License v1.0". El port hereda esas restricciones. Mantener `LICENSE.md` y los créditos de Luuxis en el repo y en el panel Créditos. Ver D-6.
+
+---
+
+## Stack propuesto
+
+- **Java 21 LTS** + **JavaFX 21** (Gradle: `org.openjfx.javafxplugin`).
+- **Gradle** multi-módulo: `app` (JavaFX UI) + `core` (lógica de launcher, sin dependencias de UI) — `core` testeable sin GUI.
+- **Gson** para JSON (version JSON, manifests, config, news), **java.net.http.HttpClient**, **java.util.zip** para unzip, **java.util.prefs** no — todo en stdlib.
+- **JUnit 5** para tests (el original no tiene tests; agregar cobertura en core es una mejora clave).
+- **JNA** (solo Windows, opcional, ver D-3) para taskbar progress.
+- **Discord IPC**: cliente propio sobre named pipe AF_UNIX (`java.net.UnixDomainSocketAddress`, Java 16+) — sin librería externa. Ver D-4.
+- **jpackage** (incluido en JDK 21): `--type msi`, `--type exe`, runtime vía `jlink` (auto-contenido, usuario no necesita Java).
+- **No hay IPC**: en Java UI y core viven en el mismo proceso → los canales `ipcMain/ipcRenderer` desaparecen; se reemplaza por servicios + event bus interno. **Esta es la mayor simplificación del port.**
+
+## Decisiones abiertas (elegir antes de la Fase 4)
+
+- **D-1 MSI vs EXE por defecto**: soportar ambos formats. `msi` = app-image, `exe` = installer.
+- **D-2 Scope de instalación**: `per-user` (no requiere admin, recomienda para launcher de hobby) vs `per-machine`.
+- **D-3 Taskbar progress**: JNA/ITaskBar3List vs omitir.
+- **D-4 Discord RPC**: cliente IPC propio (recomendado, sin deps) vs librería JNI (Game SDK) vs omitir.
+- **D-5 Auto-update**: `msiexec /qb /i new.msi` desde GitHub Releases (recomendado, solo Windows).
+- **D-6 Licencia**: confirmar que el port se mantiene CC-BY-NC con créditos visibles.
+- **D-7 Firmado de código**: ninguno (por defecto) vs self-signed.
+
+---
+
+## Fase 0 — Scaffolding del proyecto y build base
+
+**Objetivo**: repo Gradle funcional que compile JavaFX y produzca un app-image MSI/EXE con jpackage, ejecutándose en una máquina limpia.
+
+- [x] **T0.1** (2026-11-20) Crear estructura Gradle multi-módulo (`app`, `core`), `settings.gradle`, Java 21 toolchain, plugin `org.openjfx.javafxplugin`.
+- [x] **T0.2** (2026-11-20) Clase `Main` mínima con Stage vacío; `core` sin dependencias de JavaFX. (Gradle 9, toolchain 21 vía foojay, JDK 25 local)
+- [~] **T0.3** Tarea Gradle `jpackage` custom vía `java -m jdk.jpackage/jdk.jpackage.internal.Main`: `jpackageAppImage`, `jpackageMsi`, `jpackageExe`; icon `.ico` copiado. (pendiente verificación T0.3- checklist)
+- [~] **T0.4** Runtime `jlink` con JavaFX modules (`javafx.controls`, `javafx.fxml`, `javafx.graphics`) → app auto-contenido. (tarea `jlinkRuntime` creada; pendiente verificación)
+- [ ] **T0.5** Instalar/verificar WiX 3.14 (requerido por jpackage msi/exe) en la máquina de dev. **Confirmado ausente (2026-11-20); pendiente instalar.**
+- [x] **T0.6** (2026-11-20) Copiar activos visuales del original a `app/src/main/resources` (icon, pngs, svgs, fuentes) y definir layout de resources. Nota: woff2 se copia raw; conversión a ttf en T5.2.
+- [x] **T0.7** (2026-11-20) README + CLAUDE.md inicial del nuevo repo; git init; `.gitignore` (build/, runtime/).
+- [~] **T0.8** CI básico (GitHub Actions): `build` + `jpackage` para Windows x64. (workflow creado; pendiente primer run verde)
+
+**Verificación Fase 0:**
+- [ ] `gradlew build` sin errores.
+- [ ] `gradlew jpackageAppImage` → carpeta app-image con `VoxeliteLauncher.exe` que arranca sin Java instalado.
+- [ ] `gradlew jpackageMsi` y `gradlew jpackageExe` → instaladores que se instalan y lanzan la app.
+- [ ] CI verde.
+- [ ] Cerrar D-1 a D-7.
+
+## Fase 1 — Fundamentos de core
+
+**Objetivo**: módulos `core` sin GUI replicando `utils/config.js`, `database.js`, `StatusServer`, `skin2D`, `news`, `logger`, con tests.
+
+- [ ] **T1.1** Módulo `RemoteConfig`: endpoints derivados de la base `https://api.imsanty.com/v1`; `GetConfig` con gate de `maintenance`/`maintenance_message` y `error` de conexión; modelo tipado (Gson).
+- [ ] **T1.2** `InstanceEntry` + `normalizeInstanceEntry` (default `url` a `${filesEndpoint}?instance=...`), preservando esquema/typos.
+- [ ] **T1.3** Base de datos `.vdb`: criptografía AES-256-CBC compatible (key SHA256("VoxeliteLauncher"), `iv:cipher`), tablas `accounts`/`configClient`, CRUD (`createData` con id seq, `readData`, `readAllData`, `updateData`, `deleteData`), ruta `%APPDATA%/voxelite-launcher/database`, semilla de `configClient` (defaults id=1).
+- [ ] **T1.4** Migración legacy: detección de `database.sqlite` y creación de `database/` (comportamiento original).
+- [ ] **T1.5** News: `news.json` + parser RSS (`xml-js` → StAX/DOM; campos title, content:encoded, dc:creator, pubDate).
+- [ ] **T1.6** SLP client (StatusServer): TCP, handshake, JSON, favicon, `ms`; `getStatus()` con timeout.
+- [ ] **T1.7** Fallbacks externos: mcstatus.io v2 + mcsrvstat.us icon → mismo modelo `{icon, ping, players, online}`.
+- [ ] **T1.8** Skin head renderer: recortar (8,8,8,8) + (40,8,8,8) sobre 8x8 (BufferedImage, sin JavaFX) → base64 PNG.
+- [ ] **T1.9** Logger facade con niveles y colores ANSI; hook para redirigir a consola UI después.
+- [ ] **T1.10** Harness CLI de demo (`core:demo`) que ejercita config→news→status→skin con datos reales.
+
+**Verificación Fase 1:**
+- [ ] Tests unitarios: crypto round-trip vdb (compatibilidad con un `.vdb` generado por el launcher Electron real), CRUD tablas, normalización de instances, parse RSS fixture, skin crop fixture.
+- [ ] Harness CLI: config real de api.imsanty.com; news real; status contra servidor MC público real; skin de un Steve real.
+- [ ] `database.vdb` escrito por Java se lee desde el launcher Electron original (test de compatibilidad bidireccional).
+
+## Fase 2 — Autenticadores
+
+**Objetivo**: `Microsoft`, `AZauth`, `Mojang` con la misma forma de datos que `types.d.ts` (campos `access_token`, `client_token`, `uuid`, `name`, `user_properties`, `meta`, `xboxAccount`, `profile.skins`).
+
+- [ ] **T2.1** **Microsoft (device code flow)**: `getAuth(client_id)` → request `device_code` (`https://login.microsoftonline.com/consumers/oauth2/v2.0/devicecode`), abrir navegador del sistema con `verification_uri`, polling `token` (incluye `user_code` en UI), `exchange`, `getAccount` (Xbox Live → XSTS (`XBox-User-Auth`?) chain exacta de Microsoft.d.ts) → `MicrosoftAuthResponse`.
+  - Sugerencia: el original abre una ventana Electron con redirect_uri; device flow es más simple, no requiere server local ni embedded browser, y es el flow usado por Minecraft Launcher oficial. Verifica contra la implementación real del original para conservar los parámetros.
+- [ ] **T2.2** `Microsoft.refresh(acc)` (refresh_token, expiración, `demo`), `getProfile` (skins/capes).
+- [ ] **T2.3** **AZauth**: `login(email, pass, A2F?)`, `verify(user)`, `signout(user)`, skin API; respuesta `A2F:true` → prompt de código.
+- [ ] **T2.4** **Mojang**: `login(username)` offline (uuid v3-style como el original), `refresh(acc)`, `validate`, `signout`, `ChangeAuthApi`.
+- [ ] **T2.5** Errores de auth tipados (`AuthError{error, message}`) para popups UI.
+- [ ] **T2.6** Tests: fixtures de respuestas Xbox/XSTS (offline), AZauth contra servidor de prueba, Mojang offline.
+
+**Verificación Fase 2:**
+- [ ] Login Microsoft real con cuenta Xbox propia (flow completo, token guardado).
+- [ ] `refresh` de una cuenta guardada tras cerrar sesión (expiración simulada).
+- [ ] Login offline (Mojang) + validación de nombre (>=3 chars, sin espacios) idéntico al original.
+- [ ] Login AZauth (con A2F si el server lo permite) + verify.
+- [ ] Cuentas guardadas en `.vdb` son leídas por el launcher Electron original.
+
+## Fase 3 — Motor de lanzamiento (Launch engine)
+
+**Objetivo**: reimplementar `minecraft-core/Launch` en `core`, con API de eventos espejo (`LaunchListener`).
+
+- [ ] **T3.1** Modelos de datos Gson: `MinecraftVersionJSON`, `Library`, `rules`, `downloads`, `assetIndex`, `logging`, `arguments{game,jvm}` con `ArgumentRule`.
+- [ ] **T3.2** Manifests: version manifest Mojang, Fabric/Quilt/legacy metadata, Forge promotions (`maven-metadata.json` del original + `latest.json`), `maven-metadata` para build `latest`/`recommended`.
+- [ ] **T3.3** **Downloader**: cola paralela configurable (`downloadFileMultiple`), sha1+size verify, resume, timeout (`timeout` ms), eventos `download(start/end)`/`progress(progress,size,element)`/`check`/`speed`/`estimated`, `ignored[]`, `verify`.
+- [ ] **T3.4** **Libraries**: `rules` (OS/arch, MOJANG_OS_MAP/ARCH_MAP), classifiers, natives (`natives{}`), extracción a `natives/` temporales, `extract:natives`/exclude.
+- [ ] **T3.5** **Assets**: asset indexes (`assets/indexes/*.json`), objects por hash, logging xml (`client-1.12.xml`), `bundle` check.
+- [ ] **T3.6** **Java resolver**: Mojang Java runtime API (component por `javaVersion`), Celestia API (Azul), cache en `runtime/`, `javaPath` custom, `intelEnabledMac` (noop en Windows).
+- [ ] **T3.7** **Loader Fabric/Quilt/LegacyFabric**: metadata, json de loader, libs, args.
+- [ ] **T3.8** **Loader Forge/NeoForge**: instalar desde installer `.jar`/`.zip`, `profile.json` (`data`, `processors`, `libraries`), procesadores (`@MavenArtifacts`), `patch` event, y **el fallback de integridad del jar Forge** que el original parchó (T-forge) replicado.
+- [ ] **T3.9** **Argumentos**: `arguments{game,jvm}` + `minecraftArguments` legacy, placeholders (`auth_player_name`, `version_name`, `game_directory`, `assets_root`, `assets_index_name`, `auth_uuid`, `auth_access_token`, `user_type`, `version_type`, `resolution` width/height, jvm `{java}`?, `max_heap`), classpath (libs + natives + loader), `JVM_ARGS`/`GAME_ARGS`.
+- [ ] **T3.10** **Process launch**: ProcessBuilder con `-Xms/-Xmx` (min*1024M / max*1024M), `--fullscreen`? no, screen size args; `detached` según `closeLauncher`; stdout→`data` (stream UTF-8), exit code→`close`, errores→`error`.
+- [ ] **T3.11** API espejo `Launch.Launch(opts)` + `LaunchListener{download, extract, progress, check, estimated, speed, patch, data, close, error}` + `LaunchOptions` completo (ver Launch.d.ts).
+- [ ] **T3.12** Tests: fixtures de version JSON (1.8, 1.16, 1.20.x), argument builder, rules matrix (windows-x64), fabric json fixture, forge profile fixture.
+
+**Verificación Fase 3:**
+- [ ] **Vanilla**: lanzamiento real 1.20.5 (device flow Microsoft) → juego abre, ventana MC aparece, `data` stream en consola, `close(0)` al salir.
+- [ ] **Fabric**: instancia con fabric → `patch`/loader ok, juego abre.
+- [ ] **Forge**: instalación de Forge real (processors ejecutan, jar íntegro) → juego abre.
+- [ ] **Offline**: cuenta Mojang offline entra al juego.
+- [ ] **Java auto-instalado**: con Java ausente en la máquina, el launcher descarga el runtime correcto y lanza.
+- [ ] **Progress UI-ready**: eventos `progress/check/speed/estimated` se emiten con los mismos formatos que el original.
+- [ ] **Mínima descarga incremental**: segunda ejecución no re-descarga lo ya verificado (hash check).
+- [ ] Comparar árbol de archivos generado contra `data/.voxelitelauncher` del original (mismas carpetas: assets/objects, libraries, versions, runtime).
+
+## Fase 4 — Shell de aplicación (UI funcional, estilo provisional)
+
+**Objetivo**: la app completa funciona end-to-end con JavaFX; UI funcional con estilos mínimos (el port visual llega en Fase 5).
+
+- [ ] **T4.1** **Ventanas/stages**: `SplashStage` (undecorated 400x500), `MainStage` (1280x720, min 980x552, UNDECORATED, setResizable(true)), `ConsoleStage` (880x560, min 540x360). Singleton manager para las 3 (reemplaza `windows/*.js`).
+- [ ] **T4.2** **Splash/update flow funcional**: animación, `Buscando actualizaciones...` (GitHub Releases API, versión vs app.version), `maintenanceCheck` gate, `Iniciando el launcher` → abre Main + cierra Splash. Update-available en Windows: download + `msiexec` (D-5) con progress; no disponible → mantenimiento → launcher.
+- [ ] **T4.3** **Frame personalizado funcional**: header drag (region arrastrable), botones min/max/close, `Ctrl+W` cierra, `Ctrl+Shift+I` abre ventana de debug (log en vivo). Taskbar progress funcional (D-3).
+- [ ] **T4.4** **Panel system funcional**: FXML + controllers `LoginPanel`, `HomePanel`, `SettingsPanel` + `Popup` component (title/content/options/exit) + `changePanel` equivalente en `AppShell`.
+- [ ] **T4.5** **Login funcional**: según `config.online` → Microsoft (device flow con popup "Iniciando sesión"), Offline (nombre + validaciones), AZauth (email/pass + A2F). `saveData` (crear cuenta en DB, seleccionar, `setInstance` por whitelist, `addAccount`, `accountSelect`, ir a Home).
+- [ ] **T4.6** **Home funcional**: news list + polling 60s + signature, instance select + popup + whitelist logic, status server polling (SLP + external + tolerancia a fallos + snapshot guardado, 3s), play btn → `startGame()`, progress bar + label "Analizando archivos.../Descargando X% · Y KB/s", head skin + player name, settings btn, player-head click → Settings account tab.
+- [ ] **T4.7** **startGame() funcional**: `LaunchOptions` desde `configClient` (java_path, memory min/max*1024M, screen, closeLauncher→detached, consoleMode, download_multi, timeout), console window open/meta, estado `preparing`, play btn/info box toggle display, `main-window-hide/show` según closeLauncher, `close()` resetea UI.
+- [ ] **T4.8** **Settings funcional**: nav tabs (account, launcher, java, credits, save), accounts CRUD (add→Login, select+setInstance, delete+re-select), memory slider (total/free, max 80% de RAM, save min=max), java path (file chooser, validación java/javaw, reset), resolución (width/height, reset 1280x720), download_multi, consoleMode hidden/window (abre/cierra consola), Discord RP enable/disable, closeLauncher 3 opciones, credits links (open browser), `save` → Home.
+- [ ] **T4.9** **Console window funcional**: layout mínimo, estado `preparing/download/verifying/running/closed/error` con colores, meta chips (instancia/versión/cuenta), append log (time/source/message), auto-scroll, copy-all, clear, close, restore de estado inicial.
+- [ ] **T4.10** **startLauncher() del launcher.js portado**: refresh de todas las cuentas al arrancar (Microsoft refresh / AZauth verify / Mojang login offline / refresh), delete-fail, `account_selected` cleanup, select saved/first, no accounts → Login.
+- [ ] **T4.11** **Discord RPC** (D-4): cliente IPC sobre named pipe, `register(appId)`, handshake `IPC_SETPresence`, fields `details/state/largeImageKey=voxelite_launcher/startTimestamp`, `setPage/setPlayerName/setInstanceName/setEnabled/setSuspended`, auto-reconnect 15s, clear al cerrar.
+- [ ] **T4.12** **Easter egg background** funcional (0.5% easterEgg dir, dark dir, overlay gradients — Fase 5 lo hace 1:1) y `setStatus` display.
+
+**Verificación Fase 4 (E2E, sin pulido visual):**
+- [ ] Escenario completo: splash→config→login Microsoft→Home con news renderizadas→seleccionar instancia→JUGAR→descargas+progress visibles→MC abre→consola en window mode muestra stream→MC cierra→launcher vuelve→settings persisten.
+- [ ] `close-launcher` oculta ventana al arrancar MC y la devuelve al cerrar; `close-all` cierra MC al cerrar launcher; `close-none` mantiene ambas.
+- [ ] Consola: estado cambia por fase, copy/clear/close funcionan, meta chips correctos.
+- [ ] Settings: cada setting persiste en `.vdb` y se lee al reiniciar.
+- [ ] Multi-cuenta: add 2 cuentas, borrar la seleccionada → auto-select siguiente.
+- [ ] Discord: actividad visible en perfil Discord real (si D-4 elegido); reconexión al cerrar Discord.
+- [ ] Sin cuentas al arrancar → Login; con cuentas → Home con cuenta seleccionada.
+- [ ] Offline: sin internet, splash muestra gate de mantenimiento/error de conexión (popup con exit).
+
+## Fase 5 — Port visual 1:1
+
+**Objetivo**: la UI JavaFX es visualmente igual al original (layout, colores, tipografías, iconos, transiciones).
+
+- [ ] **T5.1** **Design tokens**: volcar `theme.css` a tokens (Java no soporta `var()`): `app/.../theme.json` fuente de verdad; generar `base.css` JavaFX con `--background #292929`, `--color #f5f5f5`, `--background-element #424242`, `--background-transparent #2c2c2ccc`, `--shadow`, `--element-color #0dd166`, transitions cubic-bezier(1,0.46,0,1.29) ≈ `EASE` custom.
+- [ ] **T5.2** **Fuentes**: `Font.loadFont` de CascadiaCode/NotoSans/Poppins/Minecraft-Bold/HelveticaNeue (converting woff2→ttf con fonttools para Icons/Social-icons); mapping `icon-*`→glyph codepoints (`\e90e` etc.) usando la fuente Icons.ttf en Label.
+- [ ] **T5.3** **Ventanas & frame**: splash frameless centrado; Main con dragbar de 26px, botones `icon-minimize/maximize/close` con hover y `icon-restore-down` toggle; layout `dragbar` + `.frame` idéntico.
+- [ ] **T5.4** **Background**: capas — overlays radial/linear gradients (`linear-gradient` de CSS no existe en JavaFX CSS: usar `Pane` con `Canvas`/multi `ImageView`+`LinearGradient`), `background-size: cover`, selección random `dark/` + 0.5% `easterEgg/`, backgroundColor `var(--background)`.
+- [ ] **T5.5** **Popup visual**: popup-tab, title, content, color `var(--color)`/red, options OK button, background `#000000b3`/none.
+- [ ] **T5.6** **Login visual**: tabs `.login-home/.login-offline/.login-AZauth/.login-AZauth-A2F`, inputs, botones connect/cancel (clases login.css → FXML + CSS).
+- [ ] **T5.7** **Home visual**: status-server card (glass gradient, border, blur ≈ JavaFX sin `backdrop-filter`: usar `blurLayer` de `Box` translucido, aproximación aceptada 1:1 "visualmente equivalente"), server icon/name/status/offline style, player-count, news blocks (header/day/month, content, author), sidebar player-head, play-instance/play-btn, instance-select icon, info-starting-game + progress-bar container, instance-popup.
+- [ ] **T5.8** **Settings visual**: nav-settings (5 botones + active), `titre-tab` blocks, setting-text, boxes, slider visual (skin custom de Slider con touches left/right + line span, `value` label "X GB"), console/rpc/close button groups con `active-*` states, java path row, resolution inputs con `size-cross`, credits items con iconos social (svgs→ImageView) + arrow + handle.
+- [ ] **T5.9** **Console visual**: shell, drag strip, header pill, meta chips, status indicator glow (`0 0 18px color55` → JavaFX `Glow`/`DropShadow`), log lines por nivel (`log-*` colors), toolbar icon buttons.
+- [ ] **T5.10** **Transiciones & hover**: transitions 0.5s cubic-bezier en botones, opacity animations del splash, progress bar styles.
+- [ ] **T5.11** **Scrollbars invisibles** (`content-scroll` width 0), `user-select: none` (labels no seleccionables), input spin buttons.
+- [ ] **T5.12** **Composición visual por vista**: screenshot del original vs JavaFX, vista por vista, ajustando paddings/radiuses/sombras hasta paridad.
+
+**Verificación Fase 5 (aceptación visual):**
+- [ ] Capturas lado a lado: splash, Login, Home (con status online/offline), Settings (cada tab), Consola, Popup, Instance popup, con cuentas con head skin.
+- [ ] Comparación con launcher Electron original ejecutándose en la misma máquina (misma config remota, misma cuenta).
+- [ ] Fuentes y glyph icons renderizan idénticos (zoom 100%, mismo DPI).
+- [ ] Frame buttons: hover states y maximize/restore toggle.
+- [ ] Progress bar y labels (`Descargando 45% · 1.2 MB/s`) con la misma tipografía.
+- [ ] No se ven scrollbars; textos cortos no wrappean; window min-size (980x552) sin layout roto.
+
+## Fase 6 — Empaquetado, auto-update y distribución
+
+**Objetivo**: MSI y EXE reproducibles, auto-update, release.
+
+- [ ] **T6.1** Tareas Gradle `jpackageMsi`/`jpackageExe`: `--name VoxeliteLauncher`, `--icon`, `--input` (jar+libs), `--main-jar`, `--main-class`, `--java-options -Dapp.version=...`, `--type` parametrizable.
+- [ ] **T6.2** Runtime jlink depurado (solo modules usados; sin JavaFX `web/swt`), verificado en app-image.
+- [ ] **T6.3** **MSI specifics**: `upgrade-code` fijo + `upgrade-version` bump por release, `--win-install-dir-choice`/scope según D-2, desktop shortcut, `run-after-finish` (equivalente `runAfterFinish:true` del NSIS).
+- [ ] **T6.4** **EXE specifics**: app-image en `exe` installer, mismas properties de upgrade.
+- [ ] **T6.5** **Auto-update client**: GitHub Releases API, comparar `app.version`, descargar asset msi/exe, `msiexec /qb /i` + exit splash ("Finalizando..."), gate de mantenimiento en splash.
+- [ ] **T6.6** Versioning: bump de versión Gradle property (equivalente a package.json version), changelog.
+- [ ] **T6.7** Firmado (D-7): stub de task `signExe` (signtool) para cuando se tenga certificado.
+- [ ] **T6.8** CI de release: build Win x64 + jpackage + GitHub Release (tags, `beta/alpha`=prerelease como el original), publish.
+- [ ] **T6.9** Docs: README feature list parity + user guide (portar `docs/wiki.md` adaptado), `LICENSE.md` + créditos.
+
+**Verificación Fase 6:**
+- [ ] VM limpia de Windows (sin Java, sin VC++ redist): instala `.msi` → app arranca; instala `.exe` → app arranca.
+- [ ] `msi` viejo + `msi` nuevo (upgrade code) → upgrade in-place sin desinstalar; datos `%APPDATA%\voxelite-launcher` intactos.
+- [ ] Update desde v1.2.0 → release nuevo se aplica solo (splash "Actualización disponible", install, app nueva).
+- [ ] Uninstall limpio (MSI); shortcuts correctos; iconos en taskbar/explorador.
+- [ ] `dist` reproducido por CI sin intervención manual.
+- [ ] App-image (sin instalar) también arranca.
+
+## Fase 7 — Hardening, tests y performance
+
+- [ ] **T7.1** Suite `core` ≥60 tests (config, db, launch args, loaders, downloader, auth fixtures).
+- [ ] **T7.2** Tests de UI smoke (TestFX): popup, changePanel, settings toggles persisten.
+- [ ] **T7.3** Manejo de errores: cada red/failure → popup con exit o retry, sin crashes; `uncaughtException` → log+popup (equivalente).
+- [ ] **T7.4** Residencias de polling: news 60s, status 3s — cancelables, sin leaks al cerrar panel/ventana.
+- [ ] **T7.5** Performance: arrancar <3s, downloads a velocidad comparable al original, memoria del launcher <150MB.
+- [ ] **T7.6** Logging: log-file en `%APPDATA%/voxelite-launcher/logs` (mejora respecto al original).
+- [ ] **T7.7** Casos borde: instancias 1 (oculta select), whitelist sin match, cuenta demo, sin Java, disco lleno, URL 404 de files, msi sin permisos.
+
+**Verificación Fase 7:**
+- [ ] Suite verde en CI.
+- [ ] Matriz QA E2E manual completa (Fase 4 checklist + Fase 5 + Fase 6) sin fallos.
+- [ ] Killers de paridad: 20 tareas cotidianas del launcher original se hacen igual de rápido en el port.
+
+## Fase 8 — Aceptación final
+
+- [ ] **T8.1** Paridad feature a feature contra la lista del README original (auto-update, maintenance, Microsoft, todas las versiones MC, Forge/NeoForge/Fabric/LegacyFabric/Quilt, news, Java panel, server status, Java auto-install, Discord RP, consola, multi-cuenta, settings).
+- [ ] **T8.2** Paridad visual final (Fase 5 lista de firmas).
+- [ ] **T8.3** Compatibilidad con installs preexistentes del launcher Electron (misma `%APPDATA%`, `.vdb` legibles, instances config remota sin cambios server-side).
+- [ ] **T8.4** Documentación: README/CLAUDE.md/CHANGELOG, guide user-facing.
+- [ ] **T8.5** Tag release v1.0.0 (Java port) en GitHub; binarios MSI+EXE adjuntos.
+
+**Verificación Fase 8:**
+- [ ] Checklist T8.1 marcado completo.
+- [ ] Un usuario real del launcher original migra y confirma: mismas cuentas, mismas instancias, misma apariencia.
+- [ ] MSI y EXE de la release descargados e instalados por un tercero.
+
+---
+
+## Sugerencias de optimización (ya incluidas en el plan)
+
+1. **Eliminar IPC**: single-process → la arquitectura IPC/ventanas singleton desaparece, -30% de superficie de código.
+2. **Device code OAuth** en vez de redirect+embedded browser (T2.1): menos código, sin servidor local, estándar de Minecraft Launcher.
+3. **Discord IPC sin librerías** (T4.11): `UnixDomainSocketAddress` en Windows (Java 16+) sobre pipe `discords-ipc-*` — sin `discord-rpc` npm ni JNI.
+4. **Modulo `core` sin JavaFX** → se puede lanzar el juego en modo CLI headless (útil para tests y para futuro `--launch-only`).
+5. **jlink runtime** auto-contenido: usuarios sin Java instalado (el original también instala Java para MC, pero el launcher mismo no necesita JRE del sistema).
+6. **Tests desde el día 1** (el original no tiene ninguno).
+7. **Log files persistentes** (T7.6) — mejora de soporte.
+8. **Obfuscation eliminada** (JS-only, valor cuestionable): jlink slimming cumple el rol de "empaquetado compacto".
+9. **`easterEgg`/`intelEnabledMac`**: se portan en Fase 5 como datos de configuración, no código.
+
+## Riesgos identificados
+
+- **Forge processors** es la parte más frágil del original (el patch `fs.cpSync` de `home.js` existe por un bug de upstream). En Java los procesadores se ejecutan con ProcessBuilder y `java.util.zip` no sufre ese bug → riesgo bajo, pero testear múltiples versiones Forge.
+- **`backdrop-filter`** de CSS no existe en JavaFX → aproximación translúcida aceptada (T5.7).
+- **Taskbar progress** requiere JNA/Win32 (D-3).
+- **Auto-update MSI upgrade** exige upgrade code estable y versioning estricto; los NSIS de electron-updater se auto-actualizaban solos → re-verificar en Fase 6.
+- **woff2→ttf** y render de icon glyphs: riesgo de métricas levemente distintas; ajustar font-size en Fase 5.
+- **Device code flow** requiere confirmación en navegador; UX levemente distinta al embedded login original (funcionalmente igual, visualmente no es parte del port 1:1 porque es flujo externo).
+
+---
+
+## Reglas de trabajo
+
+- **No tocar** el repo original (`VoxeliteLauncher`) como fuente de verdad; es referencia de lectura.
+- Cada fase termina con su verificación completa antes de empezar la siguiente.
+- Los strings UI se copian del original en español, literal, para paridad.
+- Al cerrar una tarea, marcar `[x]` con fecha; si algo se descubre tarde, agregarlo como tarea nueva.

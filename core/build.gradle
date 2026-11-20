@@ -1,0 +1,8 @@
+plugins {
+    id 'java-library'
+}
+
+// 'core' NO depende de JavaFX: lógica del launcher, testeable sin GUI (T0.2)
+dependencies {
+    api 'com.google.code.gson:gson:2.11.0'
+}

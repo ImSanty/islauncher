@@ -1,0 +1,39 @@
+# VoxeliteLauncher (Java port)
+
+Port del launcher VoxeliteLauncher (Electron) a **Java 21 + JavaFX 21**, empaquetado con **jpackage** (MSI y EXE).
+
+- Plan completo por fases: `PLAN.md` (source de verdad del progreso; marcar checkboxes al cerrar tareas).
+- Repo original de referencia (solo lectura): `C:\Cosas\Dev\VoxeliteLauncher`.
+- Prioridad: funcional primero (Fases 0–4), port visual 1:1 después (Fase 5), packaging (Fase 6).
+
+## Requisitos
+
+- JDK 21+ (Gradle auto-descarga el toolchain 21 vía foojay si no está instalado).
+- Gradle 9.
+- **WiX Toolset 3.14** para generar `.msi` y `.exe` (`winget install --id WiXToolset.WiXToolset`). App-image no requiere WiX.
+
+## Estructura
+
+| Módulo | Rol |
+|--------|-----|
+| `core` | Lógica del launcher sin JavaFX (config, DB .vdb, news, status, auth, motor de lanzamiento) — testeable sin GUI |
+| `app` | UI JavaFX: ventanas splash/main/console, paneles, recursos visuales |
+
+## Comandos
+
+```bash
+./gradlew build              # compilar + tests
+./gradlew run                # ejecutar el launcher (dev)
+./gradlew jpackageAppImage   # carpeta auto-contenida (VoxeliteLauncher.exe, sin Java)
+./gradlew jpackageMsi        # instalador MSI (requiere WiX 3.14)
+./gradlew jpackageExe        # instalador EXE (requiere WiX 3.14)
+```
+
+Artefactos: `app/build/jpackage/out/`, runtime jlink en `app/build/runtime/`.
+
+## Notas de compatibilidad (ver PLAN.md "Contrato de compatibilidad")
+
+- Base de datos `.vdb` AES-256-CBC, ruta `%APPDATA%\voxelite-launcher` — compartida con el launcher Electron.
+- Esquemas remotos (`config.json`, `news.json`, `instances.json` — incluidos typos como `loadder`).
+- Strings UI en español.
+- Licencia: CC-BY-NC 4.0 (app) + Luuxis License v1.0 (`minecraft-core`); mantener créditos.

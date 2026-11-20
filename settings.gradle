@@ -1,0 +1,13 @@
+pluginManagement {
+    plugins {
+        id 'org.openjfx.javafxplugin' version '0.1.0'
+    }
+}
+
+plugins {
+    // Resuelve automáticamente el JDK 21 del toolchain si no está instalado
+    id 'org.gradle.toolchains.foojay-resolver-convention' version '1.0.0'
+}
+
+rootProject.name = 'voxelite-launcher'
+include 'core', 'app'

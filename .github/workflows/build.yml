@@ -1,0 +1,27 @@
+name: Build
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Gradle cache
+        uses: gradle/actions/setup-gradle@v4
+      - name: Build + tests
+        run: ./gradlew build
+      - name: jpackage app-image (no requiere WiX)
+        run: ./gradlew jpackageAppImage
+      - name: Subir artifact app-image
+        uses: actions/upload-artifact@v4
+        with:
+          name: VoxeliteLauncher-win-app-image
+          path: app/build/jpackage/out/*
