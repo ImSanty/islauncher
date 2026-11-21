@@ -21,7 +21,8 @@ tasks.named('jar') {
 }
 
 def javaVersion = 21
-def upgradeCode = '6F2B1C9A-7D34-4E8F-9A21-C5B8E0D6F43A'
+// upgrade uuid fijo — el MSI de release se actualiza in-place; no cambiar
+def upgradeUuid = '6F2B1C9A-7D34-4E8F-9A21-C5B8E0D6F43A'
 def appName = 'VoxeliteLauncher'
 def iconPath = 'app/src/main/resources/images/icon.ico'
 def mainClass = 'dev.voxelite.launcher.LauncherApp'
@@ -94,7 +95,7 @@ def runJpackage = { String type ->
         '--java-options', "-Dapp.version=${project.version}".toString(),
         '--icon', iconPath,
         ['--runtime-image', runtimeDir.get().asFile.absolutePath] +
-            (type == 'app-image' ? [] : ['--win-upgrade-code', upgradeCode])
+            (type == 'app-image' ? [] : ['--win-upgrade-uuid', upgradeUuid, '--win-per-user-install', '--win-shortcut', '--win-menu'])
     ].flatten())
 }
 

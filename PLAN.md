@@ -8,17 +8,17 @@ Port funcional del launcher desde `C:\Cosas\Dev\VoxeliteLauncher` (Electron v1.2
 
 ## Índice de fases y estado
 
-| Fase | Nombre | Estado |
-|------|--------|--------|
-| 0 | Scaffolding del proyecto y build base | 🔄 En progreso |
-| 1 | Fundamentos de core (config, DB, news, status, skins, logger) | ⬜ Pendiente |
-| 2 | Autenticadores (Microsoft, AZauth, Mojang) | ⬜ Pendiente |
-| 3 | Motor de lanzamiento de Minecraft (Launch engine) | ⬜ Pendiente |
-| 4 | Shell de aplicación: ventanas, paneles y lógica UI funcional | ⬜ Pendiente |
-| 5 | Port visual 1:1 (CSS/FXML → JavaFX) | ⬜ Pendiente |
-| 6 | Empaquetado jpackage (MSI/EXE), auto-update y CI | ⬜ Pendiente |
-| 7 | Hardening: tests, QA E2E, performance | ⬜ Pendiente |
-| 8 | Aceptación final y paridad con el original | ⬜ Pendiente |
+| Fase | Nombre                                                        | Estado         |
+| ---- | ------------------------------------------------------------- | -------------- |
+| 0    | Scaffolding del proyecto y build base                         | 🔄 En progreso |
+| 1    | Fundamentos de core (config, DB, news, status, skins, logger) | ⬜ Pendiente   |
+| 2    | Autenticadores (Microsoft, AZauth, Mojang)                    | ⬜ Pendiente   |
+| 3    | Motor de lanzamiento de Minecraft (Launch engine)             | ⬜ Pendiente   |
+| 4    | Shell de aplicación: ventanas, paneles y lógica UI funcional  | ⬜ Pendiente   |
+| 5    | Port visual 1:1 (CSS/FXML → JavaFX)                           | ⬜ Pendiente   |
+| 6    | Empaquetado jpackage (MSI/EXE), auto-update y CI              | ⬜ Pendiente   |
+| 7    | Hardening: tests, QA E2E, performance                         | ⬜ Pendiente   |
+| 8    | Aceptación final y paridad con el original                    | ⬜ Pendiente   |
 
 **Leyenda de checkboxes:** `[ ]` pendiente → `[~]` en progreso → `[x]` completo. Cada fase debe cerrar con **todas** sus verificaciones marcadas antes de pasar a la siguiente. Registrar fecha de cierre al lado de cada `[x]`.
 
@@ -57,15 +57,15 @@ El original comparte datos/protocolos con servidores externos y usuarios existen
 - **jpackage** (incluido en JDK 21): `--type msi`, `--type exe`, runtime vía `jlink` (auto-contenido, usuario no necesita Java).
 - **No hay IPC**: en Java UI y core viven en el mismo proceso → los canales `ipcMain/ipcRenderer` desaparecen; se reemplaza por servicios + event bus interno. **Esta es la mayor simplificación del port.**
 
-## Decisiones abiertas (elegir antes de la Fase 4)
+## Decisiones cerradas (2026-11-20, usuario)
 
-- **D-1 MSI vs EXE por defecto**: soportar ambos formats. `msi` = app-image, `exe` = installer.
-- **D-2 Scope de instalación**: `per-user` (no requiere admin, recomienda para launcher de hobby) vs `per-machine`.
-- **D-3 Taskbar progress**: JNA/ITaskBar3List vs omitir.
-- **D-4 Discord RPC**: cliente IPC propio (recomendado, sin deps) vs librería JNI (Game SDK) vs omitir.
-- **D-5 Auto-update**: `msiexec /qb /i new.msi` desde GitHub Releases (recomendado, solo Windows).
-- **D-6 Licencia**: confirmar que el port se mantiene CC-BY-NC con créditos visibles.
-- **D-7 Firmado de código**: ninguno (por defecto) vs self-signed.
+- **D-1 MSI vs EXE por defecto**: **EXE** como formato de distribución default; soportar ambos. `msi` = MSI, `exe` = bundle.
+- **D-2 Scope de instalación**: **per-user** (no requiere admin para el MSI). El bundle EXE requiere elevación.
+- **D-3 Taskbar progress**: **JNA** (ITaskBar3List, Windows-only).
+- **D-4 Discord RPC**: **cliente IPC propio** sobre named pipe (`java.net.UnixDomainSocketAddress`), sin deps.
+- **D-5 Auto-update**: **como está recomendado**: `msiexec /i "new.msi" /passive /norestart /L*v "update.log"` desde GitHub Releases.
+- **D-6 Licencia**: esta versión **no tiene licencia** por ahora; si se agregan créditos, serían a **SantiAgüero**. El original (CC-BY-NC, Luuxis License v1.0) impone restricciones al port: se respetan los créditos de Luuxis en el panel de Créditos.
+- **D-7 Firmado de código**: **por defecto** (ninguno, sin self-signed).
 
 ---
 
@@ -77,17 +77,18 @@ El original comparte datos/protocolos con servidores externos y usuarios existen
 - [x] **T0.2** (2026-11-20) Clase `Main` mínima con Stage vacío; `core` sin dependencias de JavaFX. (Gradle 9, toolchain 21 vía foojay, JDK 25 local)
 - [x] **T0.3** (2026-11-20) Tarea Gradle `jpackage` custom invocando `jpackage.exe` del toolchain JDK 21 (`--runtime-image` es el flag correcto, no `--runtime`): `jpackageAppImage`, `jpackageMsi`, `jpackageExe`; icon `.ico` copiado. App-image verificado; MSI/EXE pendientes de WiX (T0.5).
 - [x] **T0.4** (2026-11-20) Runtime `jlink` (módulo `jdk.jlink/jdk.tools.jlink.internal.Main` en JDK 21) con JavaFX (`javafx.controls/fxml/graphics` + base) → app auto-contenido. Verificado: exe del app-image arranca sin JAVA_HOME.
-- [ ] **T0.5** Instalar/verificar WiX 3.14 (requerido por jpackage msi/exe) en la máquina de dev. **Confirmado ausente (2026-11-20); pendiente instalar.**
+- [x] **T0.5** (2026-11-20) WiX 3.14 instalado en la máquina de dev. Verificado: `jpackageMsi` y `jpackageExe` generan instaladores y el ciclo install→launch→uninstall funciona.
 - [x] **T0.6** (2026-11-20) Copiar activos visuales del original a `app/src/main/resources` (icon, pngs, svgs, fuentes) y definir layout de resources. Nota: woff2 se copia raw; conversión a ttf en T5.2.
 - [x] **T0.7** (2026-11-20) README + CLAUDE.md inicial del nuevo repo; git init; `.gitignore` (build/, runtime/).
 - [~] **T0.8** CI básico (GitHub Actions): `build` + `jpackage` para Windows x64. (workflow creado; pendiente primer run verde)
 
 **Verificación Fase 0:**
+
 - [x] (2026-11-20) `gradlew build` sin errores + SmokeTest PASSED.
 - [x] (2026-11-20) `gradlew jpackageAppImage` → app-image con `VoxeliteLauncher.exe` que arranca con su runtime jlink propio (JAVA_HOME no requerido; verificado con tasklist).
-- [~] `gradlew jpackageMsi` y `gradlew jpackageExe` → instaladores que se instalan y lanzan la app. **Tareas creadas; bloqueadas por WiX 3.14 (T0.5).**
+- [x] (2026-11-20) `gradlew jpackageMsi` y `gradlew jpackageExe` → instaladores verificados con screenshots de la app instalada (título `VoxeliteLauncher v1.0.0`). Ciclo completo: MSI se instala per-user en `AppData\Local\VoxeliteLauncher` (no `Programs\...`), la app arranca, y `/x` limpia dir+registro. Traps: en Git-Bash invocar msiexec vía `cmd //c` (MSYS convierte `/i` `/qb` en paths); `/x` sin properties (`MSIINSTALLPERUSER` fuerza reconfigure); el bundle EXE (burn) requiere elevación y registra el MSI en HKLM.
 - [ ] CI verde (primer push).
-- [ ] Cerrar D-1 a D-7.
+- [x] (2026-11-20) D-1..D-7 cerradas por el usuario.
 
 ## Fase 1 — Fundamentos de core
 
@@ -105,6 +106,7 @@ El original comparte datos/protocolos con servidores externos y usuarios existen
 - [ ] **T1.10** Harness CLI de demo (`core:demo`) que ejercita config→news→status→skin con datos reales.
 
 **Verificación Fase 1:**
+
 - [ ] Tests unitarios: crypto round-trip vdb (compatibilidad con un `.vdb` generado por el launcher Electron real), CRUD tablas, normalización de instances, parse RSS fixture, skin crop fixture.
 - [ ] Harness CLI: config real de api.imsanty.com; news real; status contra servidor MC público real; skin de un Steve real.
 - [ ] `database.vdb` escrito por Java se lee desde el launcher Electron original (test de compatibilidad bidireccional).
@@ -122,6 +124,7 @@ El original comparte datos/protocolos con servidores externos y usuarios existen
 - [ ] **T2.6** Tests: fixtures de respuestas Xbox/XSTS (offline), AZauth contra servidor de prueba, Mojang offline.
 
 **Verificación Fase 2:**
+
 - [ ] Login Microsoft real con cuenta Xbox propia (flow completo, token guardado).
 - [ ] `refresh` de una cuenta guardada tras cerrar sesión (expiración simulada).
 - [ ] Login offline (Mojang) + validación de nombre (>=3 chars, sin espacios) idéntico al original.
@@ -146,6 +149,7 @@ El original comparte datos/protocolos con servidores externos y usuarios existen
 - [ ] **T3.12** Tests: fixtures de version JSON (1.8, 1.16, 1.20.x), argument builder, rules matrix (windows-x64), fabric json fixture, forge profile fixture.
 
 **Verificación Fase 3:**
+
 - [ ] **Vanilla**: lanzamiento real 1.20.5 (device flow Microsoft) → juego abre, ventana MC aparece, `data` stream en consola, `close(0)` al salir.
 - [ ] **Fabric**: instancia con fabric → `patch`/loader ok, juego abre.
 - [ ] **Forge**: instalación de Forge real (processors ejecutan, jar íntegro) → juego abre.
@@ -165,7 +169,7 @@ El original comparte datos/protocolos con servidores externos y usuarios existen
 - [ ] **T4.4** **Panel system funcional**: FXML + controllers `LoginPanel`, `HomePanel`, `SettingsPanel` + `Popup` component (title/content/options/exit) + `changePanel` equivalente en `AppShell`.
 - [ ] **T4.5** **Login funcional**: según `config.online` → Microsoft (device flow con popup "Iniciando sesión"), Offline (nombre + validaciones), AZauth (email/pass + A2F). `saveData` (crear cuenta en DB, seleccionar, `setInstance` por whitelist, `addAccount`, `accountSelect`, ir a Home).
 - [ ] **T4.6** **Home funcional**: news list + polling 60s + signature, instance select + popup + whitelist logic, status server polling (SLP + external + tolerancia a fallos + snapshot guardado, 3s), play btn → `startGame()`, progress bar + label "Analizando archivos.../Descargando X% · Y KB/s", head skin + player name, settings btn, player-head click → Settings account tab.
-- [ ] **T4.7** **startGame() funcional**: `LaunchOptions` desde `configClient` (java_path, memory min/max*1024M, screen, closeLauncher→detached, consoleMode, download_multi, timeout), console window open/meta, estado `preparing`, play btn/info box toggle display, `main-window-hide/show` según closeLauncher, `close()` resetea UI.
+- [ ] **T4.7** **startGame() funcional**: `LaunchOptions` desde `configClient` (java_path, memory min/max\*1024M, screen, closeLauncher→detached, consoleMode, download_multi, timeout), console window open/meta, estado `preparing`, play btn/info box toggle display, `main-window-hide/show` según closeLauncher, `close()` resetea UI.
 - [ ] **T4.8** **Settings funcional**: nav tabs (account, launcher, java, credits, save), accounts CRUD (add→Login, select+setInstance, delete+re-select), memory slider (total/free, max 80% de RAM, save min=max), java path (file chooser, validación java/javaw, reset), resolución (width/height, reset 1280x720), download_multi, consoleMode hidden/window (abre/cierra consola), Discord RP enable/disable, closeLauncher 3 opciones, credits links (open browser), `save` → Home.
 - [ ] **T4.9** **Console window funcional**: layout mínimo, estado `preparing/download/verifying/running/closed/error` con colores, meta chips (instancia/versión/cuenta), append log (time/source/message), auto-scroll, copy-all, clear, close, restore de estado inicial.
 - [ ] **T4.10** **startLauncher() del launcher.js portado**: refresh de todas las cuentas al arrancar (Microsoft refresh / AZauth verify / Mojang login offline / refresh), delete-fail, `account_selected` cleanup, select saved/first, no accounts → Login.
@@ -173,6 +177,7 @@ El original comparte datos/protocolos con servidores externos y usuarios existen
 - [ ] **T4.12** **Easter egg background** funcional (0.5% easterEgg dir, dark dir, overlay gradients — Fase 5 lo hace 1:1) y `setStatus` display.
 
 **Verificación Fase 4 (E2E, sin pulido visual):**
+
 - [ ] Escenario completo: splash→config→login Microsoft→Home con news renderizadas→seleccionar instancia→JUGAR→descargas+progress visibles→MC abre→consola en window mode muestra stream→MC cierra→launcher vuelve→settings persisten.
 - [ ] `close-launcher` oculta ventana al arrancar MC y la devuelve al cerrar; `close-all` cierra MC al cerrar launcher; `close-none` mantiene ambas.
 - [ ] Consola: estado cambia por fase, copy/clear/close funcionan, meta chips correctos.
@@ -200,6 +205,7 @@ El original comparte datos/protocolos con servidores externos y usuarios existen
 - [ ] **T5.12** **Composición visual por vista**: screenshot del original vs JavaFX, vista por vista, ajustando paddings/radiuses/sombras hasta paridad.
 
 **Verificación Fase 5 (aceptación visual):**
+
 - [ ] Capturas lado a lado: splash, Login, Home (con status online/offline), Settings (cada tab), Consola, Popup, Instance popup, con cuentas con head skin.
 - [ ] Comparación con launcher Electron original ejecutándose en la misma máquina (misma config remota, misma cuenta).
 - [ ] Fuentes y glyph icons renderizan idénticos (zoom 100%, mismo DPI).
@@ -222,6 +228,7 @@ El original comparte datos/protocolos con servidores externos y usuarios existen
 - [ ] **T6.9** Docs: README feature list parity + user guide (portar `docs/wiki.md` adaptado), `LICENSE.md` + créditos.
 
 **Verificación Fase 6:**
+
 - [ ] VM limpia de Windows (sin Java, sin VC++ redist): instala `.msi` → app arranca; instala `.exe` → app arranca.
 - [ ] `msi` viejo + `msi` nuevo (upgrade code) → upgrade in-place sin desinstalar; datos `%APPDATA%\voxelite-launcher` intactos.
 - [ ] Update desde v1.2.0 → release nuevo se aplica solo (splash "Actualización disponible", install, app nueva).
@@ -240,6 +247,7 @@ El original comparte datos/protocolos con servidores externos y usuarios existen
 - [ ] **T7.7** Casos borde: instancias 1 (oculta select), whitelist sin match, cuenta demo, sin Java, disco lleno, URL 404 de files, msi sin permisos.
 
 **Verificación Fase 7:**
+
 - [ ] Suite verde en CI.
 - [ ] Matriz QA E2E manual completa (Fase 4 checklist + Fase 5 + Fase 6) sin fallos.
 - [ ] Killers de paridad: 20 tareas cotidianas del launcher original se hacen igual de rápido en el port.
@@ -253,6 +261,7 @@ El original comparte datos/protocolos con servidores externos y usuarios existen
 - [ ] **T8.5** Tag release v1.0.0 (Java port) en GitHub; binarios MSI+EXE adjuntos.
 
 **Verificación Fase 8:**
+
 - [ ] Checklist T8.1 marcado completo.
 - [ ] Un usuario real del launcher original migra y confirma: mismas cuentas, mismas instancias, misma apariencia.
 - [ ] MSI y EXE de la release descargados e instalados por un tercero.
