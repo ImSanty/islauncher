@@ -5,6 +5,10 @@ import java.util.Base64;
 
 import com.google.gson.JsonObject;
 
+import dev.voxelite.launcher.core.auth.AZauth;
+import dev.voxelite.launcher.core.auth.AuthOutcome;
+import dev.voxelite.launcher.core.auth.AuthUser;
+import dev.voxelite.launcher.core.auth.Mojang;
 import dev.voxelite.launcher.core.config.LauncherConfig;
 import dev.voxelite.launcher.core.config.RemoteConfig;
 import dev.voxelite.launcher.core.db.LegacyMigration;
@@ -77,6 +81,18 @@ public final class CoreDemo {
             System.out.println("skin head: " + head.substring(0, Math.min(64, head.length())) + "... ("
                 + head.length() + " chars)");
         }
+
+        // Mojang offline (T2.5): sin password → uuid de 32 hex aleatorios, 0 requests de red
+        Mojang mojang = new Mojang();
+        AuthUser off = ((AuthOutcome.Success) mojang.login("DemoSteve", null)).user();
+        System.out.println("mojang offline: uuid=" + off.uuid() + " (32 hex, aleatorio)"
+            + " access_token=" + off.accessToken() + " client_token=" + off.clientToken()
+            + " meta.online=" + off.meta().online() + " meta.type=" + off.meta().type());
+
+        // AZauth (T2.3): URLs resueltas como new URL() de Node; skin sin servidor → solo url
+        AZauth az = new AZauth("https://azauth.example/base/");
+        System.out.println("azauth: authUrl=" + az.authUrl() + " skinAPI=" + az.skinAPI());
+        System.out.println("  skin fallback (red/404): " + az.skin("0f1e2d3c4b5a6978"));
 
         // DB round-trip en la carpeta de datos real del launcher (solo lectura de configClient)
         VdbDatabase db = VdbDatabase.forUserData();

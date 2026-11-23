@@ -115,21 +115,20 @@ El original comparte datos/protocolos con servidores externos y usuarios existen
 
 **Objetivo**: `Microsoft`, `AZauth`, `Mojang` con la misma forma de datos que `types.d.ts` (campos `access_token`, `client_token`, `uuid`, `name`, `user_properties`, `meta`, `xboxAccount`, `profile.skins`).
 
-- [ ] **T2.1** **Microsoft (device code flow)**: `getAuth(client_id)` → request `device_code` (`https://login.microsoftonline.com/consumers/oauth2/v2.0/devicecode`), abrir navegador del sistema con `verification_uri`, polling `token` (incluye `user_code` en UI), `exchange`, `getAccount` (Xbox Live → XSTS (`XBox-User-Auth`?) chain exacta de Microsoft.d.ts) → `MicrosoftAuthResponse`.
-  - Sugerencia: el original abre una ventana Electron con redirect_uri; device flow es más simple, no requiere server local ni embedded browser, y es el flow usado por Minecraft Launcher oficial. Verifica contra la implementación real del original para conservar los parámetros.
-- [ ] **T2.2** `Microsoft.refresh(acc)` (refresh_token, expiración, `demo`), `getProfile` (skins/capes).
-- [ ] **T2.3** **AZauth**: `login(email, pass, A2F?)`, `verify(user)`, `signout(user)`, skin API; respuesta `A2F:true` → prompt de código.
-- [ ] **T2.4** **Mojang**: `login(username)` offline (uuid v3-style como el original), `refresh(acc)`, `validate`, `signout`, `ChangeAuthApi`.
-- [ ] **T2.5** Errores de auth tipados (`AuthError{error, message}`) para popups UI.
-- [ ] **T2.6** Tests: fixtures de respuestas Xbox/XSTS (offline), AZauth contra servidor de prueba, Mojang offline.
+- [x] **T2.1** (2026-11-23) **Microsoft (device code flow)**: `requestDeviceCode()` (devicecode endpoint), `login()` abre navegador del sistema (`Desktop.browse`, swallow de excepción como el `openExternal` del original) + `pollDeviceCode(code, canceled)` (`authorization_pending` sigue, `slow_down` suma al interval, `expired_token`/`cancel` → error), `exchangeCodeForToken`, `getAccount(oauth2)` con la cadena exacta: XBL (`RpsTicket d=`, RelyingParty `http://auth.xboxlive.com`) → XSTS RETAIL `rp://api.minecraftservices.com/` → `login_with_xbox` (`XBL3.0 x=uhs;token`) → `entitlements/mcstore` → `minecraft/profile` → segunda XSTS `http://xboxlive.com` (xuid/gtg/agg). Parámetros del original conservados: `client_id` default `00000000402b5328`, scope `XboxLive.signin offline_access`, redirect `https://login.live.com/oauth20_desktop.srf`, cobrandid `8058f65d-…` + `prompt=select_account` en `authorizationUrl()`.
+- [x] **T2.2** (2026-11-23) `Microsoft.refresh(acc)`: gate en ms fiel al original (`Math.floor(Date.now())` → `System.currentTimeMillis()`, `expires - 7200`); si no expira → solo `getProfile` (skins/capes); si expira → token MSA `oauth20_token.srf` con `grant_type=refresh_token`. Errores de oauth2 NO llevan `refresh_token` (línea 126 del original); xbl/xsts/mcLogin/mcStore/mcProfile/xboxAccount sí. `meta.access_token_expires_in` en ms, `demo` false.
+- [x] **T2.3** (2026-11-23) **AZauth**: base resuelta con `URI.resolve("/api/auth")` / `("/api/skin-api/skins")` (espejo de `new URL()`), `login{email,password,code}` (code null serializado — requiere `serializeNulls`), `pending`+`2fa` → `AuthOutcome.A2F`, `status error` → Failure `{error:true, reason, message}`, éxito → `client_token=uuid`, `user_info{id,banned,money,role,verified=email_verified}`, `meta{online:false,type:'AZauth'}`, skins desde skin API (404 → solo `url`), `signout` false iff `data.error`.
+- [x] **T2.4** (2026-11-23) **Mojang**: login offline sin password → uuid de 16 bytes hex (32 chars) = access_token = client_token, `meta{online:false,type:'Mojang'}`, 0 requests; `/authenticate` con `agent{name:"Minecraft",version:1}` + `clientToken` + `requestUser`, `/refresh`, `/validate` (solo 204 → true), `/invalidate` (body `""` → true), `changeAuthApi` (nombre del original: `ChangeAuthApi`).
+- [x] **T2.5** (2026-11-23) `AuthError{error, errorType, message, refresh_token, raw}` (`errorType` = endpoint, `message` = `error_description`/`errorMessage`/`message`), `AuthOutcome` sealed (`Success`/`Failure`/`A2F`) para popups UI.
+- [x] **T2.6** (2026-11-23) Tests con fixtures offline: cadena Xbox/XSTS completa (orden de requests + bodies parseados con Gson, `=` escapado `=` → aserciones sobre JSON parseado, no string-contains), gates de refresh, A2F/verify/signout AZauth, Mojang offline/online/validate/204/changeAuthApi, round-trip `.vdb` de cuentas.
 
 **Verificación Fase 2:**
 
-- [ ] Login Microsoft real con cuenta Xbox propia (flow completo, token guardado).
-- [ ] `refresh` de una cuenta guardada tras cerrar sesión (expiración simulada).
-- [ ] Login offline (Mojang) + validación de nombre (>=3 chars, sin espacios) idéntico al original.
-- [ ] Login AZauth (con A2F si el server lo permite) + verify.
-- [ ] Cuentas guardadas en `.vdb` son leídas por el launcher Electron original.
+- [ ] Login Microsoft real con cuenta Xbox propia (flow completo, token guardado).  *(requiere cuenta del usuario; `gradlew :core:demo` no toca la red de auth — flow verificado con fixtures, pendiente de login real)*
+- [x] (2026-11-23) `refresh` de una cuenta guardada tras cerrar sesión (expiración simulada): `refreshGateRefrescaSoloProfile` (expira en el futuro → 2 requests, profile+skin, nunca el endpoint de token) y `refreshTokenCuandoExpirado` (expirado → primer request `oauth20_token.srf` con `grant_type=refresh_token`).
+- [ ] Login offline (Mojang) + validación de nombre (>=3 chars, sin espacios) idéntico al original.  *(login offline verificado: tests + harness imprime uuid 32-hex `meta.online=false`; la validación de nombre vive en el renderer `login.js:84-100` — 'Su nombre debe tener mas de 3 caracteres.' / 'Su nombre no puede tener espacios.' → se porta en el panel login, T4.x)*
+- [ ] Login AZauth (con A2F si el server lo permite) + verify.  *(pendiente del server AZauth del usuario; flow verificado con fixtures: `pending`+`2fa`→A2F, `status error`→Failure, verify con access_token, signout, skin 404)*
+- [x] (2026-11-23) Cuentas guardadas en `.vdb` son leídas por el launcher Electron original: `tools/vdb-interop/java_auth.jsh` (Java escribe cuenta formato `getAccount` → `auth_java.vdb`) se descifra y parsea con el algoritmo literal de `database.js` (`node_auth_check.js` → `xuid=2535423982381234(number)`, base64 y `refresh_token` conservados); la cuenta con forma de `types.d.ts` escrita por Node (`auth_node.vdb`) se lee en Java como `AuthUser` (`java_auth_read.jsh`). Verificado con Node v22 + jshell contra `core-1.0.0.jar`.
 
 ## Fase 3 — Motor de lanzamiento (Launch engine)
 

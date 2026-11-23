@@ -9,6 +9,9 @@ jpackage/
 *.msi
 *.exe
 
+# Verificación .vdb (artefacts generados por tools/vdb-interop)
+tools/vdb-interop/*.vdb
+
 # IDE
 .idea/
 .vscode/
