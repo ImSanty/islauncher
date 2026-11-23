@@ -66,6 +66,7 @@ public final class VersionResolver {
             }
             String jsonText = getter.get(matched.url());
             VersionJson json = new Gson().fromJson(jsonText, VersionJson.class);
+            json.raw = jsonText;
             // linux-arm: Minecraft-Lwjgl-Native.ProcessJson (T3.4) — noop en windows
             return new Ok(matched, json, version);
         } catch (Exception e) {

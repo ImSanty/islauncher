@@ -48,10 +48,15 @@ public final class MinecraftModels {
 
     /** Archivo a descargar/checkear (`DownloadFile` / `BundleItem` del original). */
     public record DownloadFile(String sha1, Long size, String path, String type, String url,
-        String content, String folder, String name) {
+        String content, String folder, String name, Boolean executable) {
+
+        public DownloadFile(String sha1, Long size, String path, String type, String url,
+            String content, String folder, String name) {
+            this(sha1, size, path, type, url, content, folder, name, null);
+        }
 
         public DownloadFile withPath(String newPath, String newFolder) {
-            return new DownloadFile(sha1, size, newPath, type, url, content, newFolder, name);
+            return new DownloadFile(sha1, size, newPath, type, url, content, newFolder, name, executable);
         }
     }
 
@@ -69,6 +74,8 @@ public final class MinecraftModels {
         public Arguments arguments;
         public List<Library> libraries;
         public Map<String, ClientDownload> downloads;
+        /** Texto JSON crudo del manifiesto de versión (`JSON.stringify` del original para el CFILE). */
+        public String raw;
 
         public void setNativesList(boolean natives) {
             nativesList = natives;
