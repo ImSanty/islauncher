@@ -11,7 +11,7 @@ Port funcional del launcher desde `C:\Cosas\Dev\VoxeliteLauncher` (Electron v1.2
 | Fase | Nombre                                                        | Estado         |
 | ---- | ------------------------------------------------------------- | -------------- |
 | 0    | Scaffolding del proyecto y build base                         | 🔄 En progreso |
-| 1    | Fundamentos de core (config, DB, news, status, skins, logger) | ⬜ Pendiente   |
+| 1    | Fundamentos de core (config, DB, news, status, skins, logger) | ✅ Completada  |
 | 2    | Autenticadores (Microsoft, AZauth, Mojang)                    | ⬜ Pendiente   |
 | 3    | Motor de lanzamiento de Minecraft (Launch engine)             | ⬜ Pendiente   |
 | 4    | Shell de aplicación: ventanas, paneles y lógica UI funcional  | ⬜ Pendiente   |
@@ -94,22 +94,22 @@ El original comparte datos/protocolos con servidores externos y usuarios existen
 
 **Objetivo**: módulos `core` sin GUI replicando `utils/config.js`, `database.js`, `StatusServer`, `skin2D`, `news`, `logger`, con tests.
 
-- [ ] **T1.1** Módulo `RemoteConfig`: endpoints derivados de la base `https://api.imsanty.com/v1`; `GetConfig` con gate de `maintenance`/`maintenance_message` y `error` de conexión; modelo tipado (Gson).
-- [ ] **T1.2** `InstanceEntry` + `normalizeInstanceEntry` (default `url` a `${filesEndpoint}?instance=...`), preservando esquema/typos.
-- [ ] **T1.3** Base de datos `.vdb`: criptografía AES-256-CBC compatible (key SHA256("VoxeliteLauncher"), `iv:cipher`), tablas `accounts`/`configClient`, CRUD (`createData` con id seq, `readData`, `readAllData`, `updateData`, `deleteData`), ruta `%APPDATA%/voxelite-launcher/database`, semilla de `configClient` (defaults id=1).
-- [ ] **T1.4** Migración legacy: detección de `database.sqlite` y creación de `database/` (comportamiento original).
-- [ ] **T1.5** News: `news.json` + parser RSS (`xml-js` → StAX/DOM; campos title, content:encoded, dc:creator, pubDate).
-- [ ] **T1.6** SLP client (StatusServer): TCP, handshake, JSON, favicon, `ms`; `getStatus()` con timeout.
-- [ ] **T1.7** Fallbacks externos: mcstatus.io v2 + mcsrvstat.us icon → mismo modelo `{icon, ping, players, online}`.
-- [ ] **T1.8** Skin head renderer: recortar (8,8,8,8) + (40,8,8,8) sobre 8x8 (BufferedImage, sin JavaFX) → base64 PNG.
-- [ ] **T1.9** Logger facade con niveles y colores ANSI; hook para redirigir a consola UI después.
-- [ ] **T1.10** Harness CLI de demo (`core:demo`) que ejercita config→news→status→skin con datos reales.
+- [x] **T1.1** (2026-11-23) Módulo `RemoteConfig`: endpoints derivados de la base `https://api.imsanty.com/v1`; `GetConfig` con gate de `maintenance`/`maintenance_message` y `error` de conexión; modelo tipado (Gson).
+- [x] **T1.2** (2026-11-23) `InstanceEntry` + `normalizeInstanceEntry` (default `url` a `${filesEndpoint}?instance=...`), preservando esquema/typos.
+- [x] **T1.3** (2026-11-23) Base de datos `.vdb`: criptografía AES-256-CBC compatible (key SHA256("VoxeliteLauncher"), `iv:cipher`), tablas `accounts`/`configClient`, CRUD (`createData` con id seq, `readData`, `readAllData`, `updateData`, `deleteData`), ruta `%APPDATA%/voxelite-launcher/database`, semilla de `configClient` (defaults id=1).
+- [x] **T1.4** (2026-11-23) Migración legacy: detección de `database.sqlite` y creación de `database/` (comportamiento original).
+- [x] **T1.5** (2026-11-23) News: `news.json` + parser RSS (`xml-js` → StAX; campos title, content:encoded, dc:creator, pubDate). Nota: los names con prefijo se resuelven con `prefix:localName` (`XMLStreamReader` no expone QName como String; `getLocalName()` devuelve `encoded`/`creator` y se pierden los keys de xml-js).
+- [x] **T1.6** (2026-11-23) SLP client (StatusServer): TCP, handshake, JSON, favicon, `ms`; `getStatus()` con timeout.
+- [x] **T1.7** (2026-11-23) Fallbacks externos: mcstatus.io v2 + mcsrvstat.us icon → mismo modelo `{icon, ping, players, online}`.
+- [x] **T1.8** (2026-11-23) Skin head renderer: recortar (8,8,8,8) + (40,8,8,8) sobre 8x8 (BufferedImage, sin JavaFX) → base64 PNG.
+- [x] **T1.9** (2026-11-23) Logger facade con niveles y colores ANSI; hook para redirigir a consola UI después.
+- [x] **T1.10** (2026-11-23) Harness CLI de demo (`core:demo`) que ejercita config→news→status→skin con datos reales.
 
 **Verificación Fase 1:**
 
-- [ ] Tests unitarios: crypto round-trip vdb (compatibilidad con un `.vdb` generado por el launcher Electron real), CRUD tablas, normalización de instances, parse RSS fixture, skin crop fixture.
-- [ ] Harness CLI: config real de api.imsanty.com; news real; status contra servidor MC público real; skin de un Steve real.
-- [ ] `database.vdb` escrito por Java se lee desde el launcher Electron original (test de compatibilidad bidireccional).
+- [x] (2026-11-23) Tests unitarios: 20 tests verdes (`gradlew build`) — crypto round-trip + lectura de los `.vdb` reales del launcher Electron (`VdbCryptoTest.leeVdbDelLauncherElectron`, `-Dvoxelite.vdb.dir`), CRUD tablas, normalización de instances, parse RSS fixture, skin crop fixture.
+- [x] (2026-11-23) Harness CLI: config real de api.imsanty.com (online=Microsoft, maintenance=false), 4 instancias normalizadas, news real (14 items), SLP contra `mc.hypixel.net` (online, ping 618ms, players 13475/200000), externo mcstatus.io, skin head de Steve real (data URI 8x8).
+- [x] (2026-11-23) Compatibilidad bidireccional `.vdb` (`tools/vdb-interop/`): el `.vdb` escrito por `VdbCrypto` se descifra y parsea con el algoritmo literal de `database.js` (Node), y el `.vdb` cifrado por Node lo lee `VdbCrypto`; `zzz:zzz` → null. Verificado con Node v22 + jshell contra `core-1.0.0.jar`.
 
 ## Fase 2 — Autenticadores
 

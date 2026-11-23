@@ -6,3 +6,9 @@ plugins {
 dependencies {
     api 'com.google.code.gson:gson:2.11.0'
 }
+
+// T1.10: harness CLI de demo contra datos reales
+tasks.register('demo', JavaExec) {
+    mainClass = 'dev.voxelite.launcher.core.demo.CoreDemo'
+    classpath = sourceSets.main.runtimeClasspath
+}
