@@ -34,6 +34,14 @@ public final class Downloader {
         void estimated(double secondsRemaining);
 
         void error(String message);
+
+        /** `download('start', file)` del contrato CLAUDE.md (canal UI del launcher). */
+        default void start(DownloadFile file) {
+        }
+
+        /** `download('end', file)` tras escribir el archivo completo. */
+        default void end(DownloadFile file) {
+        }
     }
 
     /** `SMALL_FILE_THRESHOLD` del original (1 MB). */
@@ -151,6 +159,7 @@ public final class Downloader {
                 }
                 DownloadFile file = files.get(i);
                 Path target = Path.of(file.path());
+                emitStart(file);
                 try {
                     Files.createDirectories(target.getParent());
                     HttpRequest req = HttpRequest.newBuilder(URI.create(file.url()))
@@ -173,6 +182,7 @@ public final class Downloader {
                             }
                         }
                     }
+                    emitEnd(file);
                 } catch (Exception e) {
                     try {
                         Files.deleteIfExists(target);
@@ -201,6 +211,14 @@ public final class Downloader {
     /** Los workers corren en hilos → emisión serializada del listener. */
     private synchronized void emitError(String message) {
         listener.error(message);
+    }
+
+    private synchronized void emitStart(DownloadFile file) {
+        listener.start(file);
+    }
+
+    private synchronized void emitEnd(DownloadFile file) {
+        listener.end(file);
     }
 
     private synchronized void emitProgress(String type, long size, boolean force) {

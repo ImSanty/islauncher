@@ -56,10 +56,11 @@ class BundleTest {
         // CFILE escrito en disco, no va a la lista
         assertEquals("hello", Files.readString(root.resolve("version.json")));
 
-        // check events: b y d se hashean → 2 eventos, terminan en 2/2
+        // check events: b y d se hashean → 2 eventos; workers paralelos → orden no garantizado
         assertEquals(2, checkEvents.size());
-        assertEquals("Checking files", checkEvents.get(0).split(":")[1].replaceFirst("\\d+/\\d+:", ""));
-        assertEquals("2/2:Checking files", checkEvents.get(1));
+        assertTrue(checkEvents.contains("2/2:Checking files"), checkEvents.toString());
+        assertTrue(checkEvents.stream().allMatch(e -> e.matches("\\d+/2:Checking files")),
+            checkEvents.toString());
     }
 
     @Test
