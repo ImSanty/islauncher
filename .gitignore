@@ -16,3 +16,5 @@ tools/vdb-interop/*.vdb
 .idea/
 .vscode/
 *.iml
+# Verificación manual de Fase 3 (datos descargados por verify3)
+verify/
