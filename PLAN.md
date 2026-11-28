@@ -150,8 +150,8 @@ El original comparte datos/protocolos con servidores externos y usuarios existen
 **Verificación Fase 3:**
 
 - [x] (2026-11-28) **Vanilla**: lanzamiento real 1.20.5 → juego abre, `data` stream en consola, `close(0)` al salir. *(usuario: start=4361 end=4361, progressMax=853MB, data=51, close=0, BUILD SUCCESSFUL; login por flow de código del original — MSA no da device flow con el client_id oficial, ver 852fc15)*
-- [ ] **Fabric**: instancia con fabric → `patch`/loader ok, juego abre.
-- [ ] **Forge**: instalación de Forge real (processors ejecutan, jar íntegro) → juego abre.
+- [ ] **Fabric**: instancia con fabric → `patch`/loader ok, juego abre. *(postergado 2026-11-28 a pedido; correr `-PdemoScenario=fabric`)*
+- [ ] **Forge**: instalación de Forge real (processors ejecutan, jar íntegro) → juego abre. *(postergado 2026-11-28 a pedido; instancias remotas disponibles: `Modpack[forge 1.20.1-47.4.10]`, `Vanilla[none none]`, `Snapshot[none none]` — correr `-PdemoScenario=forge`)*
 - [x] (2026-11-27) **Offline**: cuenta Mojang offline entra al juego. *(usuario: build correcto, descarga, juego inició, cierre con exit 0; sin log copiado)*
 - [x] (2026-11-28) **Java auto-instalado**: con Java ausente en la máquina, el launcher descarga el runtime correcto y lanza. *(usuario: `-PdemoCleanRuntime=true` borra runtime → 2da corrida start=402 = solo runtime → `runtime/java-runtime-delta/bin/java.exe` presente, close=0, 36s; layout idéntico al original `runtime/<nombre>/bin/java.exe`)*
 - [x] (2026-11-28) **Progress UI-ready**: eventos `progress/check/speed/estimated` se emiten con los mismos formatos que el original. *(usuario: check=4361 en ambas corridas, progressMax=853MB; formats verificados en `LaunchTest`/`Downloader`)*
