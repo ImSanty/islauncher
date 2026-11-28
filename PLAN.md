@@ -149,14 +149,14 @@ El original comparte datos/protocolos con servidores externos y usuarios existen
 
 **Verificación Fase 3:**
 
-- [ ] **Vanilla**: lanzamiento real 1.20.5 (device flow Microsoft) → juego abre, ventana MC aparece, `data` stream en consola, `close(0)` al salir.
+- [x] (2026-11-28) **Vanilla**: lanzamiento real 1.20.5 → juego abre, `data` stream en consola, `close(0)` al salir. *(usuario: start=4361 end=4361, progressMax=853MB, data=51, close=0, BUILD SUCCESSFUL; login por flow de código del original — MSA no da device flow con el client_id oficial, ver 852fc15)*
 - [ ] **Fabric**: instancia con fabric → `patch`/loader ok, juego abre.
 - [ ] **Forge**: instalación de Forge real (processors ejecutan, jar íntegro) → juego abre.
 - [x] (2026-11-27) **Offline**: cuenta Mojang offline entra al juego. *(usuario: build correcto, descarga, juego inició, cierre con exit 0; sin log copiado)*
-- [ ] **Java auto-instalado**: con Java ausente en la máquina, el launcher descarga el runtime correcto y lanza.
-- [ ] **Progress UI-ready**: eventos `progress/check/speed/estimated` se emiten con los mismos formatos que el original.
-- [ ] **Mínima descarga incremental**: segunda ejecución no re-descarga lo ya verificado (hash check).
-- [ ] Comparar árbol de archivos generado contra `data/.voxelitelauncher` del original (mismas carpetas: assets/objects, libraries, versions, runtime).
+- [x] (2026-11-28) **Java auto-instalado**: con Java ausente en la máquina, el launcher descarga el runtime correcto y lanza. *(usuario: `-PdemoCleanRuntime=true` borra runtime → 2da corrida start=402 = solo runtime → `runtime/java-runtime-delta/bin/java.exe` presente, close=0, 36s; layout idéntico al original `runtime/<nombre>/bin/java.exe`)*
+- [x] (2026-11-28) **Progress UI-ready**: eventos `progress/check/speed/estimated` se emiten con los mismos formatos que el original. *(usuario: check=4361 en ambas corridas, progressMax=853MB; formats verificados en `LaunchTest`/`Downloader`)*
+- [x] (2026-11-28) **Mínima descarga incremental**: segunda ejecución no re-descarga lo ya verificado (hash check). *(usuario: 2da corrida vanilla start=0 end=0, check=4361, close=0, 53s)*
+- [x] (2026-11-28) Comparar árbol de archivos generado contra `data/.voxelitelauncher` del original (mismas carpetas: assets/objects, libraries, versions, runtime). *(tree sobre `verify/vanilla` y `verify/java`: FALTAN `instances`/`loader` = esperado en vanilla sin loader; EXTRA `downloads/logs/resourcepacks/saves` = los crea Minecraft; `assets/objects` 3864 archivos, `assets/indexes [16.json]`, `libraries` 70, `versions [1.20.5]`, `runtime/java-runtime-delta/bin/java.exe=true`. Arreglos: `verify3` con `workingDir = rootDir` (cwd del daemon vaciaba el path relativo) y `runtime/<nombre>/bin/java.exe` en el harness)*
 
 ## Fase 4 — Shell de aplicación (UI funcional, estilo provisional)
 

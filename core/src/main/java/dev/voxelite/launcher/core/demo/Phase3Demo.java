@@ -287,9 +287,13 @@ public final class Phase3Demo {
         sub("versions", root.resolve("versions"));
         sub("loader", root.resolve("loader"));
         sub("runtime", root.resolve("runtime"));
-        Path bin = root.resolve("runtime/bin");
-        if (Files.isDirectory(bin)) {
-            System.out.println("runtime/bin java.exe=" + Files.exists(bin.resolve("java.exe")));
+        Path runtime = root.resolve("runtime");
+        if (Files.isDirectory(runtime)) {
+            try (var s = Files.list(runtime)) {
+                s.filter(Files::isDirectory).forEach(p -> System.out.println(
+                    "runtime/" + p.getFileName() + " bin java.exe="
+                        + Files.exists(p.resolve("bin/java.exe"))));
+            }
         }
         System.out.println("assets/objects: " + countFiles(root.resolve("assets/objects"))
             + " archivos");
