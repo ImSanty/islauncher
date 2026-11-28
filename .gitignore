@@ -18,3 +18,5 @@ tools/vdb-interop/*.vdb
 *.iml
 # Verificación manual de Fase 3 (datos descargados por verify3)
 verify/
+# Logs de verificación manual (tests/*.log)
+tests/

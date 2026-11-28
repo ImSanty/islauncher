@@ -152,7 +152,7 @@ El original comparte datos/protocolos con servidores externos y usuarios existen
 - [ ] **Vanilla**: lanzamiento real 1.20.5 (device flow Microsoft) → juego abre, ventana MC aparece, `data` stream en consola, `close(0)` al salir.
 - [ ] **Fabric**: instancia con fabric → `patch`/loader ok, juego abre.
 - [ ] **Forge**: instalación de Forge real (processors ejecutan, jar íntegro) → juego abre.
-- [ ] **Offline**: cuenta Mojang offline entra al juego.
+- [x] (2026-11-27) **Offline**: cuenta Mojang offline entra al juego. *(usuario: build correcto, descarga, juego inició, cierre con exit 0; sin log copiado)*
 - [ ] **Java auto-instalado**: con Java ausente en la máquina, el launcher descarga el runtime correcto y lanza.
 - [ ] **Progress UI-ready**: eventos `progress/check/speed/estimated` se emiten con los mismos formatos que el original.
 - [ ] **Mínima descarga incremental**: segunda ejecución no re-descarga lo ya verificado (hash check).
