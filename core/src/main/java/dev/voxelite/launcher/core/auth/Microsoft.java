@@ -72,10 +72,11 @@ public final class Microsoft {
     /** Paso 1 del device flow: pedir device_code. */
     public DeviceOutcome requestDeviceCode() {
         try {
+            // MSA pide grant_type=device_code para obtener el device code
             HttpTransport.Response r = transport.postForm(MSA_TOKEN_URL,
                 "client_id=" + clientId
                     + "&scope=" + URLEncoder.encode(SCOPE, StandardCharsets.UTF_8)
-                    + "&response_type=device_code",
+                    + "&grant_type=device_code",
                 Map.of());
             JsonObject payload = JsonParser.parseString(r.body()).getAsJsonObject();
             if (payload.has("error")) {
