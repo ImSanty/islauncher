@@ -22,6 +22,11 @@ import com.google.gson.annotations.SerializedName;
  * headers, aritmética del gate de refresh y códigos de error. El plan (D-2.1)
  * reemplaza la ventana Electron por **device code flow**; los parámetros del
  * original (client_id, scope, cobrandid) se conservan en `authorizationUrl()`.
+ * Verificación 2026-11-28: MSA no expone device flow a terceros con
+ * `00000000402b5328` (token.srf exige grant_type, grant_type=device_code es solo
+ * polling, authorize.srf responde HTML/vacío, AAD consumers → AADSTS700016).
+ * `requestDeviceCode`/`pollDeviceCode` quedan para un futuro client_id registrado;
+ * el flujo usable hoy es `authorizationUrl()` + `exchangeCodeForToken` (el del original).
  */
 public final class Microsoft {
 

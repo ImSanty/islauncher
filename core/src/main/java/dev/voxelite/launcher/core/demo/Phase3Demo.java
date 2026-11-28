@@ -181,22 +181,30 @@ public final class Phase3Demo {
             System.exit(1);
             return null;
         }
+        // MSA no expone device flow a terceros con el client_id oficial (verificado
+        // en vivo: token.srf exige grant_type, authorize.srf responde HTML/vacío) →
+        // se usa el flow del original: navegador + código de la URL de redirección.
         Microsoft ms = new Microsoft(Microsoft.DEFAULT_CLIENT_ID, Microsoft.DEFAULT_REDIRECT_URI);
-        Microsoft.DeviceOutcome d = ms.requestDeviceCode();
-        if (d.error() != null) {
-            System.out.println("device_code falló: " + d.error());
-            System.exit(1);
-        }
-        System.out.println("Ingresar código " + d.code().userCode() + " en "
-            + d.code().verificationUri());
+        System.out.println("URL de login: " + ms.authorizationUrl());
         try {
-            Desktop.getDesktop().browse(URI.create(d.code().verificationUri()));
-            System.out.println("Navegador abierto. Esperando autorización (expira en "
-                + d.code().expiresIn() + "s)...");
+            Desktop.getDesktop().browse(URI.create(ms.authorizationUrl()));
+            System.out.println("Navegador abierto.");
         } catch (Exception e) {
             System.out.println("No se pudo abrir el navegador, abrir manualmente.");
         }
-        var out = ms.pollDeviceCode(d.code(), () -> false);
+        System.out.println("Completá el login y pegá acá el código de la URL de redirección"
+            + " (login.live.com/oauth20_desktop.srf?code=...):");
+        System.out.flush();
+        String code = new java.util.Scanner(System.in).nextLine().trim();
+        int idx = code.indexOf("code=");
+        if (idx >= 0) {
+            code = code.substring(idx + 5);
+        }
+        int amp = code.indexOf('&');
+        if (amp >= 0) {
+            code = code.substring(0, amp);
+        }
+        var out = ms.exchangeCodeForToken(code);
         if (out instanceof AuthOutcome.Success s) {
             System.out.println("Login ok: " + s.user().name() + " uuid=" + s.user().uuid());
             return s.user();
