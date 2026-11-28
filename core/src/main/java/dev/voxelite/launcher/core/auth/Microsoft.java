@@ -28,8 +28,8 @@ public final class Microsoft {
     public static final String DEFAULT_CLIENT_ID = "00000000402b5328";
     public static final String DEFAULT_REDIRECT_URI = "https://login.live.com/oauth20_desktop.srf";
 
-    private static final String DEVICECODE_URL = "https://login.microsoftonline.com/consumers/oauth2/v2.0/devicecode";
-    private static final String TOKEN_URL = "https://login.microsoftonline.com/consumers/oauth2/v2.0/token";
+    // El client_id 00000000402b5328 está registrado solo en MSA (login.live.com),
+    // no en el tenant AAD consumers → device flow y polling van a oauth20_token.srf
     private static final String MSA_TOKEN_URL = "https://login.live.com/oauth20_token.srf";
     private static final String SCOPE = "XboxLive.signin offline_access";
 
@@ -72,8 +72,10 @@ public final class Microsoft {
     /** Paso 1 del device flow: pedir device_code. */
     public DeviceOutcome requestDeviceCode() {
         try {
-            HttpTransport.Response r = transport.postForm(DEVICECODE_URL,
-                "client_id=" + clientId + "&scope=" + URLEncoder.encode(SCOPE, StandardCharsets.UTF_8),
+            HttpTransport.Response r = transport.postForm(MSA_TOKEN_URL,
+                "client_id=" + clientId
+                    + "&scope=" + URLEncoder.encode(SCOPE, StandardCharsets.UTF_8)
+                    + "&response_type=device_code",
                 Map.of());
             JsonObject payload = JsonParser.parseString(r.body()).getAsJsonObject();
             if (payload.has("error")) {
@@ -105,9 +107,8 @@ public final class Microsoft {
                 return AuthOutcome.failure(AuthError.network("interrupted"));
             }
             try {
-                HttpTransport.Response r = transport.postForm(TOKEN_URL,
+                HttpTransport.Response r = transport.postForm(MSA_TOKEN_URL,
                     "grant_type=device_code&client_id=" + clientId
-                        + "&scope=" + URLEncoder.encode(SCOPE, StandardCharsets.UTF_8)
                         + "&device_code=" + code.deviceCode(),
                     Map.of());
                 JsonObject payload = JsonParser.parseString(r.body()).getAsJsonObject();
