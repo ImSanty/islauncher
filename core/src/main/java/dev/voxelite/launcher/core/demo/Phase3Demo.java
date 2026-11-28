@@ -195,7 +195,21 @@ public final class Phase3Demo {
         System.out.println("Completá el login y pegá acá el código de la URL de redirección"
             + " (login.live.com/oauth20_desktop.srf?code=...):");
         System.out.flush();
-        String code = new java.util.Scanner(System.in).nextLine().trim();
+        String code = null;
+        java.util.Scanner sc = new java.util.Scanner(System.in);
+        while (sc.hasNextLine()) {
+            String line = sc.nextLine().trim();
+            if (!line.isEmpty()) {
+                code = line;
+                break;
+            }
+        }
+        if (code == null) {
+            System.out.println("No se pudo leer de stdin (EOF). Correr en una consola"
+                + " interactiva y pegar la URL de redirección.");
+            System.exit(2);
+            return null;
+        }
         int idx = code.indexOf("code=");
         if (idx >= 0) {
             code = code.substring(idx + 5);

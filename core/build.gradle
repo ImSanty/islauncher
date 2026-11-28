@@ -17,6 +17,9 @@ tasks.register('demo', JavaExec) {
 tasks.register('verify3', JavaExec) {
     mainClass = 'dev.voxelite.launcher.core.demo.Phase3Demo'
     classpath = sourceSets.main.runtimeClasspath
+    // stdin del proceso hijo es EOF por defecto en el daemon → 'No line found';
+    // conectamos la consola para poder pegar el código de login
+    standardInput = System.in
     def pass = { String prop, String key ->
         def v = project.findProperty(prop)
         if (v != null) {
