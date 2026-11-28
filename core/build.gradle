@@ -12,3 +12,22 @@ tasks.register('demo', JavaExec) {
     mainClass = 'dev.voxelite.launcher.core.demo.CoreDemo'
     classpath = sourceSets.main.runtimeClasspath
 }
+
+// Verificación manual de Fase 3 (lista PLAN.md): lanzamientos reales + eventos + árbol
+tasks.register('verify3', JavaExec) {
+    mainClass = 'dev.voxelite.launcher.core.demo.Phase3Demo'
+    classpath = sourceSets.main.runtimeClasspath
+    def pass = { String prop, String key ->
+        def v = project.findProperty(prop)
+        if (v != null) {
+            systemProperty key, v.toString()
+        }
+    }
+    // nombres con prefijo: 'path'/'version'/'name' son propiedades del proyecto Gradle
+    pass('demoScenario', 'demo.scenario')
+    pass('demoPath', 'demo.path')
+    pass('demoInstance', 'demo.instance')
+    pass('demoVersion', 'demo.version')
+    pass('demoName', 'demo.name')
+    pass('demoCleanRuntime', 'demo.cleanRuntime')
+}
