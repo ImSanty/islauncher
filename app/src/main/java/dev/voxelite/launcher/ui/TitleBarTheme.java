@@ -9,7 +9,9 @@ import com.sun.jna.platform.win32.WinDef;
 import com.sun.jna.platform.win32.WinReg;
 import com.sun.jna.ptr.IntByReference;
 
+import javafx.animation.KeyFrame;
 import javafx.animation.PauseTransition;
+import javafx.animation.Timeline;
 import javafx.application.Platform;
 import javafx.stage.Stage;
 import javafx.util.Duration;
@@ -30,6 +32,11 @@ import javafx.util.Duration;
  * splash (mismo título "VoxeliteLauncher"), así que al ejecutarse el splash ya
  * está cerrado y el HWND nativo existe. El retry cubre el caso de que el HWND
  * todavía no esté realizado.
+ *
+ * Un watcher ({@code Timeline}) releea el valor cada ~1 s y re-aplica el
+ * atributo si el usuario cambió el tema del SO con el launcher abierto: el
+ * atributo DWM es one-shot y Windows no lo actualiza solo (sin esto, el color
+ * de la barra solo cambia al reiniciar la app).
  */
 public final class TitleBarTheme {
 
@@ -41,6 +48,13 @@ public final class TitleBarTheme {
     /** Ancho mínimo (px) para distinguir la ventana principal del splash (400). */
     private static final int MIN_MAIN_WIDTH = 900;
     private static final int MAX_RETRY = 30; // ~3 s a 100 ms
+    /** Intervalo de relectura del tema del SO para el watcher (ms). */
+    private static final long POLL_INTERVAL_MS = 1000;
+
+    /** Watcher que re-aplica el tema al cambiar el SO (null = aún no arrancó). */
+    private static Timeline watcher;
+    /** Último valor de dark aplicado (para detectar cambios). */
+    private static boolean lastDark;
 
     private TitleBarTheme() {
     }
@@ -61,6 +75,7 @@ public final class TitleBarTheme {
         WinDef.HWND hwnd = findMainWindow(title);
         if (hwnd != null) {
             apply(hwnd);
+            startWatching(title);
             return;
         }
         if (attempt < MAX_RETRY) {
@@ -88,9 +103,14 @@ public final class TitleBarTheme {
     }
 
     private static void apply(WinDef.HWND hwnd) {
+        boolean dark = isSystemDark();
+        lastDark = dark;
+        setDwm(hwnd, dark);
+    }
+
+    private static void setDwm(WinDef.HWND hwnd, boolean dark) {
         try {
-            int dark = isSystemDark() ? 1 : 0;
-            IntByReference value = new IntByReference(dark);
+            IntByReference value = new IntByReference(dark ? 1 : 0);
             Pointer handle = hwnd.getPointer();
             int hr = Dwm.INSTANCE.DwmSetWindowAttribute(handle, DWMWA_USE_IMMERSIVE_DARK_MODE, value, 4);
             if (hr != 0) {
@@ -98,6 +118,33 @@ public final class TitleBarTheme {
             }
         } catch (Throwable ignore) {
             // no-op: la barra conserva el color default del SO
+        }
+    }
+
+    /** Arranca (una sola vez) el watcher que re-aplica el tema si el SO cambia. */
+    private static void startWatching(String title) {
+        if (watcher != null) {
+            return;
+        }
+        watcher = new Timeline(new KeyFrame(Duration.millis(POLL_INTERVAL_MS), e -> poll(title)));
+        watcher.setCycleCount(Timeline.INDEFINITE);
+        watcher.play();
+    }
+
+    /** Releea el tema del SO; si cambió respecto del último aplicado, lo re-aplica. */
+    private static void poll(String title) {
+        try {
+            WinDef.HWND hwnd = findMainWindow(title);
+            if (hwnd == null) {
+                return; // todavía no hay HWND realized → esperar al próximo tick
+            }
+            boolean dark = isSystemDark();
+            if (dark != lastDark) {
+                lastDark = dark;
+                setDwm(hwnd, dark);
+            }
+        } catch (Throwable ignore) {
+            // no-op
         }
     }
 
