@@ -10,7 +10,6 @@ import java.util.Random;
 import java.util.function.BiConsumer;
 
 import javafx.beans.binding.Bindings;
-import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.scene.canvas.Canvas;
@@ -60,8 +59,9 @@ import dev.voxelite.launcher.ui.panels.SettingsPanel;
 
 /**
  * Ventana principal + shell de UI (T4.1/T4.3/T4.4/T4.10/T4.12): stage
- * `VoxeliteLauncher` 1280x720 min 980x552 frameless, frame bar con drag y
- * botones, atajos Ctrl+W / Ctrl+Shift+I, background (dark + 0.5% easterEgg con
+ * `VoxeliteLauncher` 1280x720 min 980x552 con barra de título nativa de
+ * Windows (DECORATED; minimize/maximize/close/drag/resize los gestiona el SO),
+ * atajos Ctrl+W / Ctrl+Shift+I, background (dark + 0.5% easterEgg con
  * capas de overlay), popup, paneles FXML y lógica compartida del original:
  * `addAccount`, `accountSelect`, `headplayer`, `setStatus`/`setStatusTarget`
  * (poll 3 s con samples locales + externo), `taskbarLoad/Progress/Reset` y
@@ -96,9 +96,6 @@ public final class AppShell {
     private String statusGuard;
     private int statusToken;
     private StatusSession currentSession;
-
-    private Label maximizeGlyph;
-    private boolean maximized;
 
     /** Snapshot de `setStatus` (`lastGoodSnapshot`). */
     private record Snapshot(int ping, int players, String icon) {
@@ -141,8 +138,24 @@ public final class AppShell {
         ctx.consoleWindow = new ConsoleWindow(ctx);
 
         stage.setTitle("VoxeliteLauncher");
-        stage.initStyle(StageStyle.UNDECORATED);
+        // Barra de título nativa de Windows (en lugar de la custom): el SO gestiona
+        // minimize/maximize/close, el drag por la barra y el resize por los bordes.
+        // Se setea el ícono para que aparezca en la barra de título y la taskbar.
+        stage.initStyle(StageStyle.DECORATED);
         stage.setResizable(true);
+        try {
+            URL iconUrl = AppShell.class.getResource("/images/icon.png");
+            if (iconUrl != null) {
+                stage.getIcons().add(new Image(iconUrl.toExternalForm()));
+            }
+        } catch (Exception ignore) {
+            // sin ícono no es fatal: Windows usa el default
+        }
+        // Con implicitExit(false) (C1) cerrar el stage NO termina la JVM: el ✕
+        // nativo (y Alt+F4) deben salir explícitamente, igual que hacía el botón
+        // close del frame custom (System.exit(0)). mainWindowHide() usa hide(),
+        // no close(), así que el flow de juego no se ve afectado.
+        stage.setOnCloseRequest(e -> System.exit(0));
 
         StackPane root = new StackPane();
         root.getStyleClass().add("app-root");
@@ -150,10 +163,8 @@ public final class AppShell {
         StackPane bg = backgroundLayer();
         panelsContainer = new StackPane();
         panelsContainer.getStyleClass().add("panels");
-        VBox body = new VBox(frameBar(), panelsContainer);
-        VBox.setVgrow(panelsContainer, javafx.scene.layout.Priority.ALWAYS);
 
-        root.getChildren().addAll(bg, body, popup.root());
+        root.getChildren().addAll(bg, panelsContainer, popup.root());
 
         Scene scene = new Scene(root, 1280, 720);
         scene.getStylesheets().add(AppShell.class.getResource("/css/app.css").toExternalForm());
@@ -165,6 +176,8 @@ public final class AppShell {
         stage.show();
 
         TaskbarProgress.init();
+        // Barra de título nativa: seguir el dark/light mode del SO (Windows).
+        TitleBarTheme.applyToStage(stage);
 
         scene.addEventFilter(KeyEvent.KEY_PRESSED, e -> {
             if (e.isControlDown() && e.isShiftDown() && e.getCode() == KeyCode.I) {
@@ -193,58 +206,6 @@ public final class AppShell {
         if (!e2e.isEmpty()) {
             ctx.exec(() -> runE2e(e2e));
         }
-    }
-
-    // ---------------------------------------------------------------- frame
-
-    private HBox frameBar() {
-        Region drag = new Region();
-        drag.getStyleClass().add("dragbar");
-        HBox.setHgrow(drag, javafx.scene.layout.Priority.ALWAYS);
-        drag.setMinWidth(0);
-
-        Label minimize = frameButton("button-frame icon-minimize", "—");
-        minimize.setOnMouseClicked(e -> stage.setIconified(true));
-
-        maximizeGlyph = frameButton("button-frame icon-maximize", "□");
-        maximizeGlyph.setOnMouseClicked(e -> {
-            stage.setMaximized(!maximized);
-            maximized = !maximized;
-            maximizeGlyph.setText(maximized ? "❏" : "□");
-            maximizeGlyph.getStyleClass().setAll("button-frame", maximized ? "icon-restore-down" : "icon-maximize");
-        });
-
-        Label close = frameButton("button-frame icon-close", "✕");
-        close.setOnMouseClicked(e -> System.exit(0));
-
-        HBox frame = new HBox(10, drag, minimize, maximizeGlyph, close);
-        frame.getStyleClass().add("frame");
-        frame.setAlignment(Pos.CENTER_RIGHT);
-        frame.setPadding(new javafx.geometry.Insets(8));
-
-        // drag de la ventana (dragbar del original)
-        frame.setOnMousePressed(e -> {
-            dragX = e.getScreenX() - stage.getX();
-            dragY = e.getScreenY() - stage.getY();
-        });
-        frame.setOnMouseDragged(e -> {
-            stage.setX(e.getScreenX() - dragX);
-            stage.setY(e.getScreenY() - dragY);
-        });
-        return frame;
-    }
-
-    private double dragX;
-    private double dragY;
-
-    private Label frameButton(String styleClass, String glyph) {
-        Label b = new Label(glyph);
-        b.getStyleClass().add("button-frame");
-        for (String c : styleClass.split(" ")) {
-            b.getStyleClass().add(c);
-        }
-        b.setMouseTransparent(false);
-        return b;
     }
 
     // ---------------------------------------------------------------- background
