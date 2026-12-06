@@ -73,6 +73,56 @@ class VdbDatabaseTest {
     }
 
     @Test
+    void concurrenciaNoPierdeWritesNiDuplicaIds() throws Exception {
+        // A1: 2 threads creando y actualizando a la vez → ids únicos, tabla íntegra.
+        VdbDatabase db = new VdbDatabase(dir);
+        int porHilo = 40;
+        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(2);
+        try {
+            java.util.List<java.util.concurrent.Future<?>> futures = new java.util.ArrayList<>();
+            for (int t = 0; t < 2; t++) {
+                final int base = t * porHilo;
+                futures.add(pool.submit(() -> {
+                    try {
+                        for (int i = 0; i < porHilo; i++) {
+                            JsonObject created = db.createData("accounts", data("{\"n\":" + (base + i) + "}"));
+                            db.updateData("accounts", data("{\"n\":" + (base + i) + ",\"upd\":true}"),
+                                created.get("ID").getAsInt());
+                        }
+                    } catch (java.io.IOException e) {
+                        throw new RuntimeException(e);
+                    }
+                }));
+            }
+            for (var f : futures) {
+                f.get(30, java.util.concurrent.TimeUnit.SECONDS);
+            }
+        } finally {
+            pool.shutdownNow();
+        }
+        List<JsonObject> all = db.readAllData("accounts");
+        assertEquals(2 * porHilo, all.size(), "ningún create perdido por race de load-modify-save");
+        java.util.Set<Integer> ids = new java.util.HashSet<>();
+        for (JsonObject rec : all) {
+            assertTrue(ids.add(rec.get("ID").getAsInt()), "ids duplicados: " + rec.get("ID").getAsInt());
+        }
+    }
+
+    @Test
+    void escrituraAtomicaNuncaDejaArchivoTruncado() throws Exception {
+        // A1: saveTable usa temp + ATOMIC_MOVE → al final siempre queda el .vdb
+        // principal íntegro y ningún .tmp huérfano.
+        VdbDatabase db = new VdbDatabase(dir);
+        db.createData("accounts", data("{\"name\":\"Steve\"}"));
+        try (var stream = java.nio.file.Files.list(dir)) {
+            assertEquals(0, stream.filter(p -> p.getFileName().toString().endsWith(".tmp")
+                || p.getFileName().toString().contains(".tmp-")).count(),
+                "no quedan temporales huérfanos");
+        }
+        assertEquals("Steve", db.readData("accounts", 1).get().get("name").getAsString());
+    }
+
+    @Test
     void seedConfigClientDefault() throws Exception {
         VdbDatabase db = new VdbDatabase(dir);
         JsonObject seed = data("""
