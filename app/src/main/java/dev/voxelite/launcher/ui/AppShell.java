@@ -115,8 +115,13 @@ public final class AppShell {
         String lastAppliedIcon;
         ServerStatus external;
         boolean uiUpdated;
-        final List<Integer> pingSamples = new ArrayList<>();
-        final List<ServerStatus> successfulSamples = new ArrayList<>();
+        // C4: muestras SLP del ciclo ACTUAL (el original las crea locales por
+        // pollStatus, utils.js:340-341). Se limpian al inicio de cada pollCycle
+        // y las leen refreshUI (mediana de ping, players locales, fallback de
+        // ícono). Thread-safe: el fetch externo (worker) y el loop SLP corren
+        // en paralelo, igual que el .then() del original sobre el event loop.
+        final List<Integer> pingSamples = new java.util.concurrent.CopyOnWriteArrayList<>();
+        final List<ServerStatus> successfulSamples = new java.util.concurrent.CopyOnWriteArrayList<>();
     }
 
     public AppShell(Stage stage, LauncherContext ctx) {
@@ -656,8 +661,12 @@ public final class AppShell {
             return;
         }
         int attempts = s.isFirstPoll ? 1 : 2;
-        List<Integer> pingSamples = new ArrayList<>();
-        List<ServerStatus> successful = new ArrayList<>();
+        // C4: las muestras son por ciclo (original: locales en pollStatus) —
+        // limpiar los campos de sesión que lee refreshUI, no crear locales
+        // (antes nunca se asignaban → mediana/players/ícono locales vacíos
+        // siempre, y el SLP directo no sostenía el estado online).
+        s.pingSamples.clear();
+        s.successfulSamples.clear();
 
         ctx.exec(() -> {
             try {
@@ -680,9 +689,9 @@ public final class AppShell {
             }
             try {
                 ServerStatus sample = new StatusServer(s.ip, s.port).getStatus();
-                successful.add(sample);
+                s.successfulSamples.add(sample);
                 if (sample.ping() != null && sample.ping() >= 0) {
-                    pingSamples.add(sample.ping());
+                    s.pingSamples.add(sample.ping());
                 }
                 if (isCurrent(s)) {
                     refreshUI(s);
