@@ -223,13 +223,13 @@ public final class HomePanel implements Panel {
         instanceSelectBox.setAlignment(Pos.CENTER);
         instanceSelectControl = instanceSelectBox;
 
-        // el selector de instancia va superpuesto a la derecha del botón verde
-        // (original: .instance-select absolute right:-3 dentro de .play-instance)
-        playInstance = new StackPane(playButton, instanceSelectControl);
+        // botón JUGAR + selector de instancia lado a lado (no superpuestos)
+        // el original usa position:absolute para el selector, pero en JavaFX
+        // es más simple y funcional tenerlos en un HBox horizontal
+        playInstance = new HBox(8, playButton, instanceSelectControl);
         playInstance.getStyleClass().add("play-instance");
-        StackPane.setAlignment(instanceSelectControl, Pos.CENTER_RIGHT);
-        StackPane.setMargin(instanceSelectControl, new Insets(0, -6, 0, 0));
-        // sin esto el StackPane lo estira al ancho del centro de la sidebar
+        ((HBox) playInstance).setAlignment(Pos.CENTER);
+        // sin esto el HBox lo estira al ancho del centro de la sidebar
         playInstance.setMaxWidth(Region.USE_PREF_SIZE);
 
         progressBar = new ProgressBar(0);

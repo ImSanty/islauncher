@@ -213,27 +213,27 @@ TextField:focused, PasswordField:focused {
     -fx-background-color: #0dd166;
     -fx-background-radius: 10;
     -fx-min-height: 52;
-    -fx-padding: 0 56 0 24;
+    -fx-padding: 0 16;
     -fx-cursor: hand;
     -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.40), 18, 0, 0, 9);
 }
 .play-instance:hover { -fx-background-color: #0fbf70; }
-.play-btn { -fx-font-size: 32px; -fx-font-weight: bold; -fx-text-fill: #f5f5f5; }
+.play-btn { -fx-font-size: 32px; -fx-font-weight: bold; -fx-text-fill: #f5f5f5; -fx-padding: 0 8; }
 
-/* selector de instancia superpuesto a la derecha del botón verde
-   (original: .instance-select absolute dentro de .play-instance).
-   Fondo oscuro para distinguirse del botón JUGAR (ambos usan --element-color). */
+/* selector de instancia: pastilla chica en la esquina superior derecha del
+   botón JUGAR (original: .instance-select absolute right:-3 top:-3, font 1rem,
+   border 3px element-color). Fondo glass oscuro para distinguirlo del verde. */
 .instance-select {
     -fx-background-color: rgba(20, 20, 30, 0.85);
     -fx-border-color: #0dd166;
-    -fx-border-width: 3;
+    -fx-border-width: 2;
     -fx-border-radius: 8;
-    -fx-padding: 4 12;
+    -fx-padding: 3 10;
     -fx-cursor: hand;
     -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.4), 8, 0, 0, 4);
 }
-.instance-select-label { -fx-font-size: 14px; -fx-font-weight: bold; -fx-text-fill: #f5f5f5; }
-.icon-arrow { -fx-text-fill: #f5f5f5; -fx-font-size: 14px; }
+.instance-select-label { -fx-font-size: 13px; -fx-font-weight: bold; -fx-text-fill: #f5f5f5; }
+.icon-arrow { -fx-text-fill: #f5f5f5; -fx-font-size: 12px; }
 
 .settings-btn {
     -fx-background-color: transparent;
