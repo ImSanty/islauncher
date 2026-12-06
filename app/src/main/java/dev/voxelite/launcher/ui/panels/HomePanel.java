@@ -197,6 +197,8 @@ public final class HomePanel implements Panel {
         homeBottom.getStyleClass().add("home-bottom");
         homeBottom.setMaxWidth(Double.MAX_VALUE);
         VBox.setVgrow(newTab, Priority.ALWAYS);
+        // margen alrededor de toda la zona de novedades (original: .new-tab con padding)
+        VBox.setMargin(homeBottom, new Insets(0, 24, 0, 24));
 
         // ---- sidebar: barra horizontal abajo (player izq / play centro / gear der) ----
         playerHeadImage = new ImageView(ImageUtil.defaultHead());

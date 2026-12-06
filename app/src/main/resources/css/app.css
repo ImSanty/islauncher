@@ -221,14 +221,16 @@ TextField:focused, PasswordField:focused {
 .play-btn { -fx-font-size: 32px; -fx-font-weight: bold; -fx-text-fill: #f5f5f5; }
 
 /* selector de instancia superpuesto a la derecha del botón verde
-   (original: .instance-select absolute dentro de .play-instance) */
+   (original: .instance-select absolute dentro de .play-instance).
+   Fondo oscuro para distinguirse del botón JUGAR (ambos usan --element-color). */
 .instance-select {
-    -fx-background-color: transparent;
+    -fx-background-color: rgba(20, 20, 30, 0.85);
     -fx-border-color: #0dd166;
     -fx-border-width: 3;
     -fx-border-radius: 8;
     -fx-padding: 4 12;
     -fx-cursor: hand;
+    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.4), 8, 0, 0, 4);
 }
 .instance-select-label { -fx-font-size: 14px; -fx-font-weight: bold; -fx-text-fill: #f5f5f5; }
 .icon-arrow { -fx-text-fill: #f5f5f5; -fx-font-size: 14px; }
