@@ -104,19 +104,29 @@ public final class SplashWindow {
                 if (info != null) {
                     setStatus("Actualizacion disponible!");
                     setBar(0.2);
+                    boolean installed = false;
                     try {
                         UpdateChecker.downloadAndInstall(info.downloadUrl(), (read, total) -> {
                             if (total > 0) {
                                 setBar(0.2 + 0.6 * ((double) read) / total);
                             }
                         });
+                        installed = true;
                     } catch (Exception e) {
-                        ctx.launcherLog.error("update: " + e.getMessage());
+                        // C3/X3: fallo de update NO cierra el launcher (contrato
+                        // no-fatal del UpdateChecker; el original con electron-
+                        // updater seguía arrancando ante fallo de descarga).
+                        // Red inestable / GitHub 403 / msiexec roto → loguear y
+                        // CONTINUAR el arranque.
+                        ctx.launcherLog.error("update: fallo la actualizacion (" + e.getMessage()
+                            + ") — se continúa el arranque");
                     }
-                    // `quitAndInstall` del original: msiexec toma el control
-                    setBar(1.0);
-                    ctx.runLater(() -> System.exit(0));
-                    return;
+                    if (installed) {
+                        // `quitAndInstall` del original: msiexec completó → salir
+                        setBar(1.0);
+                        ctx.runLater(() -> System.exit(0));
+                        return;
+                    }
                 }
                 ctx.launcherLog.log("update: no hay actualizaciones disponibles");
             }
