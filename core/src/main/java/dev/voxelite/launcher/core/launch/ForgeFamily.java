@@ -209,20 +209,39 @@ abstract class ForgeFamily {
             null);
     }
 
+    /**
+     * Lectura a prueba de `null` de un miembro string: el original JS usa truthiness
+     * (`if (profile.path)`), donde `null` y `""` son falsy; en Java `has()` es true
+     * aunque el valor sea `null` y `getAsString()` sobre `JsonNull` revienta.
+     */
+    static String strOrNull(JsonObject obj, String key) {
+        if (obj == null) {
+            return null;
+        }
+        JsonElement el = obj.get(key);
+        if (el == null || el.isJsonNull() || !el.isJsonPrimitive()) {
+            return null;
+        }
+        String s = el.getAsString();
+        return s.isEmpty() ? null : s;
+    }
+
     /** `extractUniversalJar(profile, installer)` → skipForgeFilter. */
     public boolean extractUniversalJar(JsonObject profile, String pathInstaller, boolean oldApi) {
         boolean skipFilter = true;
-        if (profile.has("filePath")) {
-            Utils.LibPath fileInfo = Utils.getPathLibraries(profile.get("path").getAsString(), null, null);
+        String profilePath = strOrNull(profile, "path");
+        String filePath = strOrNull(profile, "filePath");
+        if (filePath != null) {
+            Utils.LibPath fileInfo = Utils.getPathLibraries(profilePath, null, null);
             listener.extract("Extracting " + fileInfo.name() + "...");
             String destFolder = ctx.path() + "/libraries/" + fileInfo.path();
             mkdirs(destFolder);
-            byte[] archiveContent = ArchiveUtil.getEntry(pathInstaller, profile.get("filePath").getAsString());
+            byte[] archiveContent = ArchiveUtil.getEntry(pathInstaller, filePath);
             if (archiveContent != null) {
                 writeFile(destFolder + "/" + fileInfo.name(), archiveContent);
             }
-        } else if (profile.has("path")) {
-            Utils.LibPath fileInfo = Utils.getPathLibraries(profile.get("path").getAsString(), null, null);
+        } else if (profilePath != null) {
+            Utils.LibPath fileInfo = Utils.getPathLibraries(profilePath, null, null);
             List<String> filesInArchive = ArchiveUtil.listByPrefix(pathInstaller, "maven/" + fileInfo.path());
             for (String file : filesInArchive) {
                 String fileName = file.substring(file.lastIndexOf('/') + 1);
@@ -255,8 +274,8 @@ abstract class ForgeFamily {
             }
             byte[] clientData = ArchiveUtil.getEntry(pathInstaller, "data/client.lzma");
             if (clientData != null) {
-                String pathForName = profile.has("path")
-                    ? profile.get("path").getAsString()
+                // `profile.path || universalPath?.name || ''` del original: null → falsy
+                String pathForName = profilePath != null ? profilePath
                     : (universalName != null ? universalName : "");
                 Utils.LibPath fileInfo = Utils.getPathLibraries(pathForName, "-clientdata", ".lzma");
                 String destFolder = ctx.path() + "/libraries/" + fileInfo.path();

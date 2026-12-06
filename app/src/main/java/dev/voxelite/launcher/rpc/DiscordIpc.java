@@ -3,9 +3,14 @@ package dev.voxelite.launcher.rpc;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.UUID;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.TimeUnit;
 
 import com.google.gson.JsonObject;
+import com.sun.jna.Library;
+import com.sun.jna.Native;
 import com.sun.jna.Platform;
+import com.sun.jna.Pointer;
 import com.sun.jna.platform.win32.Kernel32;
 import com.sun.jna.platform.win32.WinBase;
 import com.sun.jna.platform.win32.WinNT;
@@ -27,8 +32,19 @@ import dev.voxelite.launcher.core.log.Logger;
  * se usa JNA (probe JnaPipeProbe: handshake + READY dispatch de Discord OK).
  * El plan cita `\\?\pipe\`; `\\.\pipe\` es la forma canónica verificada con el
  * probe y abre el mismo pipe. Logs en cada fallo (nada de catch vacío, con
- * throttle de 60 s para el mensaje repetido de "Discord no está corriendo"),
- * `send()` sincronizado y `stop()` interrumpe el sleep de reconexión.
+ * throttle de 60 s para el mensaje repetido de "Discord no está corriendo")
+ * y `stop()` interrumpe el sleep de reconexión.
+ *
+ * X5 (bug hallado al probar el launcher 2026-12-06): `send()` NO escribe al
+ * pipe en el hilo del llamante. Un `WriteFile` síncrono contra una pipe que
+ * Discord dejó de consumir puede bloquearse indefinidamente; como `send()` se
+ * llama desde el hilo FX (presence al cambiar de página/instancia), el lock
+ * que protegía la escritura congelaba la UI entera (ventana "no responde",
+ * reproducido con thread dump: FX BLOCKED en send() detrás de un worker
+ * trabado en WriteFile). Ahora `send()` solo encola el frame, un hilo
+ * `writer` único lo escribe, y un watchdog aplica `CancelIoEx` si una
+ * escritura lleva más de 10 s colgada (aborta también el ReadFile pendiente →
+ * reconexión limpia).
  */
 public final class DiscordIpc {
 
@@ -50,17 +66,27 @@ public final class DiscordIpc {
     private static final int ERROR_NO_DATA = 232;
     private static final int ERROR_OPERATION_ABORTED = 995;
 
+    private static final int WRITE_QUEUE_CAPACITY = 32;
+    private static final long WRITE_TIMEOUT_MS = 10_000;
+
     private final String clientId;
-    private final Object sendLock = new Object();
     private volatile boolean connected;
     private volatile boolean stopped;
-    /** Handle del pipe activo; lo asigna/cierra el loop thread, send() lo lee bajo sendLock. */
+    /** Handle del pipe activo; lo asigna/cierra el loop thread, writer lo lee por frame. */
     private volatile WinNT.HANDLE handle;
     private Thread loopThread;
+    private Thread writerThread;
+    private Thread watchdogThread;
     private int activePipe = -1;
     private Runnable onReady;
     private long lastFailLogMs;
     private String lastFailMsg;
+
+    /** X5: send() encola frames; el único hilo writer los escribe al pipe. */
+    private final LinkedBlockingQueue<byte[]> writeQueue = new LinkedBlockingQueue<>(WRITE_QUEUE_CAPACITY);
+    private volatile boolean writing;
+    private volatile long writeStartMs;
+    private volatile long lastCancelMs;
 
     public DiscordIpc(String clientId) {
         this.clientId = clientId;
@@ -81,18 +107,31 @@ public final class DiscordIpc {
         loopThread = new Thread(this::runLoop, "discord-ipc");
         loopThread.setDaemon(true);
         loopThread.start();
+        writerThread = new Thread(this::writerLoop, "discord-ipc-writer");
+        writerThread.setDaemon(true);
+        writerThread.start();
+        watchdogThread = new Thread(this::watchdogLoop, "discord-ipc-watchdog");
+        watchdogThread.setDaemon(true);
+        watchdogThread.start();
     }
 
     /**
-     * Detiene el loop: `stopped` + interrupt del thread (corta el sleep de 15 s).
-     * Un `ReadFile` bloqueado nativo no se puede interrumpir desde Java; se
-     * resuelve cuando Discord cierra el pipe o termina el proceso (thread
-     * daemon). El handle lo cierra siempre el loop thread (sin race con lecturas).
+     * Detiene el loop: `stopped` + interrupt de los tres threads (corta el
+     * sleep de 15 s y los polls de writer/watchdog). Un `ReadFile` bloqueado
+     * nativo no se puede interrumpir con interrupt(); se resuelve cuando
+     * Discord cierra el pipe, lo destraba el watchdog con CancelIoEx, o
+     * termina el proceso (threads daemon). El handle lo cierra siempre el
+     * loop thread (sin race con lecturas).
      */
     public void stop() {
         stopped = true;
         connected = false;
-        Thread t = loopThread;
+        interruptQuietly(loopThread);
+        interruptQuietly(writerThread);
+        interruptQuietly(watchdogThread);
+    }
+
+    private static void interruptQuietly(Thread t) {
         if (t != null) {
             t.interrupt();
         }
@@ -102,9 +141,16 @@ public final class DiscordIpc {
         while (!stopped) {
             WinNT.HANDLE h = null;
             try {
+                writeQueue.clear(); // frames de la conexión anterior: onReady reenvía la presencia
                 h = connectFirst();
                 handle = h;
-                handshake(h);
+                writing = true; // el watchdog también cubre un handshake colgado (write o read)
+                writeStartMs = System.currentTimeMillis();
+                try {
+                    handshake(h);
+                } finally {
+                    writing = false;
+                }
                 connected = true;
                 log.log("Conectado a Discord IPC (pipe discord-ipc-" + activePipe + ")");
                 if (onReady != null) {
@@ -160,7 +206,7 @@ public final class DiscordIpc {
         JsonObject handshake = new JsonObject();
         handshake.addProperty("v", 1);
         handshake.addProperty("client_id", clientId);
-        writeFrame(h, 0, handshake.toString());
+        writeFrame(h, buildFrame(0, handshake.toString()));
         readFrame(h);
     }
 
@@ -187,30 +233,109 @@ public final class DiscordIpc {
         setActivity(null);
     }
 
-    /** Escritura thread-safe (llamada desde FX/worker; el handshake usa writeFrame directo). */
+    /**
+     * X5: encola el frame y retorna INMEDIATAMENTE — nunca llama a WriteFile
+     * en el hilo del llamante (ese hilo puede ser FX, que no puede bloquearse
+     * nunca). Si no hay conexión el frame se descarta: onReady reenvía la
+     * última presencia al reconectar.
+     */
     private void send(int opcode, String json) {
-        synchronized (sendLock) {
-            WinNT.HANDLE h = handle;
-            if (!connected || invalidHandle(h)) {
-                return; // aún no hay conexión: onReady reenvía la presencia al reconectar
-            }
-            try {
-                writeFrame(h, opcode, json);
-            } catch (IOException e) {
-                log.warn("WriteFile falló: " + e.getMessage());
-                connected = false; // readLoop lo detectará pronto y reconectará
-            }
+        if (!connected) {
+            return;
+        }
+        byte[] frame = buildFrame(opcode, json);
+        if (!writeQueue.offer(frame)) {
+            log.warn("Discord IPC: cola de escritura llena (" + WRITE_QUEUE_CAPACITY + "), frame descartado");
         }
     }
 
-    private void writeFrame(WinNT.HANDLE h, int opcode, String json) throws IOException {
-        byte[] frame = buildFrame(opcode, json);
+    private void writeFrame(WinNT.HANDLE h, byte[] frame) throws IOException {
         IntByReference written = new IntByReference();
         boolean ok = Kernel32.INSTANCE.WriteFile(h, frame, frame.length, written, null);
         if (!ok) {
             int err = Kernel32.INSTANCE.GetLastError();
             throw new IOException("WriteFile: err=" + err + " (" + describeWinError(err) + ")");
         }
+    }
+
+    /**
+     * X5: único hilo que escribe al pipe en estado conectado. Consume la cola
+     * de send(); un WriteFile colgado aquí NO afecta a FX ni a los workers. El
+     * watchdog lo destraba con CancelIoEx (WriteFile retorna false, err=995).
+     * El handshake NO pasa por acá: lo escribe el loop thread antes de
+     * `connected=true` (serializado por construcción, sin lock).
+     */
+    private void writerLoop() {
+        while (!stopped) {
+            byte[] frame;
+            try {
+                frame = writeQueue.poll(1, TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                break; // stop()
+            }
+            if (frame == null) {
+                continue;
+            }
+            WinNT.HANDLE h = handle;
+            if (!connected || invalidHandle(h)) {
+                continue; // sin conexión: se descarta (onReady reenvía al reconectar)
+            }
+            writing = true;
+            writeStartMs = System.currentTimeMillis();
+            try {
+                writeFrame(h, frame);
+            } catch (IOException e) {
+                log.warn("WriteFile falló: " + e.getMessage());
+                connected = false; // readLoop lo detectará pronto y reconectará
+            } finally {
+                writing = false;
+            }
+        }
+        log.log("Hilo writer de Discord IPC terminado");
+    }
+
+    /**
+     * Watchdog X5: si una escritura (writer o handshake) lleva más de
+     * WRITE_TIMEOUT_MS bloqueada, la pipe está colgada del lado de Discord →
+     * CancelIoEx aborta TODA la E/S pendiente del handle (el WriteFile colgado
+     * y el ReadFile de readLoop) y se marca la conexión caída para reconectar.
+     * Reintenta cada WRITE_TIMEOUT_MS mientras siga colgada.
+     */
+    private void watchdogLoop() {
+        while (!stopped) {
+            try {
+                Thread.sleep(2000);
+            } catch (InterruptedException e) {
+                break; // stop()
+            }
+            long now = System.currentTimeMillis();
+            if (!writing || now - writeStartMs <= WRITE_TIMEOUT_MS
+                || now - lastCancelMs <= WRITE_TIMEOUT_MS) {
+                continue;
+            }
+            lastCancelMs = now;
+            log.warn("Discord IPC: escritura bloqueada >" + (WRITE_TIMEOUT_MS / 1000)
+                + " s — cancelando E/S del pipe (¿Discord dejó de consumir?)");
+            try {
+                Kernel32Ext.INSTANCE.CancelIoEx(handle, null);
+            } catch (RuntimeException e) {
+                log.warn("CancelIoEx falló: " + e.getMessage());
+            }
+            connected = false;
+        }
+        log.log("Watchdog de Discord IPC terminado");
+    }
+
+    /**
+     * kernel32.dll: CancelIoEx no tiene binding en jna-platform 5.14. Debe ser
+     * public: el proxy dinámico de JNA vive en el paquete jdk.proxyN y no
+     * podría implementar una interface no pública.
+     */
+    public interface Kernel32Ext extends Library {
+        Kernel32Ext INSTANCE = Native.load("kernel32", Kernel32Ext.class);
+
+        /** lpOverlapped=null → cancela TODA la E/S pendiente del handle. */
+        boolean CancelIoEx(WinNT.HANDLE hFile, Pointer lpOverlapped);
     }
 
     private void readLoop(WinNT.HANDLE h) {

@@ -162,8 +162,11 @@ final class ForgePatcher {
         return lastError;
     }
 
-    /** `setArgument`: `{BINPATCH}` → `-clientdata.lzma`; data[finalArg].client → raw. */
-    private String setArgument(String arg, JsonObject install, String minecraftJar,
+    /**
+     * `setArgument`: `{BINPATCH}` → `-clientdata.lzma`; data[finalArg].client → raw.
+     * Package-private para el test de regresión del `path: null` del installer 1.20.1.
+     */
+    String setArgument(String arg, JsonObject install, String minecraftJar,
         String minecraftJson, boolean neoForgeOld) {
         String finalArg = stripBraces(arg);
         String universalPrefix = "forge".equals(ctx.type())
@@ -184,8 +187,13 @@ final class ForgePatcher {
         JsonObject data = install.getAsJsonObject("data");
         if (data != null && data.has(finalArg)) {
             if ("BINPATCH".equals(finalArg)) {
-                String pathForName = install.has("path")
-                    ? install.get("path").getAsString()
+                // El install_profile del installer 1.20.1 (formato viejo: el profile
+                // entero es `install`) trae `"path": null` → `has()` es true pero
+                // `getAsString()` sobre JsonNull revienta con "JsonNull". El original
+                // usa truthiness JS: `profile.path || (universalLib?.name ?? '')`.
+                String pathValue = ForgeFamily.strOrNull(install, "path");
+                String pathForName = pathValue != null
+                    ? pathValue
                     : (universalLib != null ? universalLib.get("name").getAsString() : "");
                 Utils.LibPath jarInfo = Utils.getPathLibraries(pathForName, null, null);
                 String joined = Path.of(ctx.path(), "libraries", jarInfo.path(), jarInfo.name())

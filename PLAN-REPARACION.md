@@ -475,6 +475,41 @@ X1 verificado EN VIVO con harness (PresenceHarness) contra el Discord real del u
    mapeados a texto; `send()` sincronizado; `stop()` interrumpe el sleep (ReadFile bloqueado
    no es interrumpible desde Java — daemon + cierre de pipe al exit, documentado).
    Verify EN VIVO: harness con Discord abierto → conectado + presencia enviada sin errores.
+5. **X5** ✅ 2026-12-06 — `send()` de DiscordIpc NO puede bloquear el hilo FX (bug de la propia
+   implementación X1, hallado al probar el launcher en vivo). `WriteFile` síncrono contra una
+   pipe que Discord dejó de consumir se bloquea indefinidamente; con `send()` escribiendo inline
+   bajo `sendLock`, el hilo FX que llamaba `setActivity()` quedaba BLOCKED → ventana principal
+   "no responde" con solo el fondo (thread dump PID 14524: FX BLOCKED en `DiscordIpc.send:193`
+   detrás de `launcher-worker` #50 LOCKED en `WriteFile` nativo; un segundo worker también).
+   → Fix: `send()` solo encola el frame en `writeQueue` (LinkedBlockingQueue cap. 32, overflow →
+   log+drop, nunca bloquea); hilo único `discord-ipc-writer` consume la cola y escribe; watchdog
+   `discord-ipc-watchdog` (cada 2 s) aplica `CancelIoEx(handle, null)` si una escritura (writer o
+   handshake) lleva >10 s colgada → aborta WriteFile Y el ReadFile pendiente → reconexión limpia
+   (reintenta cada 10 s mientras siga colgada). `CancelIoEx` sin binding en jna-platform 5.14 →
+   interface `Kernel32Ext` propia (public: el proxy JNA vive en jdk.proxyN). Cola se vacía en
+   cada reconexión (onReady reenvía la presencia). El handshake sigue escribiendo inline desde el
+   loop thread (serializado por construcción: `connected=false` hasta terminar).
+   Verify: `:app:compileJava` OK + PresenceHarness EN VIVO contra el Discord real (conectar →
+   handshake → push por cola → stop, sin errores) + launcher relanzado para prueba del usuario.
+6. **L14** ✅ 2026-12-06 — Lanzar Forge 1.20.1-47.4.10 (Modpack 1.4.0) falla con popup que solo
+   dice "JsonNull" (hallado probando el launcher en vivo; segunda copia de la trampa `path: null`,
+   la primera ya estaba corregida en `ForgeFamily.extractUniversalJar` con el helper `strOrNull`).
+   El install_profile.json del installer (formato viejo: `extractProfile` devuelve el profile
+   entero como `install`) trae `"path": null` de top-level; el original usa truthiness
+   (`patcher.js:95` `profile.path || (universalLib?.name ?? '')`), pero en Java `has("path")` es
+   true aunque sea JsonNull y `getAsString()` lanza `UnsupportedOperationException("JsonNull")` en
+   la rama BINPATCH de `ForgePatcher.setArgument` (arg `--apply {BINPATCH}` del processor
+   `binarypatcher`) → crashea ANTES de spawnear el patcher. Evidencia: processors 3-8 sí dejaron
+   salida en disco (16:30-16:31), falta el PATCHED → el crash es el processor 9; popup "plano"
+   (los archivos de juego estaban cacheados, no hubo eventos download-start → `lastDownloadEntry`
+   null → el popup no muestra Archivo/URL).
+   → `setArgument` reusa `ForgeFamily.strOrNull` (pasó a package-private) y cae al fallback de la
+   coord universal → `...-universal-clientdata.lzma` (verificado contra los artifacts en disco).
+   Test de regresión `setArgumentBinpatchPathNullUsaUniversal`. No hace falta limpiar datos: el
+   próximo JUGAR → `check()`=false → el patcher re-ejecuta (processors 3-8 idempotentes) → el 9
+   con el arg correcto → genera el PATCHED y el launch sigue.
+   Verify: `:core:test` verde (ForgeTest 11/11 + suite completa) + launcher relanzado (PID 16688)
+   para que el usuario reintente JUGAR.
 
 ### Batch 1 — majors (pérdida de datos / comportamiento incorrecto)
 

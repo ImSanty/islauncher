@@ -294,6 +294,55 @@ class ForgeTest {
     }
 
     @Test
+    void extractUniversalJarPathNullComoElInstaller1201(@TempDir Path root) throws Exception {
+        // install_profile.json real de Forge 1.20.1-47.4.10: "path": null es el único
+        // null del archivo; el original JS lo saltea por truthiness (`else if (profile.path)`)
+        String profileText = ("{\"json\":\"forge-%BUILD%.json\",\"path\":null,"
+            + "\"processors\":[{\"sides\":[\"client\"],\"jar\":\"net.minecraftforge:forge:%BUILD%\"}],"
+            + "\"libraries\":[{\"name\":\"net.minecraftforge:forge:%BUILD%\"}]}")
+            .replace("%BUILD%", BUILD);
+        String zipPath = fwd(root) + "/old-path-null.jar";
+        Files.write(Path.of(zipPath), zipOf(Map.of(
+            "install_profile.json", profileText.getBytes(StandardCharsets.UTF_8),
+            "forge-" + BUILD + ".json",
+            ("{\"id\":\"1.20.5-forge-old\"}").getBytes(StandardCharsets.UTF_8),
+            "data/client.lzma", "lzma".getBytes(StandardCharsets.UTF_8))));
+
+        Forge forge = new Forge(ctx(root, "1.20.5", BUILD), getter(), new Downloader());
+        ForgeFamily.ProfileRes old = forge.extractProfile(zipPath);
+        assertNull(old.error());
+        // path null → ninguna rama de extract y skipFilter=false (antes: UnsupportedOperationException("JsonNull"))
+        assertFalse(forge.extractUniversalJar(old.install(), zipPath, false));
+        // client.lzma usa universalName (`profile.path || universalPath?.name || ''`)
+        String lzmaPath = fwd(root) + "/loader/libraries/net/minecraftforge/forge/" + BUILD
+            + "/forge-" + BUILD + "-clientdata.lzma";
+        assertTrue(Files.exists(Path.of(lzmaPath)));
+    }
+
+    @Test
+    void setArgumentBinpatchPathNullUsaUniversal(@TempDir Path root) {
+        // Segunda copia de la trampa `path: null`, esta vez en ForgePatcher.setArgument:
+        // el install_profile real de 1.20.1-47.4.10 (formato viejo: el profile entero
+        // es `install`) trae "path": null → `has("path")` era true y `getAsString()`
+        // sobre JsonNull lanzaba UnsupportedOperationException("JsonNull") en el
+        // processor binarypatcher (`--apply {BINPATCH}`) antes de spawn. El original
+        // JS usa truthiness: `profile.path || (universalLib?.name ?? '')` → fallback
+        // a la coord universal (4 partes con classifier) → ...-universal-clientdata.lzma.
+        JsonObject install = com.google.gson.JsonParser.parseString(
+            "{\"path\":null,"
+                + "\"libraries\":[{\"name\":\"net.minecraftforge:forge:" + BUILD + ":universal\"}],"
+                + "\"data\":{\"BINPATCH\":{\"client\":\"/data/client.lzma\"}}}"
+        ).getAsJsonObject();
+
+        LoaderContext c = ctx(root, "1.20.5", BUILD);
+        ForgePatcher patcher = new ForgePatcher(c);
+        String apply = patcher.setArgument("{BINPATCH}", install,
+            c.minecraftJar(), c.minecraftJson(), false);
+        assertEquals(fwd(root) + "/loader/libraries/net/minecraftforge/forge/" + BUILD
+            + "/forge-" + BUILD + "-universal-clientdata.lzma", apply);
+    }
+
+    @Test
     void downloadLibrariesSkipPrefijoArtifactYNotFound(@TempDir Path root) throws Exception {
         Forge forge = new Forge(ctx(root, "1.20.5", BUILD), getter(), new Downloader());
         Recorder rec = new Recorder();
