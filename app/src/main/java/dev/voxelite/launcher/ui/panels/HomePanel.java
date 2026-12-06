@@ -144,10 +144,15 @@ public final class HomePanel implements Panel {
     public StackPane build() {
         StackPane root = new StackPane();
 
+        // ---- status server: card centrada arriba (original .status-server) ----
         serverStatusIcon = new ImageView(ImageUtil.defaultIcon());
-        serverStatusIcon.setFitWidth(40);
-        serverStatusIcon.setFitHeight(40);
+        serverStatusIcon.setFitWidth(44);
+        serverStatusIcon.setFitHeight(44);
         serverStatusIcon.getStyleClass().add("server-status-icon");
+        Region iconBox = new Region();
+        iconBox.getStyleClass().add("server-status-icon-box");
+        iconBox.setMinSize(56, 56);
+        StackPane iconStack = new StackPane(iconBox, serverStatusIcon);
 
         serverStatusName = new Label("Minecraft");
         serverStatusName.getStyleClass().add("server-status-name");
@@ -155,19 +160,25 @@ public final class HomePanel implements Panel {
         serverStatusText.getStyleClass().add("server-status-text");
         VBox serverStatusInfos = new VBox(2, serverStatusName, serverStatusText);
         serverStatusInfos.getStyleClass().add("server-status-infos");
-        serverStatusInfos.setPrefWidth(300);
 
         playerCount = new Label("0");
         playerCount.getStyleClass().add("player-count");
-        statusPlayerContainer = new HBox(playerCount);
-        statusPlayerContainer.getStyleClass().add("status-player-count");
+        HBox playerCountBox = new HBox(playerCount);
+        playerCountBox.getStyleClass().add("status-player-count");
+        playerCountBox.setAlignment(Pos.CENTER);
+        statusPlayerContainer = playerCountBox;
 
-        HBox statusServer = new HBox(12, serverStatusIcon, serverStatusInfos, statusPlayerContainer);
+        HBox statusServer = new HBox(12, iconStack, serverStatusInfos, statusPlayerContainer);
         statusServer.getStyleClass().add("status-server");
         statusServer.setAlignment(Pos.CENTER_LEFT);
+        HBox.setHgrow(serverStatusInfos, Priority.ALWAYS);
+        // sin esto el VBox la estira full-width; con max=pref queda centrada (card ~320)
+        statusServer.setMaxWidth(Region.USE_PREF_SIZE);
 
-        newsList = new VBox(10);
+        // ---- novedades: área full-width entre el status y la sidebar ----
+        newsList = new VBox(16);
         newsList.getStyleClass().add("news-list");
+        newsList.setMaxWidth(Double.MAX_VALUE);
         ScrollPane newsScroll = new ScrollPane(newsList);
         newsScroll.setFitToWidth(true);
         newsScroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
@@ -176,22 +187,28 @@ public final class HomePanel implements Panel {
 
         Label newsTitle = new Label("Novedades");
         newsTitle.getStyleClass().add("titre-tab-new");
-        VBox newTab = new VBox(8, newsTitle, newsScroll);
+        newsTitle.setMaxWidth(Double.MAX_VALUE);
+        VBox.setMargin(newsTitle, new Insets(32, 0, 0, 0));
+        VBox newTab = new VBox(newsTitle, newsScroll);
         newTab.getStyleClass().add("new-tab");
         VBox.setVgrow(newsScroll, Priority.ALWAYS);
 
         VBox homeBottom = new VBox(newTab);
         homeBottom.getStyleClass().add("home-bottom");
+        homeBottom.setMaxWidth(Double.MAX_VALUE);
         VBox.setVgrow(newTab, Priority.ALWAYS);
 
+        // ---- sidebar: barra horizontal abajo (player izq / play centro / gear der) ----
         playerHeadImage = new ImageView(ImageUtil.defaultHead());
-        playerHeadImage.setFitWidth(40);
-        playerHeadImage.setFitHeight(40);
+        playerHeadImage.setFitWidth(48);
+        playerHeadImage.setFitHeight(48);
         playerHeadImage.getStyleClass().add("player-head-image");
         playerHeadName = new Label("Player");
         playerHeadName.getStyleClass().add("player-head-name");
-        playerHead = new HBox(10, playerHeadImage, playerHeadName);
-        playerHead.getStyleClass().add("player-head");
+        HBox playerHeadBox = new HBox(16, playerHeadImage, playerHeadName);
+        playerHeadBox.getStyleClass().add("player-head");
+        playerHeadBox.setAlignment(Pos.CENTER_LEFT);
+        playerHead = playerHeadBox;
 
         playButton = new Label("JUGAR");
         playButton.getStyleClass().add("play-btn");
@@ -199,56 +216,73 @@ public final class HomePanel implements Panel {
         instanceSelectLabel.getStyleClass().add("instance-select-label");
         Label arrow = new Label("→");
         arrow.getStyleClass().add("icon-arrow");
-        instanceSelectControl = new HBox(6, instanceSelectLabel, arrow);
-        instanceSelectControl.getStyleClass().add("instance-select");
+        HBox instanceSelectBox = new HBox(6, instanceSelectLabel, arrow);
+        instanceSelectBox.getStyleClass().add("instance-select");
+        instanceSelectBox.setAlignment(Pos.CENTER);
+        instanceSelectControl = instanceSelectBox;
 
-        playInstance = new HBox(12, playButton, instanceSelectControl);
+        // el selector de instancia va superpuesto a la derecha del botón verde
+        // (original: .instance-select absolute right:-3 dentro de .play-instance)
+        playInstance = new StackPane(playButton, instanceSelectControl);
         playInstance.getStyleClass().add("play-instance");
+        StackPane.setAlignment(instanceSelectControl, Pos.CENTER_RIGHT);
+        StackPane.setMargin(instanceSelectControl, new Insets(0, -6, 0, 0));
+        // sin esto el StackPane lo estira al ancho del centro de la sidebar
+        playInstance.setMaxWidth(Region.USE_PREF_SIZE);
 
         progressBar = new ProgressBar(0);
         progressBar.setMaxWidth(Double.MAX_VALUE);
         progressBar.getStyleClass().add("progress-bar");
         infoStartingText = new Label("Descargando 0%");
         infoStartingText.getStyleClass().add("info-starting-game-text");
-        VBox progressBarContainer = new VBox(4, progressBar, infoStartingText);
-        progressBarContainer.getStyleClass().add("progress-bar-container");
-        infoStartingBox = new VBox(progressBarContainer);
+        StackPane progressStack = new StackPane(progressBar, infoStartingText);
+        progressStack.getStyleClass().add("progress-bar-container");
+        infoStartingBox = new StackPane(progressStack);
         infoStartingBox.getStyleClass().add("info-starting-game");
         infoStartingBox.setVisible(false);
         infoStartingBox.setManaged(false);
 
-        VBox playElements = new VBox(8, playInstance, infoStartingBox);
+        StackPane playElements = new StackPane(playInstance, infoStartingBox);
         playElements.getStyleClass().add("play-elements");
+
+        StackPane playCenter = new StackPane(playElements);
+        HBox.setHgrow(playCenter, Priority.ALWAYS);
 
         settingsBtn = new Label("⚙");
         settingsBtn.getStyleClass().add("settings-btn");
-        settingsBtn.getStyleClass().add("icon-settings");
 
-        VBox sidebar = new VBox(12, playerHead, playElements, settingsBtn);
+        HBox sidebar = new HBox(32, playerHead, playCenter, settingsBtn);
         sidebar.getStyleClass().add("sidebar");
+        sidebar.setAlignment(Pos.CENTER_LEFT);
+        sidebar.setMaxWidth(Double.MAX_VALUE);
 
-        VBox mainBody = new VBox(14, statusServer, homeBottom, sidebar);
+        VBox mainBody = new VBox(statusServer, homeBottom, sidebar);
         mainBody.getStyleClass().add("home-body");
+        mainBody.setAlignment(Pos.TOP_CENTER);
         VBox.setVgrow(homeBottom, Priority.ALWAYS);
+        VBox.setMargin(statusServer, new Insets(64, 0, 0, 0)); // original: margin-top 4rem
 
-        instancesList = new VBox(6);
+        // ---- popup de instancias: overlay full-screen centrado ----
+        instancesList = new VBox(16);
         instancesList.getStyleClass().add("instances-List");
+        instancesList.setMaxWidth(Double.MAX_VALUE);
         closePopup = new Label("✕");
         closePopup.getStyleClass().add("close-popup");
-        closePopup.getStyleClass().add("icon-close");
         Label instancesTitle = new Label("Instancias");
         instancesTitle.getStyleClass().add("instances-title");
-        VBox instancesTab = new VBox(8, closePopup, instancesTitle, instancesList);
-        instancesTab.getStyleClass().add("instances-tab");
+        VBox tabContent = new VBox(16, instancesTitle, instancesList);
+        tabContent.setAlignment(Pos.CENTER);
+        StackPane tabStack = new StackPane(tabContent, closePopup);
+        tabStack.getStyleClass().add("instances-tab");
+        StackPane.setAlignment(closePopup, Pos.TOP_RIGHT);
+        StackPane.setMargin(closePopup, new Insets(10));
 
-        instancePopup = new StackPane(instancesTab);
+        instancePopup = new StackPane(tabStack);
         instancePopup.getStyleClass().add("instance-popup");
         instancePopup.setVisible(false);
         instancePopup.setManaged(false);
 
         root.getChildren().addAll(mainBody, instancePopup);
-        StackPane.setAlignment(instancePopup, Pos.BOTTOM_RIGHT);
-        StackPane.setMargin(instancePopup, new Insets(12));
         return root;
     }
 
@@ -357,7 +391,10 @@ public final class HomePanel implements Panel {
     }
 
     private VBox newsBlock(String title, int day, String month, String content, String author) {
-        Label titleLabel = new Label(title);
+        // El original (.header-text .title) usa text-decoration underline; JavaFX
+        // no tiene underline por CSS en Label → se usa Text con setUnderline(true).
+        javafx.scene.text.Text titleLabel = new javafx.scene.text.Text(title == null ? "" : title);
+        titleLabel.setUnderline(true);
         titleLabel.getStyleClass().add("title");
         Label dayLabel = new Label(String.valueOf(day));
         dayLabel.getStyleClass().add("day");
@@ -365,6 +402,7 @@ public final class HomePanel implements Panel {
         monthLabel.getStyleClass().add("month");
         VBox headerText = new VBox(titleLabel);
         headerText.getStyleClass().add("header-text");
+        HBox.setHgrow(headerText, Priority.ALWAYS);
         VBox date = new VBox(dayLabel, monthLabel);
         date.getStyleClass().add("date");
         HBox header = new HBox(8, headerText, date);
@@ -378,10 +416,13 @@ public final class HomePanel implements Panel {
         if (author != null && !author.isEmpty()) {
             Label authorLabel = new Label("Autor - " + author);
             authorLabel.getStyleClass().add("news-author");
+            authorLabel.setMaxWidth(Double.MAX_VALUE);
+            authorLabel.setAlignment(Pos.CENTER_RIGHT);
+            VBox.setMargin(authorLabel, new Insets(16, 0, 0, 0));
             contentBox.getChildren().add(authorLabel);
         }
 
-        VBox block = new VBox(6, header, contentBox);
+        VBox block = new VBox(header, contentBox);
         block.getStyleClass().add("news-block");
         return block;
     }
@@ -389,21 +430,50 @@ public final class HomePanel implements Panel {
     private static final String[] MONTHS = { "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio",
         "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre" };
 
+    /** Formatos extra además de los ISO: el RSS entrega `pubDate` RFC 822
+     * (`Fri, 05 Dec 2025 20:00:00 GMT`), que `LocalDate.parse` no entiende. */
+    private static final java.time.format.DateTimeFormatter[] DATE_FORMATS = {
+        java.time.format.DateTimeFormatter.RFC_1123_DATE_TIME,
+        java.time.format.DateTimeFormatter.ofPattern("dd MMM yyyy HH:mm:ss z", java.util.Locale.ENGLISH),
+        java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"),
+        java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy"),
+    };
+
     private static LocalDate parseDate(String publishDate) {
         if (publishDate == null) {
             return null;
         }
+        String s = publishDate.trim();
         try {
-            return LocalDate.parse(publishDate.trim());
+            return LocalDate.parse(s);
         } catch (Exception ignore) {
         }
         try {
-            return OffsetDateTime.parse(publishDate.trim()).toLocalDate();
+            return OffsetDateTime.parse(s).toLocalDate();
         } catch (Exception ignore) {
         }
         try {
-            return ZonedDateTime.parse(publishDate.trim()).toLocalDate();
+            return ZonedDateTime.parse(s).toLocalDate();
         } catch (Exception ignore) {
+        }
+        // OJO: fmt.parse() devuelve un Parsed interno (no instanceof LocalDateTime),
+        // por eso se parsea explícitamente con cada tipo.
+        for (java.time.format.DateTimeFormatter fmt : DATE_FORMATS) {
+            try {
+                // El original (`new Date(e)` + getDate()) muestra la fecha en zona
+                // horaria local → convertir igual que JS.
+                return ZonedDateTime.parse(s, fmt)
+                    .withZoneSameInstant(java.time.ZoneId.systemDefault()).toLocalDate();
+            } catch (Exception ignore) {
+            }
+            try {
+                return java.time.LocalDateTime.parse(s, fmt).toLocalDate();
+            } catch (Exception ignore) {
+            }
+            try {
+                return LocalDate.parse(s, fmt);
+            } catch (Exception ignore) {
+            }
         }
         return null;
     }
@@ -522,6 +592,7 @@ public final class HomePanel implements Panel {
                         row.setId(instance.name());
                         row.getStyleClass().add("instance-elements");
                         row.setUserData(instance.name());
+                        row.setMaxWidth(Double.MAX_VALUE); // pill full-width (original .instance-elements)
                         if (instance.name() != null && instance.name().equals(instanceSelect)) {
                             row.getStyleClass().add("active-instance");
                         }

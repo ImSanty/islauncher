@@ -17,10 +17,9 @@ Label {
 }
 
 .app-root, .panels, .panel, .background-layer, .home-body, .home-bottom,
-.sidebar, .play-elements, .progress-bar-container, .player-head,
-.status-server, .new-tab, .instances-List, .tabs-container, .settings-body,
-.news-list, .credits-list, .input-login, .login-options, .options,
-.info-starting-game, .play-instance, .header-text, .bbWrapper, .instances-tab {
+.play-elements, .progress-bar-container, .new-tab, .instances-List,
+.tabs-container, .settings-body, .credits-list, .input-login, .login-options,
+.options, .info-starting-game, .header-text, .bbWrapper {
     -fx-background-color: transparent;
 }
 
@@ -113,115 +112,198 @@ TextField:focused, PasswordField:focused {
 }
 
 /* -------------------------------------------------------------------- home */
+/* Geometría del home.css original (1rem = 16px). JavaFX no tiene
+   backdrop-filter ni linear-gradient 1:1 → glass aprox: rgba plano +
+   borde 1px + radius (Fase 5, T5.1). */
 
-.server-status-icon { -fx-pref-width: 40; -fx-pref-height: 40; }
-.server-status-infos { -fx-pref-width: 300; }
-.server-status-name { -fx-font-size: 14px; -fx-font-weight: bold; }
-.server-status-text { -fx-font-size: 12px; -fx-text-fill: #0dd166; }
-.server-status-text.offline { -fx-text-fill: #e21212; }
+/* status server: card glass centrada arriba (original .status-server).
+   JavaFX no soporta backdrop-filter → glass aprox con rgba más opaco
+   para que el contraste funcione sobre fondos claros (sunset). */
+.status-server {
+    -fx-background-color: rgba(30, 30, 40, 0.55);
+    -fx-background-radius: 16;
+    -fx-border-color: rgba(255, 255, 255, 0.12);
+    -fx-border-radius: 16;
+    -fx-border-width: 1;
+    -fx-padding: 16 24;
+    -fx-min-width: 320;
+    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.55), 52, 0, 0, 26);
+}
+.server-status-icon-box {
+    -fx-background-color: rgba(255, 255, 255, 0.12);
+    -fx-background-radius: 12;
+    -fx-border-color: rgba(255, 255, 255, 0.10);
+    -fx-border-radius: 12;
+    -fx-border-width: 1;
+}
+.server-status-icon { -fx-pref-width: 44; -fx-pref-height: 44; }
+.server-status-name { -fx-font-size: 20px; -fx-font-weight: bold; }
+.server-status-text {
+    -fx-font-size: 10px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #1AC707;
+}
+.server-status-text.offline { -fx-text-fill: #FF0409; }
 
 .status-player-count {
-    -fx-background-color: rgba(66, 66, 66, 0.55);
-    -fx-background-radius: 6;
-    -fx-padding: 6 10;
+    -fx-background-color: rgba(26, 199, 7, 0.15);
+    -fx-background-radius: 12;
+    -fx-border-color: rgba(26, 199, 7, 0.35);
+    -fx-border-radius: 12;
+    -fx-border-width: 1;
+    -fx-padding: 8 20;
+    -fx-min-width: 48;
 }
-.player-count { -fx-font-weight: bold; -fx-text-fill: #0dd166; }
-.status-player-count.offline .player-count,
-.player-count { -fx-text-fill: #0dd166; }
+.player-count { -fx-font-size: 20px; -fx-font-weight: bold; -fx-text-fill: #f5f5f5; }
+.status-player-count.offline {
+    -fx-background-color: rgba(255, 4, 9, 0.15);
+    -fx-border-color: rgba(255, 4, 9, 0.35);
+}
+.status-player-count.offline .player-count { -fx-text-fill: #FF0409; }
 
-.titre-tab-new { -fx-font-size: 16px; -fx-font-weight: bold; }
-
+/* novedades: barra de título full-width + cards glass.
+   Glass oscurecido (aprox de backdrop-filter blur) para legibilidad. */
+.titre-tab-new {
+    -fx-font-size: 20px;
+    -fx-font-weight: bold;
+    -fx-padding: 12 40;
+    -fx-background-color: rgba(30, 30, 40, 0.55);
+    -fx-background-radius: 14;
+    -fx-border-color: rgba(255, 255, 255, 0.10);
+    -fx-border-radius: 14;
+    -fx-border-width: 1;
+}
+.news-list { -fx-padding: 16 0 8 0; }
 .news-block {
-    -fx-background-color: rgba(66, 66, 66, 0.45);
-    -fx-background-radius: 6;
-    -fx-padding: 10;
+    -fx-background-color: rgba(30, 30, 40, 0.55);
+    -fx-background-radius: 10;
+    -fx-border-color: rgba(255, 255, 255, 0.08);
+    -fx-border-radius: 10;
+    -fx-border-width: 1;
 }
-.news-header .title, .header-text .title, .title {
-    -fx-font-weight: bold;
-    -fx-font-size: 14px;
-}
-.date { -fx-alignment: center; -fx-padding: 0 0 0 10; }
-.day { -fx-font-weight: bold; -fx-font-size: 16px; }
-.month { -fx-text-fill: #8a8a8a; }
-.news-content-text { -fx-font-size: 13px; -fx-text-fill: #d6d6d6; }
-.news-author { -fx-font-size: 12px; -fx-text-fill: #8a8a8a; }
+.news-header { -fx-padding: 16 24; }
+/* .title es un Text (underline del original); JavaFX usa -fx-fill */
+.title { -fx-font-size: 18px; -fx-font-weight: bold; -fx-fill: #f5f5f5; }
+.date { -fx-alignment: center; }
+.day { -fx-font-weight: bold; -fx-font-size: 18px; }
+.month { -fx-font-size: 12px; -fx-text-fill: #b0b0b0; }
+.bbWrapper { -fx-padding: 0 24 16 24; }
+.news-content-text { -fx-font-size: 16px; -fx-text-fill: #d6d6d6; }
+.news-author { -fx-font-size: 12px; -fx-text-fill: #a0a0a0; }
 
+/* sidebar: barra glass horizontal abajo (player izq / play centro / gear der) */
+.sidebar {
+    -fx-background-color: rgba(20, 20, 30, 0.65);
+    -fx-padding: 12 32;
+    -fx-min-height: 95;
+}
 .player-head {
-    -fx-background-color: rgba(44, 44, 44, 0.6);
-    -fx-background-radius: 8;
-    -fx-padding: 8;
+    -fx-background-color: rgba(255, 255, 255, 0.12);
+    -fx-background-radius: 14;
+    -fx-border-color: rgba(255, 255, 255, 0.10);
+    -fx-border-radius: 14;
+    -fx-border-width: 1;
+    -fx-padding: 6 14;
     -fx-cursor: hand;
 }
-.player-head-name { -fx-font-weight: bold; }
+.player-head-image { -fx-pref-width: 48; -fx-pref-height: 48; }
+.player-head-name { -fx-font-size: 16px; -fx-font-weight: bold; }
 
-.play-btn {
+.play-instance {
     -fx-background-color: #0dd166;
-    -fx-text-fill: #161616;
-    -fx-font-weight: bold;
-    -fx-font-size: 18px;
-    -fx-background-radius: 8;
-    -fx-padding: 12 34;
+    -fx-background-radius: 10;
+    -fx-min-height: 52;
+    -fx-padding: 0 56 0 24;
     -fx-cursor: hand;
+    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.40), 18, 0, 0, 9);
 }
-.play-btn:hover { -fx-background-color: #0fbf70; }
+.play-instance:hover { -fx-background-color: #0fbf70; }
+.play-btn { -fx-font-size: 32px; -fx-font-weight: bold; -fx-text-fill: #f5f5f5; }
 
+/* selector de instancia superpuesto a la derecha del botón verde
+   (original: .instance-select absolute dentro de .play-instance) */
 .instance-select {
-    -fx-background-color: rgba(44, 44, 44, 0.6);
-    -fx-background-radius: 8;
-    -fx-padding: 12 20;
+    -fx-background-color: transparent;
+    -fx-border-color: #0dd166;
+    -fx-border-width: 3;
+    -fx-border-radius: 8;
+    -fx-padding: 4 12;
     -fx-cursor: hand;
 }
-.instance-select:hover { -fx-background-color: rgba(66, 66, 66, 0.75); }
-.instance-select-label { -fx-font-size: 14px; -fx-font-weight: bold; }
-.icon-arrow { -fx-text-fill: #8a8a8a; }
+.instance-select-label { -fx-font-size: 14px; -fx-font-weight: bold; -fx-text-fill: #f5f5f5; }
+.icon-arrow { -fx-text-fill: #f5f5f5; -fx-font-size: 14px; }
 
 .settings-btn {
-    -fx-background-color: rgba(44, 44, 44, 0.6);
-    -fx-text-fill: #f5f5f5;
-    -fx-font-size: 18px;
-    -fx-background-radius: 8;
-    -fx-padding: 10 14;
+    -fx-background-color: transparent;
+    -fx-text-fill: #0dd166;
+    -fx-font-size: 40px;
+    -fx-min-width: 48;
+    -fx-min-height: 48;
+    -fx-alignment: center;
     -fx-cursor: hand;
 }
-.settings-btn:hover { -fx-background-color: #0dd166; -fx-text-fill: #161616; }
+.settings-btn:hover { -fx-text-fill: #2edc68; }
 
-.info-starting-game-text { -fx-font-size: 12px; -fx-text-fill: #b6b6b6; }
-
-.progress-bar { -fx-pref-height: 8; }
-.progress-bar .bar {
-    -fx-background-color: #424242;
-    -fx-background-radius: 4;
-}
-.progress-bar-active .bar, .progress-bar:filled .bar {
-    -fx-background-color: #0dd166;
-}
+/* progreso del lanzamiento: barra 26px con borde verde + texto centrado */
+.progress-bar-container { -fx-min-width: 352; -fx-max-width: 416; }
+.progress-bar { -fx-pref-height: 26; }
 .progress-bar .track {
-    -fx-background-color: #424242;
-    -fx-background-radius: 4;
+    -fx-background-color: rgba(0, 0, 0, 0.6);
+    -fx-background-radius: 999;
+    -fx-border-color: #0dd166;
+    -fx-border-radius: 999;
+    -fx-border-width: 2;
+    -fx-pref-height: 26;
 }
+.progress-bar .bar {
+    -fx-background-color: #0dd166;
+    -fx-background-radius: 999;
+}
+.info-starting-game-text { -fx-font-size: 15px; -fx-font-weight: bold; -fx-text-fill: #f5f5f5; }
 
-.instance-popup {
-    -fx-background-color: rgba(44, 44, 44, 0.95);
-    -fx-background-radius: 10;
-    -fx-padding: 14;
-    -fx-min-width: 260;
-    -fx-max-width: 320;
+/* popup de instancias: overlay fullscreen oscuro + card glass centrada */
+.instance-popup { -fx-background-color: rgba(4, 6, 10, 0.8); }
+.instances-tab {
+    -fx-background-color: rgba(30, 30, 40, 0.75);
+    -fx-background-radius: 28;
+    -fx-border-color: rgba(255, 255, 255, 0.10);
+    -fx-border-radius: 28;
+    -fx-border-width: 1;
+    -fx-min-width: 280;
+    -fx-max-width: 420;
+    -fx-padding: 40 48 36 48;
+    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.6), 30, 0, 0, 15);
 }
-.instances-title { -fx-font-weight: bold; -fx-font-size: 14px; }
-.close-popup { -fx-text-fill: #f5f5f5; -fx-cursor: hand; }
+.instances-title { -fx-font-size: 20px; -fx-font-weight: bold; }
+.close-popup {
+    -fx-background-color: rgba(255, 255, 255, 0.15);
+    -fx-background-radius: 12;
+    -fx-min-width: 36; -fx-min-height: 36;
+    -fx-max-width: 36; -fx-max-height: 36;
+    -fx-alignment: center;
+    -fx-font-size: 16px;
+    -fx-cursor: hand;
+}
+.close-popup:hover { -fx-background-color: rgba(255, 255, 255, 0.25); }
 
 .instance-elements {
-    -fx-background-color: rgba(66, 66, 66, 0.5);
-    -fx-background-radius: 6;
-    -fx-padding: 8 10;
+    -fx-background-color: rgba(255, 255, 255, 0.10);
+    -fx-background-radius: 16;
+    -fx-border-color: rgba(255, 255, 255, 0.08);
+    -fx-border-radius: 16;
+    -fx-border-width: 1;
+    -fx-padding: 14 20;
+    -fx-font-size: 16px;
+    -fx-font-weight: bold;
+    -fx-alignment: center;
     -fx-cursor: hand;
 }
-.instance-elements:hover { -fx-background-color: rgba(245, 245, 245, 0.14); }
+.instance-elements:hover { -fx-background-color: rgba(255, 255, 255, 0.18); }
 .active-instance {
     -fx-background-color: #0dd166;
-    -fx-text-fill: #161616;
+    -fx-text-fill: #091204;
 }
-.active-instance Label { -fx-text-fill: #161616; }
+.active-instance Label { -fx-text-fill: #091204; }
 
 /* ---------------------------------------------------------------- settings */
 
