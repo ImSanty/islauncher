@@ -1,0 +1,1086 @@
+package dev.voxelite.launcher.ui.panels;
+
+import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.time.ZonedDateTime;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+import com.google.gson.Gson;
+import com.google.gson.JsonObject;
+import com.google.gson.stream.JsonWriter;
+
+import javafx.geometry.Insets;
+import javafx.geometry.Pos;
+import javafx.scene.control.Label;
+import javafx.scene.control.ProgressBar;
+import javafx.scene.control.ScrollPane;
+import javafx.scene.image.ImageView;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
+import javafx.scene.layout.StackPane;
+import javafx.scene.layout.VBox;
+
+import dev.voxelite.launcher.core.news.NewsItem;
+import dev.voxelite.launcher.core.config.RemoteConfig.InstanceEntry;
+import dev.voxelite.launcher.core.launch.Launch;
+import dev.voxelite.launcher.core.launch.LaunchListener;
+import dev.voxelite.launcher.core.launch.LaunchOptions;
+import dev.voxelite.launcher.core.launch.MinecraftModels.DownloadFile;
+import dev.voxelite.launcher.state.LauncherContext;
+import dev.voxelite.launcher.ui.AppShell;
+import dev.voxelite.launcher.ui.ImageUtil;
+
+/**
+ * Panel home (T4.6, `panels/home.js`): status del server con poll, novedades
+ * (poll 60 s con signature), selector de instancias + popup, JUGAR con
+ * listener del Launch engine (ticker `Analizando archivos...`, velocidad
+ * suavizada, taskbar, consola), settings-btn, player-head y presencia.
+ * UI en código Java puro (sin FXML).
+ */
+public final class HomePanel implements Panel {
+
+    private ImageView serverStatusIcon;
+    private Label serverStatusName;
+    private Label serverStatusText;
+    private Region statusPlayerContainer;
+    private Label playerCount;
+
+    private VBox newsList;
+
+    private Region playerHead;
+    private ImageView playerHeadImage;
+    private Label playerHeadName;
+
+    private Region playInstance;
+    private Label playButton;
+    private Region instanceSelectControl;
+    private Label instanceSelectLabel;
+    private Region infoStartingBox;
+    private ProgressBar progressBar;
+    private Label infoStartingText;
+
+    private Label settingsBtn;
+
+    private StackPane instancePopup;
+    private VBox instancesList;
+    private Region closePopup;
+
+    private LauncherContext ctx;
+    private AppShell shell;
+
+    private boolean consoleEnabled;
+    private boolean keepLauncherVisible;
+    private volatile String currentPhase = "preparing";
+    private volatile double lastPercent;
+    private volatile double lastSpeedBps;
+    private volatile long tickTime;
+    private volatile long tickValue;
+    private volatile boolean tickerActive;
+    private volatile DownloadEntry lastDownloadEntry;
+    private final List<Double> speedSamples = Collections.synchronizedList(new ArrayList<>());
+    private final Set<String> downloadLogKeys = Collections.synchronizedSet(new HashSet<>());
+
+    private record DownloadEntry(DownloadFile file, String label) {
+    }
+
+    // Accesorios para el harness E2E (Verificación Fase 4)
+    public Label playButton() {
+        return playButton;
+    }
+
+    public Region playInstance() {
+        return playInstance;
+    }
+
+    public Region instanceSelectControl() {
+        return instanceSelectControl;
+    }
+
+    public Label instanceSelectLabel() {
+        return instanceSelectLabel;
+    }
+
+    public StackPane instancePopup() {
+        return instancePopup;
+    }
+
+    public VBox instancesList() {
+        return instancesList;
+    }
+
+    public Label settingsBtn() {
+        return settingsBtn;
+    }
+
+    public Label serverStatusText() {
+        return serverStatusText;
+    }
+
+    public Label playerHeadName() {
+        return playerHeadName;
+    }
+
+    public VBox newsList() {
+        return newsList;
+    }
+
+    public Label infoStartingText() {
+        return infoStartingText;
+    }
+
+    @Override
+    public String id() {
+        return "home";
+    }
+
+    @Override
+    public StackPane build() {
+        StackPane root = new StackPane();
+
+        serverStatusIcon = new ImageView(ImageUtil.defaultIcon());
+        serverStatusIcon.setFitWidth(40);
+        serverStatusIcon.setFitHeight(40);
+        serverStatusIcon.getStyleClass().add("server-status-icon");
+
+        serverStatusName = new Label("Minecraft");
+        serverStatusName.getStyleClass().add("server-status-name");
+        serverStatusText = new Label("Estatus - 0 ms");
+        serverStatusText.getStyleClass().add("server-status-text");
+        VBox serverStatusInfos = new VBox(2, serverStatusName, serverStatusText);
+        serverStatusInfos.getStyleClass().add("server-status-infos");
+        serverStatusInfos.setPrefWidth(300);
+
+        playerCount = new Label("0");
+        playerCount.getStyleClass().add("player-count");
+        statusPlayerContainer = new HBox(playerCount);
+        statusPlayerContainer.getStyleClass().add("status-player-count");
+
+        HBox statusServer = new HBox(12, serverStatusIcon, serverStatusInfos, statusPlayerContainer);
+        statusServer.getStyleClass().add("status-server");
+        statusServer.setAlignment(Pos.CENTER_LEFT);
+
+        newsList = new VBox(10);
+        newsList.getStyleClass().add("news-list");
+        ScrollPane newsScroll = new ScrollPane(newsList);
+        newsScroll.setFitToWidth(true);
+        newsScroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        newsScroll.setVbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
+        newsScroll.getStyleClass().add("content-scroll");
+
+        Label newsTitle = new Label("Novedades");
+        newsTitle.getStyleClass().add("titre-tab-new");
+        VBox newTab = new VBox(8, newsTitle, newsScroll);
+        newTab.getStyleClass().add("new-tab");
+        VBox.setVgrow(newsScroll, Priority.ALWAYS);
+
+        VBox homeBottom = new VBox(newTab);
+        homeBottom.getStyleClass().add("home-bottom");
+        VBox.setVgrow(newTab, Priority.ALWAYS);
+
+        playerHeadImage = new ImageView(ImageUtil.defaultHead());
+        playerHeadImage.setFitWidth(40);
+        playerHeadImage.setFitHeight(40);
+        playerHeadImage.getStyleClass().add("player-head-image");
+        playerHeadName = new Label("Player");
+        playerHeadName.getStyleClass().add("player-head-name");
+        playerHead = new HBox(10, playerHeadImage, playerHeadName);
+        playerHead.getStyleClass().add("player-head");
+
+        playButton = new Label("JUGAR");
+        playButton.getStyleClass().add("play-btn");
+        instanceSelectLabel = new Label("Instancia");
+        instanceSelectLabel.getStyleClass().add("instance-select-label");
+        Label arrow = new Label("→");
+        arrow.getStyleClass().add("icon-arrow");
+        instanceSelectControl = new HBox(6, instanceSelectLabel, arrow);
+        instanceSelectControl.getStyleClass().add("instance-select");
+
+        playInstance = new HBox(12, playButton, instanceSelectControl);
+        playInstance.getStyleClass().add("play-instance");
+
+        progressBar = new ProgressBar(0);
+        progressBar.setMaxWidth(Double.MAX_VALUE);
+        progressBar.getStyleClass().add("progress-bar");
+        infoStartingText = new Label("Descargando 0%");
+        infoStartingText.getStyleClass().add("info-starting-game-text");
+        VBox progressBarContainer = new VBox(4, progressBar, infoStartingText);
+        progressBarContainer.getStyleClass().add("progress-bar-container");
+        infoStartingBox = new VBox(progressBarContainer);
+        infoStartingBox.getStyleClass().add("info-starting-game");
+        infoStartingBox.setVisible(false);
+        infoStartingBox.setManaged(false);
+
+        VBox playElements = new VBox(8, playInstance, infoStartingBox);
+        playElements.getStyleClass().add("play-elements");
+
+        settingsBtn = new Label("⚙");
+        settingsBtn.getStyleClass().add("settings-btn");
+        settingsBtn.getStyleClass().add("icon-settings");
+
+        VBox sidebar = new VBox(12, playerHead, playElements, settingsBtn);
+        sidebar.getStyleClass().add("sidebar");
+
+        VBox mainBody = new VBox(14, statusServer, homeBottom, sidebar);
+        mainBody.getStyleClass().add("home-body");
+        VBox.setVgrow(homeBottom, Priority.ALWAYS);
+
+        instancesList = new VBox(6);
+        instancesList.getStyleClass().add("instances-List");
+        closePopup = new Label("✕");
+        closePopup.getStyleClass().add("close-popup");
+        closePopup.getStyleClass().add("icon-close");
+        Label instancesTitle = new Label("Instancias");
+        instancesTitle.getStyleClass().add("instances-title");
+        VBox instancesTab = new VBox(8, closePopup, instancesTitle, instancesList);
+        instancesTab.getStyleClass().add("instances-tab");
+
+        instancePopup = new StackPane(instancesTab);
+        instancePopup.getStyleClass().add("instance-popup");
+        instancePopup.setVisible(false);
+        instancePopup.setManaged(false);
+
+        root.getChildren().addAll(mainBody, instancePopup);
+        StackPane.setAlignment(instancePopup, Pos.BOTTOM_RIGHT);
+        StackPane.setMargin(instancePopup, new Insets(12));
+        return root;
+    }
+
+    @Override
+    public void attach(LauncherContext ctx, AppShell shell) {
+        this.ctx = ctx;
+        this.shell = shell;
+
+        shell.registerHomeStatusElements(serverStatusName, serverStatusText,
+            statusPlayerContainer, playerCount, serverStatusIcon);
+        shell.registerPlayerHead(playerHeadImage, playerHeadName);
+
+        ctx.runLater(() -> {
+            try {
+                JsonObject configClient = ctx.readConfigClient();
+                boolean rpcEnabled = !(configClient.has("launcher_config")
+                    && configClient.getAsJsonObject("launcher_config").has("discordPresenceEnabled")
+                    && !configClient.getAsJsonObject("launcher_config").get("discordPresenceEnabled").getAsBoolean());
+                ctx.presence.setEnabled(rpcEnabled);
+            } catch (Exception e) {
+                ctx.presence.setEnabled(true);
+            }
+            ctx.presence.setPage("home");
+        });
+
+        news();
+        ctx.scheduleFixed(this::news, 60000);
+        instancesSelect();
+
+        settingsBtn.setOnMouseClicked(e -> shell.changePanel("settings"));
+        playerHead.setOnMouseClicked(e -> {
+            shell.changePanel("settings");
+            shell.focusAccountSettingsTab();
+        });
+        playInstance.setOnMouseClicked(e -> startGame());
+        instanceSelectControl.setOnMouseClicked(e -> {
+            e.consume();
+            renderInstancesPopup();
+        });
+        closePopup.setOnMouseClicked(e -> hideInstancePopup());
+    }
+
+    // ---------------------------------------------------------------- news
+
+    private volatile String lastNewsSignature;
+    private volatile boolean newsLoading;
+
+    private void news() {
+        if (newsLoading) {
+            return;
+        }
+        newsLoading = true;
+        ctx.exec(() -> {
+            try {
+                List<NewsItem> news;
+                boolean failed = false;
+                try {
+                    news = ctx.remote.getNews();
+                } catch (Exception e) {
+                    news = List.of();
+                    failed = true;
+                }
+                String signature = buildNewsSignature(news);
+                if (!failed && signature.equals(lastNewsSignature)) {
+                    return;
+                }
+                lastNewsSignature = signature;
+                List<NewsItem> finalNews = news;
+                boolean finalFailed = failed;
+                ctx.runLater(() -> renderNewsList(finalNews, finalFailed));
+            } finally {
+                newsLoading = false;
+            }
+        });
+    }
+
+    /** `buildNewsSignature`: `publish_date|title|content` unido con `||`. */
+    private static String buildNewsSignature(List<NewsItem> news) {
+        List<String> parts = new ArrayList<>();
+        for (NewsItem item : news) {
+            String published = item.publishDate() == null ? "" : item.publishDate();
+            String title = item.title() == null ? "" : item.title();
+            String content = item.content() == null ? "" : item.content();
+            parts.add(published + "|" + title + "|" + content);
+        }
+        return String.join("||", parts);
+    }
+
+    private void renderNewsList(List<NewsItem> news, boolean failed) {
+        newsList.getChildren().clear();
+        if (!news.isEmpty()) {
+            for (NewsItem item : news) {
+                newsList.getChildren().add(newsBlock(
+                    item.title(), dayOf(item.publishDate()), monthOf(item.publishDate()),
+                    item.content(), item.author()));
+            }
+            return;
+        }
+        if (failed) {
+            newsList.getChildren().add(newsBlock("Error.", 1, "Enero",
+                "No se pudo contactar con el servidor.\nPor favor verifique la configuracion :(", null));
+        } else {
+            newsList.getChildren().add(newsBlock("No se encontraron novedades.", 1, "Month",
+                "Podes ver todas las novedades del server aca.", null));
+        }
+    }
+
+    private VBox newsBlock(String title, int day, String month, String content, String author) {
+        Label titleLabel = new Label(title);
+        titleLabel.getStyleClass().add("title");
+        Label dayLabel = new Label(String.valueOf(day));
+        dayLabel.getStyleClass().add("day");
+        Label monthLabel = new Label(month);
+        monthLabel.getStyleClass().add("month");
+        VBox headerText = new VBox(titleLabel);
+        headerText.getStyleClass().add("header-text");
+        VBox date = new VBox(dayLabel, monthLabel);
+        date.getStyleClass().add("date");
+        HBox header = new HBox(8, headerText, date);
+        header.getStyleClass().add("news-header");
+
+        Label contentLabel = new Label(content);
+        contentLabel.setWrapText(true);
+        contentLabel.getStyleClass().add("news-content-text");
+        VBox contentBox = new VBox(contentLabel);
+        contentBox.getStyleClass().add("bbWrapper");
+        if (author != null && !author.isEmpty()) {
+            Label authorLabel = new Label("Autor - " + author);
+            authorLabel.getStyleClass().add("news-author");
+            contentBox.getChildren().add(authorLabel);
+        }
+
+        VBox block = new VBox(6, header, contentBox);
+        block.getStyleClass().add("news-block");
+        return block;
+    }
+
+    private static final String[] MONTHS = { "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio",
+        "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre" };
+
+    private static LocalDate parseDate(String publishDate) {
+        if (publishDate == null) {
+            return null;
+        }
+        try {
+            return LocalDate.parse(publishDate.trim());
+        } catch (Exception ignore) {
+        }
+        try {
+            return OffsetDateTime.parse(publishDate.trim()).toLocalDate();
+        } catch (Exception ignore) {
+        }
+        try {
+            return ZonedDateTime.parse(publishDate.trim()).toLocalDate();
+        } catch (Exception ignore) {
+        }
+        return null;
+    }
+
+    private static int dayOf(String publishDate) {
+        LocalDate d = parseDate(publishDate);
+        return d != null ? d.getDayOfMonth() : 1;
+    }
+
+    private static String monthOf(String publishDate) {
+        LocalDate d = parseDate(publishDate);
+        return d != null ? MONTHS[d.getMonthValue() - 1] : "Month";
+    }
+
+    // ---------------------------------------------------------------- instancias
+
+    private void instancesSelect() {
+        ctx.exec(() -> {
+            try {
+                JsonObject configClient = ctx.readConfigClient();
+                Integer accountSelected = intOrNull(configClient, "account_selected");
+                String accountName = accountSelected != null
+                    ? str(ctx.db.readData("accounts", accountSelected).orElse(null), "name")
+                    : null;
+
+                List<InstanceEntry> instances = ctx.remote.getInstanceList();
+                String instanceSelect = str(configClient, "instance_selct");
+                if (instanceSelect == null || find(instances, instanceSelect) == null) {
+                    instanceSelect = null;
+                }
+
+                ctx.runLater(() -> {
+                    if (instances.size() == 1) {
+                        instanceSelectControl.setVisible(false);
+                        instanceSelectControl.setManaged(false);
+                    }
+                });
+
+                InstanceEntry selected = null;
+                String chosen = instanceSelect;
+
+                if (chosen == null) {
+                    InstanceEntry next = LoginPanel.firstNonWhitelist(instances);
+                    if (next != null) {
+                        chosen = next.name();
+                        selected = next;
+                        configClient.addProperty("instance_selct", chosen);
+                        ctx.updateConfigClient(configClient);
+                    }
+                }
+
+                for (InstanceEntry instance : instances) {
+                    if (Boolean.TRUE.equals(instance.whitelistActive())) {
+                        boolean allowed = instance.whitelist() != null && instance.whitelist().contains(accountName);
+                        if (!allowed && instance.name() != null && instance.name().equals(chosen)) {
+                            InstanceEntry next = LoginPanel.firstNonWhitelist(instances);
+                            if (next != null) {
+                                chosen = next.name();
+                                selected = next;
+                                JsonObject cc = ctx.readConfigClient();
+                                cc.addProperty("instance_selct", chosen);
+                                ctx.updateConfigClient(cc);
+                            }
+                        }
+                    }
+                    if (instance.name() != null && instance.name().equals(chosen)) {
+                        selected = instance;
+                    }
+                }
+                if (selected == null) {
+                    selected = find(instances, chosen);
+                }
+
+                InstanceEntry finalSelected = selected;
+                String finalChosen = chosen;
+
+                ctx.runLater(() -> {
+                    if (finalSelected != null) {
+                        shell.setStatusTarget(finalSelected.name());
+                        shell.setStatus(AppShell.statusJson(finalSelected), finalSelected.name());
+                        instanceSelectLabel.setText(finalSelected.name());
+                    } else {
+                        shell.setStatusTarget(null);
+                        shell.setStatus(null, null);
+                    }
+                });
+
+                ctx.presence.setPlayerName(accountName);
+                ctx.presence.setInstanceName(finalSelected != null ? finalSelected.name() : null);
+            } catch (Exception e) {
+                ctx.launcherLog.error("instancesSelect: " + e.getMessage());
+            }
+        });
+    }
+
+    private void renderInstancesPopup() {
+        ctx.exec(() -> {
+            try {
+                JsonObject configClient = ctx.readConfigClient();
+                String instanceSelect = str(configClient, "instance_selct");
+                Integer accountSelected = intOrNull(configClient, "account_selected");
+                String accountName = accountSelected != null
+                    ? str(ctx.db.readData("accounts", accountSelected).orElse(null), "name")
+                    : null;
+                List<InstanceEntry> instances = ctx.remote.getInstanceList();
+
+                ctx.runLater(() -> {
+                    instancesList.getChildren().clear();
+                    for (InstanceEntry instance : instances) {
+                        if (Boolean.TRUE.equals(instance.whitelistActive())) {
+                            if (instance.whitelist() == null || !instance.whitelist().contains(accountName)) {
+                                continue;
+                            }
+                        }
+                        Label row = new Label(instance.name());
+                        row.setId(instance.name());
+                        row.getStyleClass().add("instance-elements");
+                        row.setUserData(instance.name());
+                        if (instance.name() != null && instance.name().equals(instanceSelect)) {
+                            row.getStyleClass().add("active-instance");
+                        }
+                        row.setOnMouseClicked(e -> selectInstance(instance.name()));
+                        instancesList.getChildren().add(row);
+                    }
+                    instancePopup.setVisible(true);
+                    instancePopup.setManaged(true);
+                });
+            } catch (Exception e) {
+                ctx.launcherLog.error("renderInstancesPopup: " + e.getMessage());
+            }
+        });
+    }
+
+    private void selectInstance(String name) {
+        ctx.exec(() -> {
+            try {
+                JsonObject configClient = ctx.readConfigClient();
+                configClient.addProperty("instance_selct", name);
+                ctx.updateConfigClient(configClient);
+                hideInstancePopup();
+
+                List<InstanceEntry> instances = ctx.remote.getInstanceList();
+                InstanceEntry options = find(instances, name);
+                if (options != null) {
+                    shell.setStatusTarget(options.name());
+                    shell.setStatus(AppShell.statusJson(options), options.name());
+                    Integer sel = intOrNull(ctx.readConfigClient(), "account_selected");
+                    JsonObject latest = sel != null ? ctx.db.readData("accounts", sel).orElse(null) : null;
+                    ctx.presence.setPlayerName(str(latest, "name"));
+                    ctx.presence.setInstanceName(options.name());
+                    ctx.runLater(() -> instanceSelectLabel.setText(options.name()));
+                }
+            } catch (Exception e) {
+                ctx.launcherLog.error("selectInstance: " + e.getMessage());
+            }
+        });
+    }
+
+    private void hideInstancePopup() {
+        ctx.runLater(() -> {
+            instancePopup.setVisible(false);
+            instancePopup.setManaged(false);
+        });
+    }
+
+    private static InstanceEntry find(List<InstanceEntry> instances, String name) {
+        for (InstanceEntry instance : instances) {
+            if (instance.name() != null && instance.name().equals(name)) {
+                return instance;
+            }
+        }
+        return null;
+    }
+
+    // ---------------------------------------------------------------- startGame
+
+    private void startGame() {
+        ctx.exec(() -> {
+            try {
+                JsonObject configClient = ctx.readConfigClient();
+                JsonObject launcherConfig = obj(configClient, "launcher_config");
+                String closeLauncher = str(launcherConfig, "closeLauncher");
+                keepLauncherVisible = !"close-launcher".equals(closeLauncher);
+                consoleEnabled = "window".equals(str(launcherConfig, "consoleMode"));
+                boolean consoleOn = consoleEnabled;
+
+                List<InstanceEntry> instances = ctx.remote.getInstanceList();
+                Integer accountSelected = intOrNull(configClient, "account_selected");
+                JsonObject authenticatorData = accountSelected != null
+                    ? ctx.db.readData("accounts", accountSelected).orElse(null)
+                    : null;
+                InstanceEntry options = find(instances, str(configClient, "instance_selct"));
+
+                if (options == null) {
+                    shell.popupOpen("Error", "Instancia no encontrada.", "red", true, true, false);
+                    return;
+                }
+
+                Map<String, String> meta = new LinkedHashMap<>();
+                meta.put("instance", options.name());
+                String version = options.loadder() != null && options.loadder().minecraftVersion() != null
+                    ? options.loadder().minecraftVersion() : "Desconocida";
+                meta.put("version", version);
+                String accountName = str(authenticatorData, "name");
+                meta.put("account", accountName != null && !accountName.isEmpty() ? accountName : "Sin sesión");
+
+                downloadLogKeys.clear();
+                speedSamples.clear();
+                lastDownloadEntry = null;
+                lastPercent = 0;
+                lastSpeedBps = 0;
+                currentPhase = "preparing";
+
+                if (consoleOn) {
+                    ctx.consoleWindow.open(false, meta);
+                    consoleLog("Preparando instancia " + meta.get("instance") + " (" + meta.get("version") + ")",
+                        "status", "launcher");
+                    ctx.consoleUi.state("preparing", "Preparando archivos...", meta);
+                }
+
+                long requestedTimeout = longOrNull(launcherConfig, "download_timeout_ms");
+                long downloadTimeoutMs = requestedTimeout >= 60000 ? requestedTimeout : 5 * 60 * 1000L;
+
+                LaunchOptions opt = new LaunchOptions();
+                opt.url = options.url();
+                opt.authenticator = authenticatorData != null ? LauncherContext.toUser(authenticatorData) : null;
+                opt.timeout = downloadTimeoutMs;
+                opt.path = ctx.gamePath();
+                opt.instance = options.name();
+                opt.version = options.loadder() != null ? options.loadder().minecraftVersion() : null;
+                opt.detached = !"close-all".equals(closeLauncher);
+                opt.downloadFileMultiple = intOrNull(launcherConfig, "download_multi") != null
+                    ? intOrNull(launcherConfig, "download_multi") : 5;
+                opt.intelEnabledMac = launcherConfig != null && launcherConfig.has("intelEnabledMac")
+                    && launcherConfig.get("intelEnabledMac").getAsBoolean();
+                String loaderType = options.loadder() != null ? options.loadder().loadderType() : null;
+                opt.loader = new LaunchOptions.LoaderConfig("./loader", loaderType,
+                    options.loadder() != null ? options.loadder().loadderVersion() : null,
+                    loaderType != null && !"none".equals(loaderType));
+                opt.verify = options.verify() != null && options.verify();
+                opt.ignored = options.ignored() != null ? new ArrayList<>(options.ignored()) : new ArrayList<>();
+                JsonObject javaConfig = obj(configClient, "java_config");
+                String javaPath = str(javaConfig, "java_path");
+                opt.java = new LaunchOptions.JavaOptions(javaPath, null, "jre");
+                JsonObject screenSize = obj(obj(configClient, "game_config"), "screen_size");
+                opt.screen = new LaunchOptions.ScreenOptions(
+                    intOrNull(screenSize, "width"), intOrNull(screenSize, "height"), false);
+                JsonObject javaMemory = obj(javaConfig, "java_memory");
+                double minMem = doubleOrNull(javaMemory, "min", 1);
+                double maxMem = doubleOrNull(javaMemory, "max", 2);
+                opt.memory = new LaunchOptions.MemoryOptions((int) (minMem * 1024) + "M", (int) (maxMem * 1024) + "M");
+
+                ctx.runLater(() -> {
+                    playInstance.setVisible(false);
+                    playInstance.setManaged(false);
+                    infoStartingBox.setVisible(true);
+                    infoStartingBox.setManaged(true);
+                    progressBar.setVisible(true);
+                    progressBar.getStyleClass().add("progress-bar-active");
+                });
+                shell.taskbarLoad();
+
+                ensurePreparingTicker();
+                updateLabel();
+
+                baseGamePath = opt.path;
+                // el getter del launch usa el timeout del launch (5 min por default);
+                // los fetch de manifests/JavaResolver no deben morir en los 15 s de Http
+                new Launch(url -> dev.voxelite.launcher.core.net.Http.get(url,
+                    java.time.Duration.ofMillis(opt.timeout)), new LaunchListener() {
+
+                    @Override
+                    public void download(String status, DownloadFile file) {
+                        String key = normalizeDownloadKey(file);
+                        String label = formatDownloadLabel(file);
+                        if ("start".equals(status)) {
+                            if (key != null) {
+                                if (downloadLogKeys.contains(key)) {
+                                    return;
+                                }
+                                downloadLogKeys.add(key);
+                            }
+                            lastDownloadEntry = new DownloadEntry(file, label);
+                            if (label == null) {
+                                return;
+                            }
+                            consoleLog("[Descarga] " + label, "info", "launcher");
+                        }
+                    }
+
+                    @Override
+                    public void extract(String element) {
+                        shell.taskbarLoad();
+                        consoleState("preparing", "Extrayendo librerías...");
+                        consoleLog("[Extract] " + element, "info", "launcher");
+                    }
+
+                    @Override
+                    public void progress(long progress, long size, String element) {
+                        stopPreparingTicker();
+                        currentPhase = "download";
+                        double percent = size > 0 ? (progress / (double) size) * 100 : 0;
+                        long now = System.currentTimeMillis();
+                        double deltaBytes = progress - tickValue;
+                        double deltaTime = (now - tickTime) / 1000.0;
+                        double derivedSpeed = lastSpeedBps;
+                        if (deltaTime > 0.2 && deltaBytes >= 0) {
+                            derivedSpeed = deltaBytes / deltaTime;
+                        }
+                        tickTime = now;
+                        tickValue = progress;
+                        lastPercent = percent;
+                        if (Double.isFinite(derivedSpeed) && derivedSpeed > 0) {
+                            recordSpeedSample(derivedSpeed);
+                            lastSpeedBps = derivedSpeed;
+                        }
+                        String label = updateLabel();
+                        consoleState("download", label);
+                        shell.taskbarProgress(progress, size);
+                        ctx.runLater(() -> progressBar.setProgress(percent / 100.0));
+                    }
+
+                    @Override
+                    public void check(long progress, long size, String element) {
+                        stopPreparingTicker();
+                        currentPhase = "verify";
+                        double percent = size > 0 ? (progress / (double) size) * 100 : 0;
+                        lastPercent = percent;
+                        String label = updateLabel();
+                        consoleState("verifying", label);
+                        shell.taskbarProgress(progress, size);
+                        ctx.runLater(() -> progressBar.setProgress(percent / 100.0));
+                    }
+
+                    @Override
+                    public void estimated(double seconds) {
+                        // devtrace-only en el original
+                    }
+
+                    @Override
+                    public void speed(double bytesPerSecond) {
+                        if (Double.isFinite(bytesPerSecond) && bytesPerSecond > 0) {
+                            recordSpeedSample(bytesPerSecond);
+                            lastSpeedBps = bytesPerSecond;
+                            if ("download".equals(currentPhase)) {
+                                String label = updateLabel();
+                                consoleState("download", label);
+                            }
+                        }
+                    }
+
+                    @Override
+                    public void patch(String patchData) {
+                        currentPhase = "preparing";
+                        ensurePreparingTicker();
+                        shell.taskbarLoad();
+                        ctx.runLater(() -> infoStartingText.setText("Parche en proceso..."));
+                        consoleState("preparing", "Aplicando parches...");
+                        consoleLog("[Patch] " + patchData, "info", "launcher");
+                    }
+
+                    @Override
+                    public void data(String line) {
+                        stopPreparingTicker();
+                        ctx.runLater(() -> {
+                            progressBar.setVisible(false);
+                            progressBar.getStyleClass().remove("progress-bar-active");
+                        });
+                        if (!keepLauncherVisible) {
+                            shell.mainWindowHide();
+                            ctx.presence.setSuspended(true);
+                        }
+                        shell.taskbarReset();
+                        ctx.runLater(() -> infoStartingText.setText(keepLauncherVisible ? "Jugando..." : "Iniciando..."));
+                        consoleState("running", "Minecraft en ejecución");
+                        consoleLog(line, "stdout", "game");
+                    }
+
+                    @Override
+                    public void close(int exitCode) {
+                        stopPreparingTicker();
+                        if ("close-launcher".equals(closeLauncher)) {
+                            shell.mainWindowShow();
+                        }
+                        ctx.presence.setSuspended(false);
+                        shell.taskbarReset();
+                        ctx.runLater(() -> {
+                            infoStartingBox.setVisible(false);
+                            infoStartingBox.setManaged(false);
+                            playInstance.setVisible(true);
+                            playInstance.setManaged(true);
+                            progressBar.getStyleClass().remove("progress-bar-active");
+                            infoStartingText.setText("Verificando");
+                        });
+                        consoleLog("Proceso de juego finalizado con código " + exitCode, "status", "game");
+                        consoleState("closed", exitCode == 0
+                            ? "Juego cerrado correctamente"
+                            : "Juego cerrado con código " + exitCode);
+                    }
+
+                    @Override
+                    public void error(String message) {
+                        stopPreparingTicker();
+                        FormattedError formatted = formatLauncherError(message, lastDownloadEntry);
+                        shell.popupOpen("Error", formatted.html, "red", false, true, false);
+                        if ("close-launcher".equals(closeLauncher)) {
+                            shell.mainWindowShow();
+                        }
+                        ctx.presence.setSuspended(false);
+                        shell.taskbarReset();
+                        ctx.runLater(() -> {
+                            infoStartingBox.setVisible(false);
+                            infoStartingBox.setManaged(false);
+                            playInstance.setVisible(true);
+                            playInstance.setManaged(true);
+                            progressBar.getStyleClass().remove("progress-bar-active");
+                            infoStartingText.setText("Verificando");
+                        });
+                        consoleLog(formatted.debug != null ? formatted.debug : message, "error", "launcher");
+                        consoleState("error", formatted.rawMessage != null && !formatted.rawMessage.isEmpty()
+                            ? formatted.rawMessage : "Error durante el lanzamiento");
+                    }
+                }).launch(opt);
+            } catch (Exception e) {
+                ctx.launcherLog.error("startGame: " + e.getMessage());
+                shell.popupOpen("Error", e.getMessage(), "red", true, true, false);
+            }
+        });
+    }
+
+    private String baseGamePath;
+
+    // ------------------------------------------------------- listener helpers
+
+    private void consoleLog(String message, String level, String source) {
+        if (message == null || message.trim().isEmpty()) {
+            return;
+        }
+        if (!consoleEnabled) {
+            return;
+        }
+        ctx.consoleUi.log(message, level, source);
+    }
+
+    private void consoleState(String phase, String label) {
+        if (!consoleEnabled) {
+            return;
+        }
+        ctx.consoleUi.state(phase, label, null);
+    }
+
+    private static String normalizeDownloadKey(DownloadFile file) {
+        if (file == null) {
+            return null;
+        }
+        if (file.path() != null) {
+            return file.path();
+        }
+        if (file.name() != null) {
+            return file.name();
+        }
+        if (file.url() != null) {
+            return file.url();
+        }
+        return file.type() != null ? "type:" + file.type() : null;
+    }
+
+    private String formatDownloadLabel(DownloadFile file) {
+        if (file == null) {
+            return null;
+        }
+        String normalizedPath = file.path() != null ? file.path().replace('\\', '/').trim() : null;
+        String name = file.name() != null ? file.name().trim() : null;
+        if (normalizedPath != null && !normalizedPath.isEmpty()) {
+            String base = baseGamePath != null ? baseGamePath.replace('\\', '/') : null;
+            if (base != null && normalizedPath.startsWith(base)) {
+                String relative = normalizedPath.substring(base.length()).replaceFirst("^/", "");
+                if (!relative.isEmpty()) {
+                    return relative;
+                }
+            }
+            return normalizedPath;
+        }
+        if (name != null && !name.isEmpty()) {
+            return name;
+        }
+        if (file.type() != null) {
+            return file.type();
+        }
+        if (file.url() != null) {
+            return file.url().trim();
+        }
+        return null;
+    }
+
+    private void recordSpeedSample(double value) {
+        if (!Double.isFinite(value) || value <= 0) {
+            return;
+        }
+        synchronized (speedSamples) {
+            speedSamples.add(value);
+            if (speedSamples.size() > 50) {
+                speedSamples.remove(0);
+            }
+        }
+    }
+
+    private Double getEffectiveSpeed() {
+        double smoothed = 0;
+        synchronized (speedSamples) {
+            if (!speedSamples.isEmpty()) {
+                double total = 0;
+                for (double sample : speedSamples) {
+                    total += sample;
+                }
+                smoothed = total / speedSamples.size();
+            }
+        }
+        if (Double.isFinite(smoothed) && smoothed > 0) {
+            return smoothed;
+        }
+        if (Double.isFinite(lastSpeedBps) && lastSpeedBps > 0) {
+            return lastSpeedBps;
+        }
+        return null;
+    }
+
+    private String updateLabel() {
+        String label = buildDownloadLabel(currentPhase, lastPercent,
+            "download".equals(currentPhase) ? getEffectiveSpeed() : null, System.currentTimeMillis());
+        ctx.runLater(() -> infoStartingText.setText(label));
+        return label;
+    }
+
+    private static String buildDownloadLabel(String phase, double percent, Double speedBps, long timestamp) {
+        if ("preparing".equals(phase)) {
+            int dotCount = (int) Math.floor(timestamp / 500) % 3 + 1;
+            return "Analizando archivos" + ".".repeat(dotCount);
+        }
+        String safePhase = "verify".equals(phase) ? "Verificando" : "Descargando";
+        double bounded = Math.max(0, Math.min(100, percent));
+        String suffix = "";
+        if ("Descargando".equals(safePhase)) {
+            String speedText = formatSpeed(speedBps);
+            if (speedText != null) {
+                suffix = " · " + speedText;
+            }
+        }
+        return safePhase + " " + Math.round(bounded) + "%" + suffix;
+    }
+
+    private static String formatSpeed(Double bytesPerSecond) {
+        if (bytesPerSecond == null || !Double.isFinite(bytesPerSecond) || bytesPerSecond <= 0) {
+            return null;
+        }
+        String[] units = { "B/s", "KB/s", "MB/s", "GB/s" };
+        double value = bytesPerSecond;
+        int unitIndex = 0;
+        while (value >= 1024 && unitIndex < units.length - 1) {
+            value /= 1024;
+            unitIndex += 1;
+        }
+        int precision = value >= 100 ? 0 : value >= 10 ? 1 : 2;
+        return String.format("%." + precision + "f %s", value, units[unitIndex]);
+    }
+
+    private void ensurePreparingTicker() {
+        if (tickerActive) {
+            return;
+        }
+        tickerActive = true;
+        ctx.schedule(this::tick, 500);
+    }
+
+    private void stopPreparingTicker() {
+        tickerActive = false;
+    }
+
+    private void tick() {
+        if (!tickerActive) {
+            return;
+        }
+        if (!"preparing".equals(currentPhase)) {
+            tickerActive = false;
+            return;
+        }
+        String label = updateLabel();
+        consoleState("preparing", label);
+        ctx.schedule(this::tick, 500);
+    }
+
+    // ------------------------------------------------------- formatLauncherError
+
+    private record FormattedError(String html, String rawMessage, String debug) {
+    }
+
+    private FormattedError formatLauncherError(String message, DownloadEntry lastEntry) {
+        List<String> segments = new ArrayList<>();
+        if (message != null && !message.isEmpty()) {
+            segments.add(message);
+        }
+        String fileLabel = lastEntry != null ? lastEntry.label() : null;
+        if (fileLabel != null && !fileLabel.isEmpty()) {
+            segments.add("Archivo: " + fileLabel);
+        }
+        String url = lastEntry != null && lastEntry.file() != null ? lastEntry.file().url() : null;
+        if (url != null && !url.isEmpty()) {
+            segments.add("URL: " + url);
+        }
+        String html;
+        if (segments.isEmpty()) {
+            html = "Se produjo un error durante la descarga.";
+        } else {
+            html = String.join("<br/>", segments.stream().map(HomePanel::escapeHtml).toList());
+        }
+        String debug = null;
+        try {
+            JsonObject payload = new JsonObject();
+            payload.addProperty("error", message);
+            if (lastEntry != null && lastEntry.file() != null) {
+                payload.add("download", gson().toJsonTree(lastEntry.file()));
+            } else {
+                payload.add("download", com.google.gson.JsonNull.INSTANCE);
+            }
+            java.io.StringWriter out = new java.io.StringWriter();
+            JsonWriter writer = new JsonWriter(out);
+            writer.setIndent("  ");
+            gson().toJson(payload, writer);
+            debug = out.toString();
+        } catch (Exception ignore) {
+        }
+        return new FormattedError(html, message, debug);
+    }
+
+    private static Gson gson() {
+        return new Gson();
+    }
+
+    private static String escapeHtml(String s) {
+        return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
+    }
+
+    // ---------------------------------------------------------------- utils
+
+    private static JsonObject obj(JsonObject parent, String key) {
+        return parent != null && parent.has(key) && parent.get(key).isJsonObject()
+            ? parent.getAsJsonObject(key) : null;
+    }
+
+    private static String str(JsonObject obj, String key) {
+        return obj != null && obj.has(key) && !obj.get(key).isJsonNull() ? obj.get(key).getAsString() : null;
+    }
+
+    private static Integer intOrNull(JsonObject obj, String key) {
+        if (obj == null || !obj.has(key) || obj.get(key).isJsonNull()) {
+            return null;
+        }
+        try {
+            return obj.get(key).getAsInt();
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private static long longOrNull(JsonObject obj, String key) {
+        Integer v = intOrNull(obj, key);
+        return v != null ? v : 0;
+    }
+
+    private static double doubleOrNull(JsonObject obj, String key, double fallback) {
+        if (obj == null || !obj.has(key) || obj.get(key).isJsonNull()) {
+            return fallback;
+        }
+        try {
+            return obj.get(key).getAsDouble();
+        } catch (Exception e) {
+            return fallback;
+        }
+    }
+}

@@ -1,0 +1,896 @@
+package dev.voxelite.launcher.ui.panels;
+
+import java.io.File;
+import java.io.IOException;
+import java.lang.management.ManagementFactory;
+import java.math.BigDecimal;
+import java.util.LinkedHashMap;
+import java.util.List;
+
+import com.google.gson.JsonNull;
+import com.google.gson.JsonObject;
+import com.sun.management.OperatingSystemMXBean;
+
+import javafx.scene.Node;
+import javafx.scene.control.Label;
+import javafx.scene.control.Slider;
+import javafx.scene.control.TextField;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
+import javafx.scene.layout.StackPane;
+import javafx.scene.layout.VBox;
+import javafx.stage.FileChooser;
+
+import dev.voxelite.launcher.core.config.RemoteConfig.InstanceEntry;
+import dev.voxelite.launcher.state.LauncherContext;
+import dev.voxelite.launcher.ui.AppShell;
+
+/**
+ * Panel settings (T4.7/T4.8, `panels/settings.js`): nav Cuentas/Launcher/Java/
+ * Créditos/Guardar, cuentas (add row + select + delete con re-check de
+ * whitelist y `setInstance`), RAM (bean total/libre + slider clamped al 80%),
+ * java path (FileChooser + validación `java`/`javaw`), resolución, descargas
+ * simultáneas, consola, RPC, cierre del launcher y créditos con openExternal.
+ * UI en código Java puro (sin FXML).
+ *
+ * Desviación de port documentada (2026-11-28): `alert('El nombre del archivo
+ * debe ser java o javaw')` del original se muestra con el popup del shell
+ * (mismo texto literal) porque JavaFX no tiene alert nativo.
+ */
+public final class SettingsPanel implements Panel {
+
+    private Label account;
+    private Label launcher;
+    private Label java;
+    private Label credits;
+    private Label save;
+
+    private VBox accountTab;
+    private VBox launcherTab;
+    private VBox javaTab;
+    private VBox creditsTab;
+
+    private VBox accountsList;
+    private Region addRow;
+
+    private TextField maxFilesInput;
+    private Label maxFilesReset;
+    private Label consoleHiddenBtn;
+    private Label consoleWindowBtn;
+    private Label rpcOnBtn;
+    private Label rpcOffBtn;
+    private TextField widthSize;
+    private TextField heightSize;
+    private Label sizeReset;
+    private Label closeLauncherBtn;
+    private Label closeNoneBtn;
+    private Label closeAllBtn;
+
+    private Label totalRamLabel;
+    private Label freeRamLabel;
+    private Slider memorySlider;
+    private Label sliderMaxLabel;
+    private Label javaPathTxt;
+    private TextField javaPathInput;
+    private Label javaPathSet;
+    private Label javaPathReset;
+
+    private VBox creditsList;
+
+    private LauncherContext ctx;
+    private AppShell shell;
+
+    private boolean programmatic;
+    private boolean ramReady;
+    private double minAttr;
+    private double maxAttr;
+
+    // Accesorios para el harness E2E (Verificación Fase 4)
+    public Label navLabelById(String id) {
+        switch (id) {
+            case "account":
+                return account;
+            case "launcher":
+                return launcher;
+            case "java":
+                return java;
+            case "credits":
+                return credits;
+            case "save":
+                return save;
+            default:
+                return null;
+        }
+    }
+
+    public boolean tabVisible(String id) {
+        String want = id + "-tab";
+        for (VBox tab : new VBox[] { accountTab, launcherTab, javaTab, creditsTab }) {
+            if (want.equals(tab.getId())) {
+                return tab.isVisible();
+            }
+        }
+        return false;
+    }
+
+    public Region addRow() {
+        return addRow;
+    }
+
+    public VBox accountsList() {
+        return accountsList;
+    }
+
+    public TextField maxFilesInput() {
+        return maxFilesInput;
+    }
+
+    public Label consoleWindowBtn() {
+        return consoleWindowBtn;
+    }
+
+    @Override
+    public String id() {
+        return "settings";
+    }
+
+    @Override
+    public StackPane build() {
+        StackPane root = new StackPane();
+
+        Label title = new Label("Configuración");
+        title.getStyleClass().add("settings-title");
+
+        account = navLabel("account", "Cuentas");
+        launcher = navLabel("launcher", "Launcher");
+        java = navLabel("java", "Java");
+        credits = navLabel("credits", "Créditos");
+        save = navLabel("save", "Guardar");
+        account.getStyleClass().add("active-settings-BTN");
+        HBox navBox = new HBox(10, account, launcher, java, credits, save);
+        navBox.getStyleClass().add("nav-box");
+
+        // tab cuentas
+        accountTab = new VBox(10);
+        accountTab.setId("account-tab");
+        accountTab.getStyleClass().add("container-settings");
+        accountTab.getStyleClass().add("account-tab");
+        accountTab.getStyleClass().add("active-container-settings");
+        Label addIcon = new Label("+");
+        addIcon.getStyleClass().add("add-profile");
+        addIcon.getStyleClass().add("icon-account-add");
+        Label addText = new Label("Añadir una cuenta");
+        addText.getStyleClass().add("add-text-profile");
+        addRow = new HBox(10, addIcon, addText);
+        addRow.getStyleClass().add("account");
+        addRow.getStyleClass().add("add");
+        addRow.setId("add");
+        accountsList = new VBox(6, addRow);
+        accountsList.getStyleClass().add("accounts-list");
+        accountTab.getChildren().addAll(sectionTitle("Cuentas"), accountsList);
+
+        // tab launcher
+        launcherTab = new VBox(10);
+        launcherTab.setId("launcher-tab");
+        launcherTab.getStyleClass().add("container-settings");
+        launcherTab.getStyleClass().add("launcher-tab");
+        launcherTab.setVisible(false);
+        launcherTab.setManaged(false);
+
+        maxFilesInput = new TextField();
+        maxFilesInput.getStyleClass().add("max-files");
+        maxFilesReset = new Label("Por defecto");
+        maxFilesReset.getStyleClass().add("max-files-btn");
+        maxFilesReset.getStyleClass().add("reset");
+        consoleHiddenBtn = new Label("Ocultar consola");
+        consoleHiddenBtn.getStyleClass().add("console-btn");
+        consoleWindowBtn = new Label("Mostrar consola");
+        consoleWindowBtn.getStyleClass().add("console-btn");
+        rpcOnBtn = new Label("Activar");
+        rpcOnBtn.getStyleClass().add("rpc-btn");
+        rpcOffBtn = new Label("Desactivar");
+        rpcOffBtn.getStyleClass().add("rpc-btn");
+        widthSize = new TextField();
+        widthSize.getStyleClass().add("size-btn");
+        heightSize = new TextField();
+        heightSize.getStyleClass().add("size-btn");
+        sizeReset = new Label("Por defecto");
+        sizeReset.getStyleClass().add("size-btn");
+        sizeReset.getStyleClass().add("reset");
+        closeLauncherBtn = new Label("Cerrar launcher al iniciar el juego");
+        closeLauncherBtn.getStyleClass().add("close-btn");
+        closeLauncherBtn.getStyleClass().add("close-launcher");
+        closeNoneBtn = new Label("Mantener launcher abierto");
+        closeNoneBtn.getStyleClass().add("close-btn");
+        closeNoneBtn.getStyleClass().add("close-none");
+        closeAllBtn = new Label("Cerrar juego si se cierra el launcher");
+        closeAllBtn.getStyleClass().add("close-btn");
+        closeAllBtn.getStyleClass().add("close-all");
+
+        launcherTab.getChildren().addAll(
+            sectionTitle("Descargas simultáneas"),
+            settingText("Indicá cuántos archivos querés descargar al mismo tiempo durante una actualización o instalación.\n\nValores muy altos pueden saturar tu conexión, así que subilo solo si necesitás acelerar descargas grandes."),
+            row(maxFilesInput, maxFilesReset),
+            sectionTitle("Consola del juego"),
+            settingText("Elegí si preferís ocultar la consola o verla en una ventana aparte cuando el juego arranca. Verla ayuda a seguir el progreso y revisar logs si algo falla."),
+            row(consoleHiddenBtn, consoleWindowBtn),
+            sectionTitle("Discord Rich Presence"),
+            settingText("Mostrá tu estado en Discord mientras usás el launcher. Podés apagarlo si preferís mantenerlo oculto."),
+            row(rpcOnBtn, rpcOffBtn),
+            sectionTitle("Resolución del juego"),
+            settingText("Ajustá la resolución si la predeterminada no te resulta cómoda.\nPodés elegir la que quieras; 1280 x 720 suele funcionar bien en la mayoría de las pantallas."),
+            row(widthSize, heightSize, sizeReset),
+            sectionTitle("Launcher durante el juego"),
+            settingText("Definí qué pasa con el launcher una vez que el juego está en marcha."),
+            row(closeLauncherBtn, closeNoneBtn, closeAllBtn));
+
+        // tab java
+        javaTab = new VBox(10);
+        javaTab.setId("java-tab");
+        javaTab.getStyleClass().add("container-settings");
+        javaTab.getStyleClass().add("java-tab");
+        javaTab.setVisible(false);
+        javaTab.setManaged(false);
+
+        totalRamLabel = new Label("0");
+        totalRamLabel.getStyleClass().add("total-ram");
+        freeRamLabel = new Label("0");
+        freeRamLabel.getStyleClass().add("free-ram");
+        memorySlider = new Slider(0.5, 8.0, 2.0);
+        memorySlider.getStyleClass().add("memory-slider");
+        sliderMaxLabel = new Label("2 GB");
+        sliderMaxLabel.getStyleClass().add("slider-touch-right");
+
+        javaPathTxt = new Label("");
+        javaPathTxt.getStyleClass().add("java-path-txt");
+        javaPathInput = new TextField();
+        javaPathInput.getStyleClass().add("java-path-input-text");
+        javaPathInput.setDisable(true);
+        javaPathSet = new Label("Abrir");
+        javaPathSet.getStyleClass().add("java-path-btn");
+        javaPathReset = new Label("Por defecto");
+        javaPathReset.getStyleClass().add("java-path-btn");
+        javaPathReset.getStyleClass().add("reset");
+
+        javaTab.getChildren().addAll(
+            sectionTitle("Configuración de Java"),
+            settingText("Asigná la RAM que querés destinar al juego. Para ModPacks grandes tal vez necesites un poco más.\n\nMové el control para definir la memoria total. Evitá superar el 65% de la RAM disponible para mantener la estabilidad."),
+            row(memorySlider, sliderMaxLabel),
+            new HBox(4, new Label("Tenés un total de"), totalRamLabel, new Label("GB de RAM.")),
+            new HBox(4, new Label("Tenés"), freeRamLabel, new Label("GB de RAM disponible.")),
+            sectionTitle("Java runtime"),
+            new Label("El launcher instala y actualiza Java por vos."),
+            javaPathTxt,
+            new Label("Si preferís usar otra versión, seleccionala manualmente."),
+            javaPathInput,
+            row(javaPathSet, javaPathReset));
+
+        // tab créditos
+        creditsTab = new VBox(10);
+        creditsTab.setId("credits-tab");
+        creditsTab.getStyleClass().add("container-settings");
+        creditsTab.getStyleClass().add("credits-tab");
+        creditsTab.setVisible(false);
+        creditsTab.setManaged(false);
+
+        creditsList = new VBox(8);
+        creditsList.getStyleClass().add("credits-list");
+        creditsList.getChildren().addAll(
+            creditRow("GitHub", "https://github.com/ImSanty", "Código fuente y aportes", "@ImSanty"),
+            creditRow("YouTube", "https://www.youtube.com/ImSanty", "Videos y guías del launcher", "@ImSanty"),
+            creditRow("Discord", "", "Soporte y comunidad", "Próximamente"));
+        creditsTab.getChildren().addAll(
+            sectionTitle("Créditos y redes"),
+            settingText("Seguí las novedades del proyecto en estas redes oficiales."),
+            creditsList);
+
+        VBox tabsContainer = new VBox(12, accountTab, launcherTab, javaTab, creditsTab);
+        tabsContainer.getStyleClass().add("tabs-container");
+        VBox.setVgrow(tabsContainer, Priority.ALWAYS);
+
+        VBox body = new VBox(12, title, navBox, tabsContainer);
+        body.getStyleClass().add("settings-body");
+        root.getChildren().add(body);
+        return root;
+    }
+
+    @Override
+    public void attach(LauncherContext ctx, AppShell shell) {
+        this.ctx = ctx;
+        this.shell = shell;
+
+        shell.setAccountsList(accountsList);
+        shell.setAccountDeleteHandler(this::deleteAccount);
+        shell.setAccountSelectHandler(this::selectAccount);
+
+        wireNav();
+        wireAccounts();
+        wireLauncher();
+        wireJava();
+        wireCredits();
+
+        try {
+            JsonObject configClient = ctx.readConfigClient();
+            initRam(configClient);
+            initJavaPath(configClient);
+            initResolution(configClient);
+            initLauncherSettings(configClient);
+        } catch (IOException e) {
+            ctx.launcherLog.error("settings init: " + e.getMessage());
+        }
+    }
+
+    /** `focusAccountSettingsTab()` de `home.js`: click en player-head. */
+    public void focusAccountTab() {
+        ctx.runLater(() -> {
+            setActiveNav("account");
+            showTab("account");
+        });
+    }
+
+    // ---------------------------------------------------------------- nav
+
+    private void wireNav() {
+        account.setOnMouseClicked(e -> navClick("account"));
+        launcher.setOnMouseClicked(e -> navClick("launcher"));
+        java.setOnMouseClicked(e -> navClick("java"));
+        credits.setOnMouseClicked(e -> navClick("credits"));
+        save.setOnMouseClicked(e -> navClick("save"));
+    }
+
+    /** `save` re-activa Cuentas + tab account y vuelve a home. */
+    private void navClick(String id) {
+        ctx.runLater(() -> {
+            if ("save".equals(id)) {
+                setActiveNav("account");
+                showTab("account");
+                shell.changePanel("home");
+                return;
+            }
+            setActiveNav(id);
+            showTab(id);
+        });
+    }
+
+    private void setActiveNav(String id) {
+        Label[] labels = { account, launcher, java, credits, save };
+        for (Label label : labels) {
+            label.getStyleClass().remove("active-settings-BTN");
+            if (label.getId().equals(id)) {
+                label.getStyleClass().add("active-settings-BTN");
+            }
+        }
+    }
+
+    /** Tabs con `display:none` → visible/managed + `active-container-settings`. */
+    private void showTab(String id) {
+        VBox[] tabs = { accountTab, launcherTab, javaTab, creditsTab };
+        for (VBox tab : tabs) {
+            boolean active = tab.getId().equals(id + "-tab");
+            tab.setVisible(active);
+            tab.setManaged(active);
+            if (active) {
+                tab.getStyleClass().add("active-container-settings");
+            } else {
+                tab.getStyleClass().remove("active-container-settings");
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------- cuentas
+
+    private void wireAccounts() {
+        addRow.setOnMouseClicked(e -> {
+            shell.popupOpen("Iniciando sesion", "Por favor espere...", "var(--color)", false, false, false);
+            shell.showLoginCancel();
+            shell.changePanel("login");
+            ctx.runLater(shell::popupClose);
+        });
+    }
+
+    /** Click de fila de cuenta: popup, readData, `setInstance`, select y `account_selected`. */
+    private void selectAccount(JsonObject data) {
+        shell.popupOpen("Iniciando sesion", "Por favor espere...", "var(--color)", false, false, false);
+        ctx.exec(() -> {
+            try {
+                int id = data.get("ID").getAsInt();
+                JsonObject accountData = ctx.db.readData("accounts", id).orElse(null);
+                if (accountData == null) {
+                    ctx.runLater(shell::popupClose);
+                    return;
+                }
+                JsonObject configClient = ctx.readConfigClient();
+                setInstance(configClient, str(accountData, "name"));
+                shell.accountSelect(accountData);
+                configClient.addProperty("account_selected", id);
+                ctx.updateConfigClient(configClient);
+                ctx.runLater(shell::popupClose);
+            } catch (Exception e) {
+                ctx.launcherLog.error("selectAccount: " + e.getMessage());
+                ctx.runLater(shell::popupClose);
+            }
+        });
+    }
+
+    /** `delete-profile`: deleteData, quitar fila, y si era la seleccionada re-seleccionar la primera. */
+    private void deleteAccount(int id, Node row) {
+        shell.popupOpen("Iniciando sesion", "Por favor espere...", "var(--color)", false, false, false);
+        ctx.exec(() -> {
+            try {
+                ctx.db.deleteData("accounts", id);
+                ctx.runLater(() -> {
+                    accountsList.getChildren().remove(row);
+                    if (accountsList.getChildren().size() == 1) {
+                        shell.changePanel("login");
+                    }
+                });
+                JsonObject configClient = ctx.readConfigClient();
+                Integer selected = intOrNull(configClient, "account_selected");
+                if (selected != null && selected == id) {
+                    List<JsonObject> all = ctx.db.readAllData("accounts");
+                    if (!all.isEmpty()) {
+                        JsonObject first = all.get(0);
+                        int firstId = first.get("ID").getAsInt();
+                        configClient.addProperty("account_selected", firstId);
+                        shell.accountSelect(first);
+                        setInstance(configClient, str(first, "name"));
+                        ctx.updateConfigClient(configClient);
+                    }
+                }
+                ctx.runLater(shell::popupClose);
+            } catch (Exception e) {
+                ctx.launcherLog.error("deleteAccount: " + e.getMessage());
+                ctx.runLater(shell::popupClose);
+            }
+        });
+    }
+
+    /** `setInstance(auth)`: re-check de whitelist del `instance_selct` y presence. */
+    private void setInstance(JsonObject configClient, String accountName) {
+        try {
+            List<InstanceEntry> instances = ctx.remote.getInstanceList();
+            String instanceSelect = str(configClient, "instance_selct");
+            for (InstanceEntry instance : instances) {
+                if (Boolean.TRUE.equals(instance.whitelistActive())) {
+                    boolean allowed = instance.whitelist() != null && instance.whitelist().contains(accountName);
+                    if (!allowed && instance.name() != null && instance.name().equals(instanceSelect)) {
+                        InstanceEntry next = LoginPanel.firstNonWhitelist(instances);
+                        if (next != null) {
+                            configClient.addProperty("instance_selct", next.name());
+                            shell.setStatusTarget(next.name());
+                            shell.setStatus(AppShell.statusJson(next), next.name());
+                        }
+                    }
+                }
+            }
+            ctx.presence.setInstanceName(str(configClient, "instance_selct"));
+        } catch (Exception e) {
+            ctx.launcherLog.error("setInstance: " + e.getMessage());
+        }
+    }
+
+    // ---------------------------------------------------------------- launcher
+
+    private void wireLauncher() {
+        maxFilesInput.textProperty().addListener((obs, o, n) -> {
+            if (!programmatic) {
+                writeLauncherField("download_multi", n);
+            }
+        });
+        maxFilesReset.setOnMouseClicked(e -> {
+            programmatic = true;
+            maxFilesInput.setText("5");
+            programmatic = false;
+            writeLauncherField("download_multi", 5);
+        });
+
+        consoleHiddenBtn.setOnMouseClicked(e -> setConsoleMode("hidden"));
+        consoleWindowBtn.setOnMouseClicked(e -> setConsoleMode("window"));
+        rpcOnBtn.setOnMouseClicked(e -> setRpc(true));
+        rpcOffBtn.setOnMouseClicked(e -> setRpc(false));
+        closeLauncherBtn.setOnMouseClicked(e -> setCloseLauncher("close-launcher"));
+        closeNoneBtn.setOnMouseClicked(e -> setCloseLauncher("close-none"));
+        closeAllBtn.setOnMouseClicked(e -> setCloseLauncher("close-all"));
+
+        widthSize.textProperty().addListener((obs, o, n) -> {
+            if (!programmatic) {
+                writeScreenSize("width", n);
+            }
+        });
+        heightSize.textProperty().addListener((obs, o, n) -> {
+            if (!programmatic) {
+                writeScreenSize("height", n);
+            }
+        });
+        sizeReset.setOnMouseClicked(e -> {
+            ctx.exec(() -> {
+                try {
+                    JsonObject cc = ctx.readConfigClient();
+                    JsonObject gc = ensureObj(cc, "game_config");
+                    JsonObject screen = new JsonObject();
+                    screen.addProperty("width", "1280");
+                    screen.addProperty("height", "720");
+                    gc.add("screen_size", screen);
+                    ctx.updateConfigClient(cc);
+                    ctx.runLater(() -> {
+                        programmatic = true;
+                        widthSize.setText("1280");
+                        heightSize.setText("720");
+                        programmatic = false;
+                    });
+                } catch (IOException e2) {
+                    ctx.launcherLog.error("resolution reset: " + e2.getMessage());
+                }
+            });
+        });
+    }
+
+    private void initLauncherSettings(JsonObject configClient) {
+        JsonObject lc = obj(configClient, "launcher_config");
+        Integer downloadMulti = lc != null ? intOrNull(lc, "download_multi") : null;
+        programmatic = true;
+        maxFilesInput.setText(String.valueOf(downloadMulti != null ? downloadMulti : 5));
+        JsonObject gc = obj(obj(configClient, "game_config"), "screen_size");
+        String width = gc != null && gc.has("width") && !gc.get("width").isJsonNull()
+            ? gc.get("width").getAsString() : "1280";
+        String height = gc != null && gc.has("height") && !gc.get("height").isJsonNull()
+            ? gc.get("height").getAsString() : "720";
+        widthSize.setText(width);
+        heightSize.setText(height);
+        programmatic = false;
+
+        String consoleMode = lc != null ? str(lc, "consoleMode") : null;
+        if ("window".equals(consoleMode)) {
+            consoleWindowBtn.getStyleClass().add("active-console");
+        } else {
+            consoleHiddenBtn.getStyleClass().add("active-console");
+        }
+
+        boolean rpcEnabled = lc == null || !lc.has("discordPresenceEnabled")
+            || lc.get("discordPresenceEnabled").getAsBoolean();
+        (rpcEnabled ? rpcOnBtn : rpcOffBtn).getStyleClass().add("active-console");
+
+        String closeLauncher = lc != null && str(lc, "closeLauncher") != null
+            ? str(lc, "closeLauncher") : "close-launcher";
+        Region active = "close-none".equals(closeLauncher) ? closeNoneBtn
+            : "close-all".equals(closeLauncher) ? closeAllBtn : closeLauncherBtn;
+        active.getStyleClass().add("active-close");
+    }
+
+    private void setConsoleMode(String mode) {
+        ctx.exec(() -> {
+            try {
+                JsonObject cc = ctx.readConfigClient();
+                JsonObject lc = ensureObj(cc, "launcher_config");
+                if (mode.equals(str(lc, "consoleMode"))) {
+                    return;
+                }
+                lc.addProperty("consoleMode", mode);
+                ctx.updateConfigClient(cc);
+                ctx.runLater(() -> {
+                    consoleHiddenBtn.getStyleClass().remove("active-console");
+                    consoleWindowBtn.getStyleClass().remove("active-console");
+                    (mode.equals("window") ? consoleWindowBtn : consoleHiddenBtn)
+                        .getStyleClass().add("active-console");
+                    if ("window".equals(mode)) {
+                        ctx.consoleWindow.open(true, new LinkedHashMap<>());
+                    } else {
+                        ctx.consoleWindow.closeWindow();
+                    }
+                });
+            } catch (IOException e) {
+                ctx.launcherLog.error("consoleMode: " + e.getMessage());
+            }
+        });
+    }
+
+    private void setRpc(boolean on) {
+        ctx.exec(() -> {
+            try {
+                JsonObject cc = ctx.readConfigClient();
+                JsonObject lc = ensureObj(cc, "launcher_config");
+                boolean current = !lc.has("discordPresenceEnabled")
+                    || lc.get("discordPresenceEnabled").getAsBoolean();
+                if (current == on) {
+                    return;
+                }
+                lc.addProperty("discordPresenceEnabled", on);
+                ctx.updateConfigClient(cc);
+                ctx.presence.setEnabled(on);
+                ctx.runLater(() -> {
+                    rpcOnBtn.getStyleClass().remove("active-console");
+                    rpcOffBtn.getStyleClass().remove("active-console");
+                    (on ? rpcOnBtn : rpcOffBtn).getStyleClass().add("active-console");
+                });
+            } catch (IOException e) {
+                ctx.launcherLog.error("rpc: " + e.getMessage());
+            }
+        });
+    }
+
+    private void setCloseLauncher(String mode) {
+        ctx.exec(() -> {
+            try {
+                JsonObject cc = ctx.readConfigClient();
+                JsonObject lc = ensureObj(cc, "launcher_config");
+                if (mode.equals(str(lc, "closeLauncher"))) {
+                    return;
+                }
+                lc.addProperty("closeLauncher", mode);
+                ctx.updateConfigClient(cc);
+                ctx.runLater(() -> {
+                    closeLauncherBtn.getStyleClass().remove("active-close");
+                    closeNoneBtn.getStyleClass().remove("active-close");
+                    closeAllBtn.getStyleClass().remove("active-close");
+                    Region active = "close-none".equals(mode) ? closeNoneBtn
+                        : "close-all".equals(mode) ? closeAllBtn : closeLauncherBtn;
+                    active.getStyleClass().add("active-close");
+                });
+            } catch (IOException e) {
+                ctx.launcherLog.error("closeLauncher: " + e.getMessage());
+            }
+        });
+    }
+
+    private void writeLauncherField(String key, String value) {
+        ctx.exec(() -> {
+            try {
+                JsonObject cc = ctx.readConfigClient();
+                ensureObj(cc, "launcher_config").addProperty(key, value);
+                ctx.updateConfigClient(cc);
+            } catch (IOException e) {
+                ctx.launcherLog.error("launcher_config: " + e.getMessage());
+            }
+        });
+    }
+
+    private void writeLauncherField(String key, int value) {
+        ctx.exec(() -> {
+            try {
+                JsonObject cc = ctx.readConfigClient();
+                ensureObj(cc, "launcher_config").addProperty(key, value);
+                ctx.updateConfigClient(cc);
+            } catch (IOException e) {
+                ctx.launcherLog.error("launcher_config: " + e.getMessage());
+            }
+        });
+    }
+
+    private void writeScreenSize(String key, String value) {
+        ctx.exec(() -> {
+            try {
+                JsonObject cc = ctx.readConfigClient();
+                ensureObj(ensureObj(cc, "game_config"), "screen_size").addProperty(key, value);
+                ctx.updateConfigClient(cc);
+            } catch (IOException e) {
+                ctx.launcherLog.error("screen_size: " + e.getMessage());
+            }
+        });
+    }
+
+    // ---------------------------------------------------------------- java
+
+    private void wireJava() {
+        memorySlider.valueProperty().addListener((obs, o, n) -> {
+            double v = Math.max(minAttr, Math.min(n.doubleValue(), maxAttr));
+            programmatic = true;
+            memorySlider.setValue(v);
+            programmatic = false;
+            sliderMaxLabel.setText(fmtGb(v) + " GB");
+            if (!ramReady) {
+                return;
+            }
+            ctx.exec(() -> {
+                try {
+                    JsonObject cc = ctx.readConfigClient();
+                    JsonObject mem = ensureObj(ensureObj(cc, "java_config"), "java_memory");
+                    mem.addProperty("min", v);
+                    mem.addProperty("max", v);
+                    ctx.updateConfigClient(cc);
+                } catch (IOException e) {
+                    ctx.launcherLog.error("java_memory: " + e.getMessage());
+                }
+            });
+        });
+
+        javaPathSet.setOnMouseClicked(e -> {
+            FileChooser chooser = new FileChooser();
+            chooser.setTitle("Java runtime");
+            File dir = new File(ctx.runtimePath());
+            if (dir.isDirectory()) {
+                chooser.setInitialDirectory(dir);
+            }
+            File f = chooser.showOpenDialog(shell.stage());
+            if (f == null) {
+                return;
+            }
+            String path = f.getAbsolutePath().replace('\\', '/');
+            String check = path.replace(".exe", "");
+            if (check.endsWith("java") || check.endsWith("javaw")) {
+                ctx.exec(() -> {
+                    try {
+                        JsonObject cc = ctx.readConfigClient();
+                        ensureObj(cc, "java_config").addProperty("java_path", path);
+                        ctx.updateConfigClient(cc);
+                        ctx.runLater(() -> {
+                            programmatic = true;
+                            javaPathInput.setText(path);
+                            programmatic = false;
+                        });
+                    } catch (IOException e2) {
+                        ctx.launcherLog.error("java_path: " + e2.getMessage());
+                    }
+                });
+            } else {
+                // Desviación: alert() del original → popup con el mismo texto.
+                shell.popupOpen("Error", "El nombre del archivo debe ser java o javaw", "red", true, true, false);
+            }
+        });
+
+        javaPathReset.setOnMouseClicked(e -> {
+            ctx.exec(() -> {
+                try {
+                    JsonObject cc = ctx.readConfigClient();
+                    ensureObj(cc, "java_config").add("java_path", JsonNull.INSTANCE);
+                    ctx.updateConfigClient(cc);
+                    ctx.runLater(() -> {
+                        programmatic = true;
+                        javaPathInput.setText("Dejar que el launcher elija la version de java ");
+                        programmatic = false;
+                    });
+                } catch (IOException e2) {
+                    ctx.launcherLog.error("java_path reset: " + e2.getMessage());
+                }
+            });
+        });
+    }
+
+    private void initRam(JsonObject configClient) {
+        OperatingSystemMXBean os = (OperatingSystemMXBean) ManagementFactory.getOperatingSystemMXBean();
+        double totalMem = Math.floor(os.getTotalMemorySize() / (1024d * 1024 * 1024) * 10) / 10;
+        double freeMem = Math.floor(os.getFreeMemorySize() / (1024d * 1024 * 1024) * 10) / 10;
+        totalRamLabel.setText(fmtGb(totalMem) + " GB");
+        freeRamLabel.setText(fmtGb(freeMem) + " GB");
+
+        minAttr = memorySlider.getMin();
+        maxAttr = Math.max(minAttr, Math.floor(80 * totalMem / 100));
+        memorySlider.setMax(maxAttr);
+
+        JsonObject jc = ensureObj(configClient, "java_config");
+        JsonObject mem = obj(jc, "java_memory");
+        Double storedMin = mem != null ? doubleOrNull(mem, "min") : null;
+        Double storedMax = mem != null ? doubleOrNull(mem, "max") : null;
+        double initial = storedMax != null ? storedMax : (storedMin != null ? storedMin : minAttr);
+        initial = Math.max(minAttr, Math.min(initial, maxAttr));
+        if (storedMin == null || storedMax == null || storedMin != initial || storedMax != initial) {
+            JsonObject memObj = ensureObj(jc, "java_memory");
+            memObj.addProperty("min", initial);
+            memObj.addProperty("max", initial);
+            try {
+                ctx.updateConfigClient(configClient);
+            } catch (IOException e) {
+                ctx.launcherLog.error("java_memory: " + e.getMessage());
+            }
+        }
+        programmatic = true;
+        memorySlider.setValue(initial);
+        programmatic = false;
+        sliderMaxLabel.setText(fmtGb(initial) + " GB");
+        ramReady = true;
+    }
+
+    private void initJavaPath(JsonObject configClient) {
+        javaPathTxt.setText(ctx.runtimePath());
+        String javaPath = str(obj(configClient, "java_config"), "java_path");
+        programmatic = true;
+        javaPathInput.setText(javaPath != null ? javaPath : "Dejar que el launcher elija la version de java");
+        programmatic = false;
+    }
+
+    private void initResolution(JsonObject configClient) {
+        // ya cubierto por initLauncherSettings
+    }
+
+    /** JS imprime `16` y `15.9` sin decimales sobrantes. */
+    private static String fmtGb(double value) {
+        return BigDecimal.valueOf(value).stripTrailingZeros().toPlainString();
+    }
+
+    // ---------------------------------------------------------------- créditos
+
+    private void wireCredits() {
+        for (Node row : creditsList.getChildren()) {
+            String url = row.getUserData() instanceof String s ? s : "";
+            row.setOnMouseClicked(e -> shell.openExternal(url));
+        }
+    }
+
+    // ---------------------------------------------------------------- builders
+
+    private static Label navLabel(String id, String text) {
+        Label label = new Label(text);
+        label.setId(id);
+        label.getStyleClass().add("nav-settings-btn");
+        return label;
+    }
+
+    private static Label sectionTitle(String text) {
+        Label label = new Label(text);
+        label.getStyleClass().add("section-title");
+        return label;
+    }
+
+    private static Label settingText(String text) {
+        Label label = new Label(text);
+        label.setWrapText(true);
+        label.getStyleClass().add("setting-text");
+        return label;
+    }
+
+    private static HBox row(Region... items) {
+        HBox box = new HBox(10);
+        box.getStyleClass().add("setting-row");
+        box.getChildren().addAll(items);
+        return box;
+    }
+
+    private static HBox creditRow(String label, String url, String description, String handle) {
+        Label labelText = new Label(label);
+        labelText.getStyleClass().add("label");
+        Label descriptionText = new Label(description);
+        descriptionText.setWrapText(true);
+        descriptionText.getStyleClass().add("description");
+        Label handleText = new Label(handle);
+        handleText.getStyleClass().add("handle");
+        Label arrow = new Label("→");
+        arrow.getStyleClass().add("arrow");
+        arrow.getStyleClass().add("icon-arrow");
+        HBox box = new HBox(10, labelText, descriptionText, handleText, arrow);
+        box.getStyleClass().add("credit-item");
+        box.setUserData(url);
+        return box;
+    }
+
+    // ---------------------------------------------------------------- utils
+
+    private static JsonObject obj(JsonObject parent, String key) {
+        return parent != null && parent.has(key) && parent.get(key).isJsonObject()
+            ? parent.getAsJsonObject(key) : null;
+    }
+
+    private static JsonObject ensureObj(JsonObject parent, String key) {
+        JsonObject child = obj(parent, key);
+        if (child == null) {
+            child = new JsonObject();
+            parent.add(key, child);
+        }
+        return child;
+    }
+
+    private static String str(JsonObject obj, String key) {
+        return obj != null && obj.has(key) && !obj.get(key).isJsonNull() ? obj.get(key).getAsString() : null;
+    }
+
+    private static Integer intOrNull(JsonObject obj, String key) {
+        if (obj == null || !obj.has(key) || obj.get(key).isJsonNull()) {
+            return null;
+        }
+        try {
+            return obj.get(key).getAsInt();
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private static Double doubleOrNull(JsonObject obj, String key) {
+        if (obj == null || !obj.has(key) || obj.get(key).isJsonNull()) {
+            return null;
+        }
+        try {
+            return obj.get(key).getAsDouble();
+        } catch (Exception e) {
+            return null;
+        }
+    }
+}

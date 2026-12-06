@@ -24,10 +24,15 @@ public final class Http {
 
     /** GET; devuelve el body solo si 200, null en cualquier otro status. */
     public static String get(String url) {
+        return get(url, Duration.ofSeconds(15));
+    }
+
+    /** GET con timeout explícito (launch usa `options.timeout`; node-fetch no fija timeout). */
+    public static String get(String url, Duration timeout) {
         String statusText = "Error";
         try {
             HttpResponse<String> r = CLIENT.send(
-                HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(15)).GET().build(),
+                HttpRequest.newBuilder(URI.create(url)).timeout(timeout).GET().build(),
                 HttpResponse.BodyHandlers.ofString());
             if (r.statusCode() == 200) {
                 return r.body();

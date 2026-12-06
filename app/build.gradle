@@ -5,6 +5,9 @@ plugins {
 
 dependencies {
     implementation project(':core')
+    // T4.3: taskbar progress (ITaskbarList3 via COM/vtable, Windows-only)
+    implementation 'net.java.dev.jna:jna:5.14.0'
+    implementation 'net.java.dev.jna:jna-platform:5.14.0'
 }
 
 javafx {
@@ -71,7 +74,7 @@ tasks.register('jlinkRuntime') {
             javaLauncher.get().executablePath.asFile.absolutePath,
             '-m', 'jdk.jlink/jdk.tools.jlink.internal.Main',
             '--module-path', modulePath,
-            '--add-modules', 'javafx.controls,javafx.fxml,javafx.graphics,java.net.http,java.xml,java.logging',
+            '--add-modules', 'javafx.controls,javafx.fxml,javafx.graphics,java.net.http,java.xml,java.logging,java.prefs,java.desktop,com.sun.jna,com.sun.jna.platform,jdk.management',
             '--strip-debug',
             '--no-man-pages',
             '--no-header-files',
@@ -146,4 +149,28 @@ tasks.register('jpackageExe') {
 
 tasks.register('jpackage') {
     dependsOn 'jpackageAppImage'
+}
+
+// Verificación Fase 4: seed E2E (cuenta Mojang offline + configClient gate)
+tasks.register('e2eSeed', JavaExec) {
+    // la convención `mainClass` del plugin application shadowea la propiedad
+    // de la tarea → setearla vía `it`
+    it.mainClass.set('dev.voxelite.launcher.tools.E2eSeed')
+    classpath = sourceSets.main.runtimeClasspath
+    workingDir = rootDir
+}
+
+// Verificación Fase 4: dump del .vdb tras un run E2E
+tasks.register('e2eDump', JavaExec) {
+    it.mainClass.set('dev.voxelite.launcher.tools.E2eDump')
+    classpath = sourceSets.main.runtimeClasspath
+    workingDir = rootDir
+}
+
+// `run -PappE2e=run1|run2` → -Dapp.e2e (harness E2E del AppShell)
+tasks.named('run') {
+    def e2e = project.findProperty('appE2e')
+    if (e2e != null) {
+        systemProperty 'app.e2e', e2e.toString()
+    }
 }

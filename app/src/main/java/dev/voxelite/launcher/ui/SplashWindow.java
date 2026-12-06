@@ -1,0 +1,177 @@
+package dev.voxelite.launcher.ui;
+
+import java.io.File;
+import java.util.List;
+
+import javafx.geometry.Pos;
+import javafx.scene.Scene;
+import javafx.scene.control.Label;
+import javafx.scene.control.ProgressBar;
+import javafx.scene.image.Image;
+import javafx.scene.image.ImageView;
+import javafx.scene.layout.StackPane;
+import javafx.scene.layout.VBox;
+import javafx.stage.Stage;
+import javafx.stage.StageStyle;
+
+import dev.voxelite.launcher.LauncherApp;
+import dev.voxelite.launcher.core.config.ConfigException;
+import dev.voxelite.launcher.core.config.LauncherConfig;
+import dev.voxelite.launcher.state.LauncherContext;
+import dev.voxelite.launcher.update.UpdateChecker;
+
+/**
+ * Splash (T4.2, `updateWindow.js`): 400x500 frameless; update check
+ * (GitHub `semver` + `.msi` asset), descarga con barra, `msiexec` y exit;
+ * gate de config: maintenance → shutdown con countdown, sin conexión → popup
+ * `Error` + exit; luego `Inciando el launcher` → AppShell.
+ */
+public final class SplashWindow {
+
+    private final Stage stage;
+    private final LauncherContext ctx;
+    private final Popup popup = Popup.create();
+    private Label status;
+    private ProgressBar bar;
+
+    public SplashWindow(Stage stage, LauncherContext ctx) {
+        this.stage = stage;
+        this.ctx = ctx;
+        ctx.splash = this;
+    }
+
+    public void start() {
+        stage.initStyle(StageStyle.UNDECORATED);
+        stage.setTitle("VoxeliteLauncher");
+
+        ImageView logo = new ImageView(new Image(SplashWindow.class.getResource("/images/logo.png").toExternalForm()));
+        logo.setFitWidth(128);
+        logo.setPreserveRatio(true);
+
+        Label message = new Label("Voxelite Launcher");
+        message.getStyleClass().add("splash-message");
+        Label author = new Label("@SantiAgüero :)");
+        author.getStyleClass().add("splash-author");
+
+        status = new Label("Inciando el launcher");
+        status.getStyleClass().add("splash-status");
+        status.setAlignment(Pos.CENTER);
+        status.setWrapText(true);
+        status.setTextAlignment(javafx.scene.text.TextAlignment.CENTER);
+
+        bar = new ProgressBar(0);
+        bar.setPrefWidth(260);
+        bar.getStyleClass().add("splash-bar");
+
+        VBox box = new VBox(12, logo, message, author, status, bar);
+        box.setAlignment(Pos.CENTER);
+        box.getStyleClass().add("splash-box");
+
+        StackPane root = new StackPane(box, popup.root());
+        root.getStyleClass().add("splash-root");
+
+        Scene scene = new Scene(root, 400, 500);
+        scene.getStylesheets().add(SplashWindow.class.getResource("/css/app.css").toExternalForm());
+        stage.setScene(scene);
+        stage.centerOnScreen();
+        stage.show();
+
+        ctx.exec(this::runFlow);
+    }
+
+    private void setStatus(String text) {
+        ctx.runLater(() -> status.setText(text));
+    }
+
+    private void setBar(double value) {
+        ctx.runLater(() -> bar.setProgress(value));
+    }
+
+    private void runFlow() {
+        try {
+            Thread.sleep(100);
+            setStatus("Buscando actualizaciones...");
+            Thread.sleep(500);
+            setBar(0.1);
+
+            // original: `app.isPackaged` guard → en dev manda
+            // `update-not-available` sin red; el check nunca cierra el app
+            String current = LauncherApp.appVersion();
+            if (UpdateChecker.isDev(current)) {
+                ctx.launcherLog.log("update: dev — check omitido");
+            } else {
+                UpdateChecker.Info info = UpdateChecker.check(current);
+                if (info != null) {
+                    setStatus("Actualizacion disponible!");
+                    setBar(0.2);
+                    try {
+                        UpdateChecker.downloadAndInstall(info.downloadUrl(), (read, total) -> {
+                            if (total > 0) {
+                                setBar(0.2 + 0.6 * ((double) read) / total);
+                            }
+                        });
+                    } catch (Exception e) {
+                        ctx.launcherLog.error("update: " + e.getMessage());
+                    }
+                    // `quitAndInstall` del original: msiexec toma el control
+                    setBar(1.0);
+                    ctx.runLater(() -> System.exit(0));
+                    return;
+                }
+                ctx.launcherLog.log("update: no hay actualizaciones disponibles");
+            }
+
+            Thread.sleep(500);
+            setBar(0.6);
+
+            LauncherConfig config;
+            try {
+                config = ctx.remote.getConfig();
+            } catch (ConfigException e) {
+                popupOpen("No se detecto una conexion a internet,<br/>Intente de nuevo mas tarde.",
+                    true, true);
+                shutdown();
+                return;
+            }
+
+            ctx.config = config;
+            setBar(1.0);
+
+            if (config.maintenance()) {
+                popupOpen(config.maintenanceMessage(), true, false);
+                shutdown();
+                return;
+            }
+
+            setStatus("Inciando el launcher");
+            Thread.sleep(1000);
+
+            ctx.runLater(() -> {
+                Stage main = new Stage();
+                AppShell shell = new AppShell(main, ctx);
+                shell.init();
+                stage.close();
+            });
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    private void popupOpen(String content, boolean background, boolean exit) {
+        ctx.runLater(() -> popup.open("Error", content, "red", background, true, exit));
+    }
+
+    /** Countdown `Finalizando en Ns` y `System.exit(0)`. */
+    private void shutdown() {
+        int seconds = 5;
+        for (int i = seconds; i >= 0; i--) {
+            setStatus("Finalizando en " + i + "s");
+            try {
+                Thread.sleep(1000);
+            } catch (InterruptedException e) {
+                break;
+            }
+        }
+        ctx.runLater(() -> System.exit(0));
+    }
+}

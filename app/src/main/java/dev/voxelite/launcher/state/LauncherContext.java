@@ -1,0 +1,163 @@
+package dev.voxelite.launcher.state;
+
+import java.io.IOException;
+import java.io.PrintWriter;
+import java.io.StringWriter;
+import java.util.Optional;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ThreadFactory;
+import java.util.concurrent.TimeUnit;
+
+import com.google.gson.Gson;
+import com.google.gson.JsonNull;
+import com.google.gson.JsonObject;
+import javafx.application.Platform;
+
+import dev.voxelite.launcher.core.auth.AuthUser;
+import dev.voxelite.launcher.core.config.LauncherConfig;
+import dev.voxelite.launcher.core.config.RemoteConfig;
+import dev.voxelite.launcher.core.db.VdbDatabase;
+import dev.voxelite.launcher.core.log.Logger;
+import dev.voxelite.launcher.rpc.Presence;
+import dev.voxelite.launcher.ui.AppShell;
+import dev.voxelite.launcher.ui.ConsoleUi;
+import dev.voxelite.launcher.ui.ConsoleWindow;
+import dev.voxelite.launcher.ui.DebugWindow;
+import dev.voxelite.launcher.ui.SplashWindow;
+
+/**
+ * Estado global del launcher (T4.4): UI y core viven en el mismo proceso JVM,
+ * sin IPC (CLAUDE.md). Reparte config, db, logs, consola y UI refs; los
+ * paneles FXML se attachan acá.
+ */
+public final class LauncherContext {
+
+    private static final Gson GSON = new Gson();
+
+    public final VdbDatabase db = VdbDatabase.forUserData();
+    public final RemoteConfig remote = new RemoteConfig();
+    public final Logger launcherLog = new Logger("Voxelite Launcher", "#7289da");
+    public final Logger gameLog = new Logger("Minecraft", "#36b030");
+    public final ConsoleUi consoleUi = new ConsoleUi();
+
+    public LauncherConfig config;
+    public Presence presence;
+    public SplashWindow splash;
+    public AppShell shell;
+    public ConsoleWindow consoleWindow;
+    public DebugWindow debugWindow;
+
+    private final ExecutorService workers;
+    private final ScheduledExecutorService scheduler;
+
+    public LauncherContext() {
+        ThreadFactory daemon = r -> {
+            Thread t = new Thread(r, "launcher-worker");
+            t.setDaemon(true);
+            return t;
+        };
+        workers = Executors.newCachedThreadPool(daemon);
+        scheduler = Executors.newScheduledThreadPool(2, daemon);
+    }
+
+    public JsonObject readConfigClient() throws IOException {
+        Optional<JsonObject> data = db.readData("configClient", 1);
+        return data.orElseGet(JsonObject::new);
+    }
+
+    public void updateConfigClient(JsonObject data) throws IOException {
+        db.updateData("configClient", data);
+    }
+
+    /** Seed literal de `launcher.js` (`initConfigClient`). */
+    public void seedConfigClient() throws IOException {
+        if (db.readData("configClient", 1).isEmpty()) {
+            JsonObject seed = new JsonObject();
+            seed.add("account_selected", JsonNull.INSTANCE);
+            seed.add("instance_selct", JsonNull.INSTANCE);
+            JsonObject javaConfig = new JsonObject();
+            javaConfig.add("java_path", JsonNull.INSTANCE);
+            JsonObject memory = new JsonObject();
+            memory.addProperty("min", 2);
+            memory.addProperty("max", 4);
+            javaConfig.add("java_memory", memory);
+            seed.add("java_config", javaConfig);
+            JsonObject gameConfig = new JsonObject();
+            JsonObject screen = new JsonObject();
+            screen.addProperty("width", "1280");
+            screen.addProperty("height", "720");
+            gameConfig.add("screen_size", screen);
+            seed.add("game_config", gameConfig);
+            JsonObject launcherConfig = new JsonObject();
+            launcherConfig.addProperty("download_multi", 5);
+            launcherConfig.addProperty("closeLauncher", "close-launcher");
+            launcherConfig.addProperty("intelEnabledMac", true);
+            launcherConfig.addProperty("consoleMode", "hidden");
+            seed.add("launcher_config", launcherConfig);
+            db.createData("configClient", seed);
+        }
+    }
+
+    /** `%APPDATA%/.<dataDirectory>` como `startGame()` (`.` inicial en Windows). */
+    public String gamePath() {
+        String dir = config != null && config.dataDirectory() != null
+            ? config.dataDirectory()
+            : "voxelitelauncher";
+        return System.getenv("APPDATA") + "/." + dir;
+    }
+
+    public String runtimePath() {
+        return gamePath() + "/runtime";
+    }
+
+    public static AuthUser toUser(JsonObject data) {
+        return GSON.fromJson(data, AuthUser.class);
+    }
+
+    public static JsonObject toJson(AuthUser user) {
+        return GSON.toJsonTree(user).getAsJsonObject();
+    }
+
+    public void exec(Runnable r) {
+        // C2 (PLAN-REPARACION batch 0): un RuntimeException en un worker moría
+        // en silencio (invisible en jpackage: sin consola ni logs). Ahora se
+        // loguea con stack trace completo y se muestra un popup de error.
+        // Este catch también amortigua M2/M5/X6 de golpe (el plan lo indica).
+        workers.execute(() -> {
+            try {
+                r.run();
+            } catch (Throwable t) {
+                onWorkerFailure(t);
+            }
+        });
+    }
+
+    /** Log visible del fallo + popup de error (no bloquea si el shell aún no existe). */
+    private void onWorkerFailure(Throwable t) {
+        String msg = t.getMessage() != null && !t.getMessage().isBlank()
+            ? t.getMessage()
+            : t.getClass().getName();
+        StringWriter sw = new StringWriter();
+        t.printStackTrace(new PrintWriter(sw));
+        launcherLog.error("Error en hilo de trabajo: " + msg + "\n" + sw);
+        AppShell s = shell;
+        if (s != null) {
+            runLater(() -> s.popupOpen("Error",
+                "Ocurrió un error inesperado:\n" + msg, "red", true, true, false));
+        }
+    }
+
+    public void runLater(Runnable r) {
+        Platform.runLater(r);
+    }
+
+    public void schedule(Runnable r, long delayMs) {
+        scheduler.schedule(r, delayMs, TimeUnit.MILLISECONDS);
+    }
+
+    public void scheduleFixed(Runnable r, long periodMs) {
+        scheduler.scheduleAtFixedRate(r, 0, periodMs, TimeUnit.MILLISECONDS);
+    }
+}

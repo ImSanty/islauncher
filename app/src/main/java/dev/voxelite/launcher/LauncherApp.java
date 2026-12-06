@@ -1,13 +1,18 @@
 package dev.voxelite.launcher;
 
 import javafx.application.Application;
-import javafx.scene.Scene;
-import javafx.scene.layout.StackPane;
+import javafx.application.Platform;
 import javafx.stage.Stage;
 
+import dev.voxelite.launcher.rpc.Presence;
+import dev.voxelite.launcher.state.LauncherContext;
+import dev.voxelite.launcher.ui.SplashWindow;
+
 /**
- * Shell provisional de la Fase 0 (T0.2). En la Fase 4 se reemplaza por el
- * shell real: splash, main window y consola como stages singleton.
+ * Entry point real del launcher (T4.1/T4.2): el stage primario es el splash
+ * (400x500 undecorated); el splash corre el update-check, el gate de
+ * maintenance y el config-load, y abre el `AppShell` (1280x720 min 980x552).
+ * El shell de la Fase 0 (placeholder) desaparece.
  */
 public class LauncherApp extends Application {
 
@@ -17,15 +22,17 @@ public class LauncherApp extends Application {
 
     @Override
     public void start(Stage stage) {
-        StackPane root = new StackPane();
-        root.setStyle("-fx-background-color: #292929;");
+        // C1 (PLAN-REPARACION batch 0): sin esto, ocultar el último stage visible
+        // termina la JVM. El flow de juego usa mainWindowHide() (HomePanel al
+        // lanzar la partida) y consoleMode=hidden deja el main como único stage:
+        // esconderlo mataba el launcher en vez de minimizar a tray/hidden.
+        // Las salidas explícitas (close ✕, Ctrl+W, popup exit:true) usan
+        // System.exit y no se ven afectadas.
+        Platform.setImplicitExit(false);
 
-        Scene scene = new Scene(root, 1280, 720);
-        stage.setTitle("VoxeliteLauncher v" + appVersion());
-        stage.setScene(scene);
-        stage.setMinWidth(980);
-        stage.setMinHeight(552);
-        stage.show();
+        LauncherContext ctx = new LauncherContext();
+        ctx.presence = new Presence();
+        new SplashWindow(stage, ctx).start();
     }
 
     public static void main(String[] args) {
