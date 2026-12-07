@@ -97,5 +97,13 @@ grep "E2E " "$LOG2"
 
 echo "=== SHOTS ==="
 ls -1 "$SHOTS"
-taskkill //F //IM java.exe > /dev/null 2>&1
+# X9: cerrar SOLO las JVM del run, por PID. La app es fork-eada por el
+# daemon de Gradle (el $! de gradlew no es su ancestro), así que se
+# filtran por command line (main class LauncherApp). Antes
+# `taskkill //F //IM java.exe` mataba TODO java.exe de la máquina
+# (daemon de Gradle, IDE, otros proyectos).
+APPPIDS=$(powershell -NoProfile -Command "Get-CimInstance Win32_Process -Filter \"Name='java.exe'\" | Where-Object { \$_.CommandLine -match 'LauncherApp' } | ForEach-Object { \$_.ProcessId }" 2>/dev/null | tr -d '\r')
+for p in $APPPIDS; do
+  taskkill //F //PID "$p" > /dev/null 2>&1
+done
 echo "E2E-SCRIPT-FIN"
