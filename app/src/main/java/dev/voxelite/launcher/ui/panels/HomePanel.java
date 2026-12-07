@@ -297,7 +297,11 @@ public final class HomePanel implements Panel {
             statusPlayerContainer, playerCount, serverStatusIcon);
         shell.registerPlayerHead(playerHeadImage, playerHeadName);
 
-        ctx.runLater(() -> {
+        // V3: attach corre en el hilo FX — un runLater acá solo encolaba otra
+        // tarea del mismo hilo y readConfigClient() (decrypt del .vdb) seguía
+        // bloqueando la UI al arrancar. Con ctx.exec el trabajo va al worker;
+        // presence.* es seguro desde workers (send() sincronizado, batch 0 X1).
+        ctx.exec(() -> {
             try {
                 JsonObject configClient = ctx.readConfigClient();
                 boolean rpcEnabled = !(configClient.has("launcher_config")

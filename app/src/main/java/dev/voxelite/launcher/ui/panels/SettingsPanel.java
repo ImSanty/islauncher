@@ -6,6 +6,8 @@ import java.lang.management.ManagementFactory;
 import java.math.BigDecimal;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
@@ -85,6 +87,13 @@ public final class SettingsPanel implements Panel {
     private boolean ramReady;
     private double minAttr;
     private double maxAttr;
+    // V4: commit del slider de RAM una vez por drag (en el release), no por tick
+    private boolean ramDragging;
+    // V5: último valor commiteado de cada input (el original usa el evento
+    // 'change' = blur/Enter con dedupe del navegador; acá se replica a mano)
+    private String lastMaxFiles;
+    private String lastWidth;
+    private String lastHeight;
 
     // Accesorios para el harness E2E (Verificación Fase 4)
     public Label navLabelById(String id) {
@@ -310,15 +319,21 @@ public final class SettingsPanel implements Panel {
         wireJava();
         wireCredits();
 
-        try {
-            JsonObject configClient = ctx.readConfigClient();
-            initRam(configClient);
-            initJavaPath(configClient);
-            initResolution(configClient);
-            initLauncherSettings(configClient);
-        } catch (IOException e) {
-            ctx.launcherLog.error("settings init: " + e.getMessage());
-        }
+        // V2: el init leía/escribe la DB (.vdb completo) en el hilo FX. Ahora
+        // corre en el worker y los setText/setStyleClass se marshallan a FX.
+        this.minAttr = memorySlider.getMin();
+        this.maxAttr = memorySlider.getMax();
+        ctx.exec(() -> {
+            try {
+                JsonObject configClient = ctx.readConfigClient();
+                initRam(configClient);
+                initJavaPath(configClient);
+                initResolution(configClient);
+                initLauncherSettings(configClient);
+            } catch (Exception e) {
+                ctx.launcherLog.error("settings init: " + e.getMessage());
+            }
+        });
     }
 
     /** `focusAccountSettingsTab()` de `home.js`: click en player-head. */
@@ -473,15 +488,15 @@ public final class SettingsPanel implements Panel {
     // ---------------------------------------------------------------- launcher
 
     private void wireLauncher() {
-        maxFilesInput.textProperty().addListener((obs, o, n) -> {
-            if (!programmatic) {
-                writeLauncherField("download_multi", n);
-            }
-        });
+        // V5: el original commitea con el evento 'change' del DOM (blur/Enter),
+        // no por tecla — commitear por tecla escribe estados intermedios
+        // inválidos y un write completo del .vdb por cada carácter.
+        commitOnEdit(maxFilesInput, () -> lastMaxFiles, this::commitMaxFiles);
         maxFilesReset.setOnMouseClicked(e -> {
             programmatic = true;
             maxFilesInput.setText("5");
             programmatic = false;
+            lastMaxFiles = "5";
             writeLauncherField("download_multi", 5);
         });
 
@@ -493,16 +508,8 @@ public final class SettingsPanel implements Panel {
         closeNoneBtn.setOnMouseClicked(e -> setCloseLauncher("close-none"));
         closeAllBtn.setOnMouseClicked(e -> setCloseLauncher("close-all"));
 
-        widthSize.textProperty().addListener((obs, o, n) -> {
-            if (!programmatic) {
-                writeScreenSize("width", n);
-            }
-        });
-        heightSize.textProperty().addListener((obs, o, n) -> {
-            if (!programmatic) {
-                writeScreenSize("height", n);
-            }
-        });
+        commitOnEdit(widthSize, () -> lastWidth, this::commitWidth);
+        commitOnEdit(heightSize, () -> lastHeight, this::commitHeight);
         sizeReset.setOnMouseClicked(e -> {
             ctx.exec(() -> {
                 try {
@@ -518,6 +525,8 @@ public final class SettingsPanel implements Panel {
                         widthSize.setText("1280");
                         heightSize.setText("720");
                         programmatic = false;
+                        lastWidth = "1280";
+                        lastHeight = "720";
                     });
                 } catch (IOException e2) {
                     ctx.launcherLog.error("resolution reset: " + e2.getMessage());
@@ -526,36 +535,45 @@ public final class SettingsPanel implements Panel {
         });
     }
 
+    /** V2: corre en el worker — el UI va por runLater. */
     private void initLauncherSettings(JsonObject configClient) {
         JsonObject lc = obj(configClient, "launcher_config");
         Integer downloadMulti = lc != null ? intOrNull(lc, "download_multi") : null;
-        programmatic = true;
-        maxFilesInput.setText(String.valueOf(downloadMulti != null ? downloadMulti : 5));
         JsonObject gc = obj(obj(configClient, "game_config"), "screen_size");
         String width = gc != null && gc.has("width") && !gc.get("width").isJsonNull()
             ? gc.get("width").getAsString() : "1280";
         String height = gc != null && gc.has("height") && !gc.get("height").isJsonNull()
             ? gc.get("height").getAsString() : "720";
-        widthSize.setText(width);
-        heightSize.setText(height);
-        programmatic = false;
+        String maxFiles = String.valueOf(downloadMulti != null ? downloadMulti : 5);
 
         String consoleMode = lc != null ? str(lc, "consoleMode") : null;
-        if ("window".equals(consoleMode)) {
-            consoleWindowBtn.getStyleClass().add("active-console");
-        } else {
-            consoleHiddenBtn.getStyleClass().add("active-console");
-        }
-
         boolean rpcEnabled = lc == null || !lc.has("discordPresenceEnabled")
             || lc.get("discordPresenceEnabled").getAsBoolean();
-        (rpcEnabled ? rpcOnBtn : rpcOffBtn).getStyleClass().add("active-console");
-
         String closeLauncher = lc != null && str(lc, "closeLauncher") != null
             ? str(lc, "closeLauncher") : "close-launcher";
-        Region active = "close-none".equals(closeLauncher) ? closeNoneBtn
-            : "close-all".equals(closeLauncher) ? closeAllBtn : closeLauncherBtn;
-        active.getStyleClass().add("active-close");
+
+        ctx.runLater(() -> {
+            programmatic = true;
+            maxFilesInput.setText(maxFiles);
+            widthSize.setText(width);
+            heightSize.setText(height);
+            programmatic = false;
+            // V5: baseline del dedupe de 'change' (blur/Enter)
+            lastMaxFiles = maxFiles;
+            lastWidth = width;
+            lastHeight = height;
+
+            if ("window".equals(consoleMode)) {
+                consoleWindowBtn.getStyleClass().add("active-console");
+            } else {
+                consoleHiddenBtn.getStyleClass().add("active-console");
+            }
+            (rpcEnabled ? rpcOnBtn : rpcOffBtn).getStyleClass().add("active-console");
+
+            Region active = "close-none".equals(closeLauncher) ? closeNoneBtn
+                : "close-all".equals(closeLauncher) ? closeAllBtn : closeLauncherBtn;
+            active.getStyleClass().add("active-close");
+        });
     }
 
     private void setConsoleMode(String mode) {
@@ -669,9 +687,53 @@ public final class SettingsPanel implements Panel {
         });
     }
 
+    /**
+     * V5: replica del evento 'change' del DOM — commit en blur o Enter, con
+     * dedupe contra el último valor commiteado (el navegador no re-dispara
+     * 'change' si el valor no cambió desde el último evento).
+     */
+    private void commitOnEdit(TextField input, Supplier<String> last, Consumer<String> commit) {
+        Runnable doCommit = () -> {
+            if (programmatic) {
+                return;
+            }
+            String now = input.getText();
+            if (now.equals(last.get())) {
+                return;
+            }
+            commit.accept(now);
+        };
+        input.setOnAction(e -> doCommit.run());
+        input.focusedProperty().addListener((obs, wasFocused, isFocused) -> {
+            if (!isFocused) {
+                doCommit.run();
+            }
+        });
+    }
+
+    private void commitMaxFiles(String value) {
+        lastMaxFiles = value;
+        writeLauncherField("download_multi", value);
+    }
+
+    private void commitWidth(String value) {
+        lastWidth = value;
+        writeScreenSize("width", value);
+    }
+
+    private void commitHeight(String value) {
+        lastHeight = value;
+        writeScreenSize("height", value);
+    }
+
     // ---------------------------------------------------------------- java
 
     private void wireJava() {
+        // V4: durante el drag el label se actualiza en vivo pero el .vdb se
+        // re-escribe UNA vez por drag (en el release), no por cada tick de
+        // valueProperty (tormenta de I/O + carrera last-writer-wins). Un
+        // cambio sin drag (teclado) commitea directo — el slider original no
+        // tenía teclado, acá se conserva la integridad del dato.
         memorySlider.valueProperty().addListener((obs, o, n) -> {
             double v = Math.max(minAttr, Math.min(n.doubleValue(), maxAttr));
             programmatic = true;
@@ -681,17 +743,16 @@ public final class SettingsPanel implements Panel {
             if (!ramReady) {
                 return;
             }
-            ctx.exec(() -> {
-                try {
-                    JsonObject cc = ctx.readConfigClient();
-                    JsonObject mem = ensureObj(ensureObj(cc, "java_config"), "java_memory");
-                    mem.addProperty("min", v);
-                    mem.addProperty("max", v);
-                    ctx.updateConfigClient(cc);
-                } catch (IOException e) {
-                    ctx.launcherLog.error("java_memory: " + e.getMessage());
-                }
-            });
+            if (!ramDragging) {
+                commitRam(v);
+            }
+        });
+        memorySlider.setOnMousePressed(e -> ramDragging = true);
+        memorySlider.setOnMouseReleased(e -> {
+            ramDragging = false;
+            if (ramReady) {
+                commitRam(Math.max(minAttr, Math.min(memorySlider.getValue(), maxAttr)));
+            }
         });
 
         javaPathSet.setOnMouseClicked(e -> {
@@ -746,23 +807,34 @@ public final class SettingsPanel implements Panel {
         });
     }
 
+    /** V4: commit del valor del slider de RAM (worker; .vdb completo). */
+    private void commitRam(double v) {
+        ctx.exec(() -> {
+            try {
+                JsonObject cc = ctx.readConfigClient();
+                JsonObject mem = ensureObj(ensureObj(cc, "java_config"), "java_memory");
+                mem.addProperty("min", v);
+                mem.addProperty("max", v);
+                ctx.updateConfigClient(cc);
+            } catch (IOException e) {
+                ctx.launcherLog.error("java_memory: " + e.getMessage());
+            }
+        });
+    }
+
+    /** V2: corre en el worker — la DB se toca acá y todo UI va por runLater. */
     private void initRam(JsonObject configClient) {
         OperatingSystemMXBean os = (OperatingSystemMXBean) ManagementFactory.getOperatingSystemMXBean();
         double totalMem = Math.floor(os.getTotalMemorySize() / (1024d * 1024 * 1024) * 10) / 10;
         double freeMem = Math.floor(os.getFreeMemorySize() / (1024d * 1024 * 1024) * 10) / 10;
-        totalRamLabel.setText(fmtGb(totalMem) + " GB");
-        freeRamLabel.setText(fmtGb(freeMem) + " GB");
-
-        minAttr = memorySlider.getMin();
-        maxAttr = Math.max(minAttr, Math.floor(80 * totalMem / 100));
-        memorySlider.setMax(maxAttr);
 
         JsonObject jc = ensureObj(configClient, "java_config");
         JsonObject mem = obj(jc, "java_memory");
         Double storedMin = mem != null ? doubleOrNull(mem, "min") : null;
         Double storedMax = mem != null ? doubleOrNull(mem, "max") : null;
+        double max = Math.max(minAttr, Math.floor(80 * totalMem / 100));
         double initial = storedMax != null ? storedMax : (storedMin != null ? storedMin : minAttr);
-        initial = Math.max(minAttr, Math.min(initial, maxAttr));
+        initial = Math.max(minAttr, Math.min(initial, max));
         if (storedMin == null || storedMax == null || storedMin != initial || storedMax != initial) {
             JsonObject memObj = ensureObj(jc, "java_memory");
             memObj.addProperty("min", initial);
@@ -773,19 +845,33 @@ public final class SettingsPanel implements Panel {
                 ctx.launcherLog.error("java_memory: " + e.getMessage());
             }
         }
-        programmatic = true;
-        memorySlider.setValue(initial);
-        programmatic = false;
-        sliderMaxLabel.setText(fmtGb(initial) + " GB");
-        ramReady = true;
+        double fTotalMem = totalMem;
+        double fFreeMem = freeMem;
+        double fMax = max;
+        double fInitial = initial;
+        ctx.runLater(() -> {
+            totalRamLabel.setText(fmtGb(fTotalMem) + " GB");
+            freeRamLabel.setText(fmtGb(fFreeMem) + " GB");
+            maxAttr = fMax;
+            memorySlider.setMax(fMax);
+            programmatic = true;
+            memorySlider.setValue(fInitial);
+            programmatic = false;
+            sliderMaxLabel.setText(fmtGb(fInitial) + " GB");
+            ramReady = true;
+        });
     }
 
+    /** V2: corre en el worker — el UI va por runLater. */
     private void initJavaPath(JsonObject configClient) {
-        javaPathTxt.setText(ctx.runtimePath());
+        String runtime = ctx.runtimePath();
         String javaPath = str(obj(configClient, "java_config"), "java_path");
-        programmatic = true;
-        javaPathInput.setText(javaPath != null ? javaPath : "Dejar que el launcher elija la version de java");
-        programmatic = false;
+        ctx.runLater(() -> {
+            javaPathTxt.setText(runtime);
+            programmatic = true;
+            javaPathInput.setText(javaPath != null ? javaPath : "Dejar que el launcher elija la version de java");
+            programmatic = false;
+        });
     }
 
     private void initResolution(JsonObject configClient) {
