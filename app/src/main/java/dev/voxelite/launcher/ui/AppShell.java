@@ -93,8 +93,13 @@ public final class AppShell {
     private VBox accountsList;
 
     // estado del poll de status (cierre por token, como statusPollToken)
-    private String statusGuard;
-    private int statusToken;
+    // M1: setStatus se llama desde FX y workers, e isCurrent se lee en los
+    // workers del poll — sin volatile/atómico, un lost-update de ++token
+    // dejaba dos sesiones "current" con el MISMO token (doble poll cada 3 s
+    // + fights de UI) y el worker podía no ver el statusGuard nuevo
+    // (status de la instancia vieja pisaba al nuevo).
+    private volatile String statusGuard;
+    private final java.util.concurrent.atomic.AtomicInteger statusToken = new java.util.concurrent.atomic.AtomicInteger();
     private StatusSession currentSession;
 
     /** Snapshot de `setStatus` (`lastGoodSnapshot`). */
@@ -628,7 +633,7 @@ public final class AppShell {
             return;
         }
 
-        int token = ++statusToken;
+        int token = statusToken.incrementAndGet(); // M1: atómico
         String displayLabel = displayNameOverride != null ? displayNameOverride
             : (opt != null && opt.has("nameServer") ? opt.get("nameServer").getAsString() : "Server");
         String ip = opt != null && opt.has("ip") ? opt.get("ip").getAsString() : null;
@@ -658,7 +663,9 @@ public final class AppShell {
     }
 
     private boolean isCurrent(StatusSession s) {
-        return s.token == statusToken
+        // M1: statusToken es AtomicInteger (incremento atómico) y statusGuard
+        // volatile — ambos se leen desde los workers del poll.
+        return s.token == statusToken.get()
             && (statusGuard == null || s.normalized == null || statusGuard.equals(s.normalized));
     }
 
