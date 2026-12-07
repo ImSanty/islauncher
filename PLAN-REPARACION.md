@@ -493,6 +493,40 @@ X1 verificado EN VIVO con harness (PresenceHarness) contra el Discord real del u
    loop thread (serializado por construcción: `connected=false` hasta terminar).
    Verify: `:app:compileJava` OK + PresenceHarness EN VIVO contra el Discord real (conectar →
    handshake → push por cola → stop, sin errores) + launcher relanzado para prueba del usuario.
+   2026-12-07 (REGRESIÓN del watchdog, reportada por el usuario tras este fix: la presencia
+   aparecía unos segundos y desaparecía, ciclos de ~25 s en el log): el `CancelIoEx` se
+   ELIMINÓ. Probe en vivo (DiscordProbe, pipe real de Discord, modos 1/2): el `WriteFile`
+   síncrono de esta pipe solo completa cuando el server consume el frame — se midieron
+   writes de 282/310 B colgados ~11.4 s que después retornaban OK CON todos los bytes (una
+   cancelación real habría retornado err=995); o sea el watchdog cancelaba una escritura que
+   iba a completarse sola y, de paso, abortaba el `ReadFile` pendiente de readLoop (err 995 →
+   "Discord cerró el pipe" autoinfligido) → desconexión → Discord LIMPIA la actividad al
+   desconectarse → la presencia desaparecía → reconexión 15 s → ciclo. El stall es transitorio
+   y del lado del server (conexión fresca: WriteFile OK en 0 ms); pre-X5 el mismo stall
+   congelaba al hilo FX (el bug REAL de X5) pero nunca mataba la conexión — de ahí que
+   "funcionaba normal" hasta el plan de reparación.
+   → Fix: el writer asíncrono se QUEDA (es el fix FX de X5); escritura lenta >10 s se loguea
+   PASIVAMENTE ("la conexión sigue viva", `SLOW_WRITE_LOG_MS`), sin cancelación; una pipe
+   muerta de verdad se detecta sola (ReadFile/WriteFile fallan err 109/232 → reconexión).
+   Paridad discord-rpc agregada: PING (op 3) → PONG (op 4, eco del payload) inline en readLoop
+   (`transports/ipc.js:122-123`; inline porque es keep-alive y no debe encolar detrás de un
+   activity write colgado) + overload `buildFrame(int, byte[])`. `setActivity` convierte el
+   input camelCase al formato WIRE del protocolo (`client.js:470-531`): startTimestamp/
+   endTimestamp → `timestamps.start/end` (segundos, pass-through), large/smallImageKey/Text →
+   `assets.large_image/large_text/small_image/small_text`, `instance:false` siempre; campos
+   ausentes se omiten — sin esta conversión Discord ignoraba la imagen y el elapsed timer
+   (camelCase son campos de ENTRADA del library). `clearActivity` OMITE el campo `activity`
+   (`client.js:539-543` no lo manda; antes iba `JsonNull`). Presence.java SIN cambios de
+   payload (ya era paridad exacta rpc.js/presence.js); solo javadoc (la conversión wire vive
+   en DiscordIpc).
+   Verify: `:core:test --rerun` 142/142 (0 fallos) + `:app:compileJava` + `:app:e2eClasses`
+   verdes; DiscordProbe mode 3 (arquitectura fix: sin watchdog, PONG, payload wire, fase 2
+   encola por la cola en la MISMA conexión) 100 s contra el Discord real → conexión viva
+   todo el runtime, cero ciclos de teardown (el síntoma ya no puede ocurrir). El server puede
+   no consumir el activity write por períodos largos (consumo event-driven del lado de
+   Discord, igual que de cuando corría el original): el writer pende sin efecto en FX ni en
+   la conexión y los frames fluyen en orden cuando el server consume. Pendiente: verify EN
+   VIVO con el launcher del usuario (presencia visible y persistente).
 6. **L14** ✅ 2026-12-06 — Lanzar Forge 1.20.1-47.4.10 (Modpack 1.4.0) falla con popup que solo
    dice "JsonNull" (hallado probando el launcher en vivo; segunda copia de la trampa `path: null`,
    la primera ya estaba corregida en `ForgeFamily.extractUniversalJar` con el helper `strOrNull`).

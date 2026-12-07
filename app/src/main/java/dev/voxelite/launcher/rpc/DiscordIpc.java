@@ -7,10 +7,7 @@ import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 
 import com.google.gson.JsonObject;
-import com.sun.jna.Library;
-import com.sun.jna.Native;
 import com.sun.jna.Platform;
-import com.sun.jna.Pointer;
 import com.sun.jna.platform.win32.Kernel32;
 import com.sun.jna.platform.win32.WinBase;
 import com.sun.jna.platform.win32.WinNT;
@@ -41,10 +38,25 @@ import dev.voxelite.launcher.core.log.Logger;
  * llama desde el hilo FX (presence al cambiar de página/instancia), el lock
  * que protegía la escritura congelaba la UI entera (ventana "no responde",
  * reproducido con thread dump: FX BLOCKED en send() detrás de un worker
- * trabado en WriteFile). Ahora `send()` solo encola el frame, un hilo
- * `writer` único lo escribe, y un watchdog aplica `CancelIoEx` si una
- * escritura lleva más de 10 s colgada (aborta también el ReadFile pendiente →
- * reconexión limpia).
+ * trabado en WriteFile). Ahora `send()` solo encola el frame y un hilo
+ * `writer` único lo escribe al pipe.
+ *
+ * Regresión del watchdog X5 (fix 2026-12-07, probe en vivo DiscordProbe): el
+ * `CancelIoEx` que X5 aplicaba a los 10 s de una escritura colgada BORRABA la
+ * presencia. En la pipe síncrona de Discord el `WriteFile` solo completa
+ * cuando el server consume el frame — el probe midió writes de 282 B colgados
+ * 11.4 s que después retornaban OK SIN cancelación; el `CancelIoEx` abortaba
+ * además el `ReadFile` pendiente de readLoop (err 995 → "Discord cerró el
+ * pipe") y al desconectarse Discord LIMPIA la actividad → la presencia
+ * aparecía unos segundos y desaparecía, en ciclos de reconexión de 15 s.
+ * Fix: sin watchdog — una escritura lenta se espera (el writer es un hilo
+ * dedicado; FX nunca se bloquea) y se loguea al completarse; una pipe muerta
+ * de verdad se detecta sola (ReadFile/WriteFile fallan con err 109/232
+ * cuando Discord se cierra → reconexión). Paridad con discord-rpc: PING
+ * (op 3) se responde con PONG (op 4, eco del payload) desde el hilo de
+ * lectura, y el activity se convierte del formato de entrada camelCase al
+ * formato wire del protocolo (`assets.large_image`, `timestamps.start`,
+ * `instance:false`).
  */
 public final class DiscordIpc {
 
@@ -67,7 +79,8 @@ public final class DiscordIpc {
     private static final int ERROR_OPERATION_ABORTED = 995;
 
     private static final int WRITE_QUEUE_CAPACITY = 32;
-    private static final long WRITE_TIMEOUT_MS = 10_000;
+    /** Umbral del log pasivo de escritura lenta (el writer NO cancela nada). */
+    private static final long SLOW_WRITE_LOG_MS = 10_000;
 
     private final String clientId;
     private volatile boolean connected;
@@ -76,7 +89,6 @@ public final class DiscordIpc {
     private volatile WinNT.HANDLE handle;
     private Thread loopThread;
     private Thread writerThread;
-    private Thread watchdogThread;
     private int activePipe = -1;
     private Runnable onReady;
     private long lastFailLogMs;
@@ -84,9 +96,6 @@ public final class DiscordIpc {
 
     /** X5: send() encola frames; el único hilo writer los escribe al pipe. */
     private final LinkedBlockingQueue<byte[]> writeQueue = new LinkedBlockingQueue<>(WRITE_QUEUE_CAPACITY);
-    private volatile boolean writing;
-    private volatile long writeStartMs;
-    private volatile long lastCancelMs;
 
     public DiscordIpc(String clientId) {
         this.clientId = clientId;
@@ -110,25 +119,21 @@ public final class DiscordIpc {
         writerThread = new Thread(this::writerLoop, "discord-ipc-writer");
         writerThread.setDaemon(true);
         writerThread.start();
-        watchdogThread = new Thread(this::watchdogLoop, "discord-ipc-watchdog");
-        watchdogThread.setDaemon(true);
-        watchdogThread.start();
     }
 
     /**
-     * Detiene el loop: `stopped` + interrupt de los tres threads (corta el
-     * sleep de 15 s y los polls de writer/watchdog). Un `ReadFile` bloqueado
-     * nativo no se puede interrumpir con interrupt(); se resuelve cuando
-     * Discord cierra el pipe, lo destraba el watchdog con CancelIoEx, o
-     * termina el proceso (threads daemon). El handle lo cierra siempre el
-     * loop thread (sin race con lecturas).
+     * Detiene el loop: `stopped` + interrupt de los dos threads (corta el
+     * sleep de 15 s y el poll del writer). Un `ReadFile`/`WriteFile`
+     * bloqueado nativo no se puede interrumpir con interrupt(); se resuelve
+     * cuando Discord cierra el pipe (la E/S pendiente falla) o termina el
+     * proceso (threads daemon). El handle lo cierra siempre el loop thread
+     * (sin race con lecturas).
      */
     public void stop() {
         stopped = true;
         connected = false;
         interruptQuietly(loopThread);
         interruptQuietly(writerThread);
-        interruptQuietly(watchdogThread);
     }
 
     private static void interruptQuietly(Thread t) {
@@ -144,13 +149,7 @@ public final class DiscordIpc {
                 writeQueue.clear(); // frames de la conexión anterior: onReady reenvía la presencia
                 h = connectFirst();
                 handle = h;
-                writing = true; // el watchdog también cubre un handshake colgado (write o read)
-                writeStartMs = System.currentTimeMillis();
-                try {
-                    handshake(h);
-                } finally {
-                    writing = false;
-                }
+                handshake(h);
                 connected = true;
                 log.log("Conectado a Discord IPC (pipe discord-ipc-" + activePipe + ")");
                 if (onReady != null) {
@@ -210,7 +209,13 @@ public final class DiscordIpc {
         readFrame(h);
     }
 
-    /** `SET_ACTIVITY` opcode 1; `activity=null` → limpiar presencia. */
+    /**
+     * `SET_ACTIVITY` opcode 1. `activity` viene en el formato de ENTRADA de
+     * discord-rpc (camelCase, como lo arma Presence/rpc.js) y acá se convierte
+     * al formato wire del protocolo. `activity=null` → limpiar presencia:
+     * paridad client.js clearActivity, el campo `activity` se OMITE (antes se
+     * mandaba `null`, que el server también interpreta como limpiar).
+     */
     public void setActivity(JsonObject activity) {
         if (!connected) {
             return;
@@ -219,14 +224,52 @@ public final class DiscordIpc {
         frame.addProperty("cmd", "SET_ACTIVITY");
         JsonObject args = new JsonObject();
         args.addProperty("pid", ProcessHandle.current().pid());
-        if (activity == null) {
-            args.add("activity", com.google.gson.JsonNull.INSTANCE);
-        } else {
-            args.add("activity", activity);
+        if (activity != null) {
+            args.add("activity", toWireActivity(activity));
         }
         frame.add("args", args);
         frame.addProperty("nonce", UUID.randomUUID().toString());
         send(1, frame.toString());
+    }
+
+    /**
+     * Conversión input→wire que hace `discord-rpc` (client.js setActivity):
+     * `largeImageKey/Text` → `assets.large_image/large_text`,
+     * `startTimestamp/endTimestamp` (segundos de epoch — Presence ya divide
+     * entre 1000) → `timestamps.start/end`, y `instance:false` siempre (el
+     * launcher nunca une una partida). Campos ausentes se omiten (en el
+     * original JS `undefined` desaparece con JSON.stringify). Sin esta
+     * conversión Discord ignoraba la imagen y el elapsed timer: camelCase son
+     * campos de ENTRADA del library, desconocidos en el wire. party/secrets/
+     * buttons no existen en el port (rpc.js tampoco los manda).
+     */
+    private static JsonObject toWireActivity(JsonObject input) {
+        JsonObject wire = new JsonObject();
+        copyIfPresent(wire, input, "state", "state");
+        copyIfPresent(wire, input, "details", "details");
+        if (input.has("startTimestamp") || input.has("endTimestamp")) {
+            JsonObject timestamps = new JsonObject();
+            copyIfPresent(timestamps, input, "startTimestamp", "start");
+            copyIfPresent(timestamps, input, "endTimestamp", "end");
+            wire.add("timestamps", timestamps);
+        }
+        if (input.has("largeImageKey") || input.has("largeImageText")
+            || input.has("smallImageKey") || input.has("smallImageText")) {
+            JsonObject assets = new JsonObject();
+            copyIfPresent(assets, input, "largeImageKey", "large_image");
+            copyIfPresent(assets, input, "largeImageText", "large_text");
+            copyIfPresent(assets, input, "smallImageKey", "small_image");
+            copyIfPresent(assets, input, "smallImageText", "small_text");
+            wire.add("assets", assets);
+        }
+        wire.addProperty("instance", false);
+        return wire;
+    }
+
+    private static void copyIfPresent(JsonObject dst, JsonObject src, String from, String to) {
+        if (src.has(from) && !src.get(from).isJsonNull()) {
+            dst.add(to, src.get(from));
+        }
     }
 
     public void clearActivity() {
@@ -260,10 +303,11 @@ public final class DiscordIpc {
 
     /**
      * X5: único hilo que escribe al pipe en estado conectado. Consume la cola
-     * de send(); un WriteFile colgado aquí NO afecta a FX ni a los workers. El
-     * watchdog lo destraba con CancelIoEx (WriteFile retorna false, err=995).
-     * El handshake NO pasa por acá: lo escribe el loop thread antes de
-     * `connected=true` (serializado por construcción, sin lock).
+     * de send(); un WriteFile colgado aquí NO afecta a FX ni a los workers.
+     * Una escritura lenta NO se cancela (regresión del watchdog X5, ver el
+     * javadoc de la clase): se espera y se loguea al completarse. El handshake
+     * NO pasa por acá: lo escribe el loop thread antes de `connected=true`
+     * (serializado por construcción, sin lock).
      */
     private void writerLoop() {
         while (!stopped) {
@@ -280,62 +324,22 @@ public final class DiscordIpc {
             if (!connected || invalidHandle(h)) {
                 continue; // sin conexión: se descarta (onReady reenvía al reconectar)
             }
-            writing = true;
-            writeStartMs = System.currentTimeMillis();
+            long startMs = System.currentTimeMillis();
             try {
                 writeFrame(h, frame);
+                long elapsedMs = System.currentTimeMillis() - startMs;
+                if (elapsedMs > SLOW_WRITE_LOG_MS) {
+                    // Discord dejó de consumir temporalmente; la escritura se
+                    // completó sola y la conexión sigue viva (no se cancela).
+                    log.warn("WriteFile tardó " + (elapsedMs / 1000)
+                        + " s (Discord consumió lento; la conexión sigue viva)");
+                }
             } catch (IOException e) {
                 log.warn("WriteFile falló: " + e.getMessage());
                 connected = false; // readLoop lo detectará pronto y reconectará
-            } finally {
-                writing = false;
             }
         }
         log.log("Hilo writer de Discord IPC terminado");
-    }
-
-    /**
-     * Watchdog X5: si una escritura (writer o handshake) lleva más de
-     * WRITE_TIMEOUT_MS bloqueada, la pipe está colgada del lado de Discord →
-     * CancelIoEx aborta TODA la E/S pendiente del handle (el WriteFile colgado
-     * y el ReadFile de readLoop) y se marca la conexión caída para reconectar.
-     * Reintenta cada WRITE_TIMEOUT_MS mientras siga colgada.
-     */
-    private void watchdogLoop() {
-        while (!stopped) {
-            try {
-                Thread.sleep(2000);
-            } catch (InterruptedException e) {
-                break; // stop()
-            }
-            long now = System.currentTimeMillis();
-            if (!writing || now - writeStartMs <= WRITE_TIMEOUT_MS
-                || now - lastCancelMs <= WRITE_TIMEOUT_MS) {
-                continue;
-            }
-            lastCancelMs = now;
-            log.warn("Discord IPC: escritura bloqueada >" + (WRITE_TIMEOUT_MS / 1000)
-                + " s — cancelando E/S del pipe (¿Discord dejó de consumir?)");
-            try {
-                Kernel32Ext.INSTANCE.CancelIoEx(handle, null);
-            } catch (RuntimeException e) {
-                log.warn("CancelIoEx falló: " + e.getMessage());
-            }
-            connected = false;
-        }
-        log.log("Watchdog de Discord IPC terminado");
-    }
-
-    /**
-     * kernel32.dll: CancelIoEx no tiene binding en jna-platform 5.14. Debe ser
-     * public: el proxy dinámico de JNA vive en el paquete jdk.proxyN y no
-     * podría implementar una interface no pública.
-     */
-    public interface Kernel32Ext extends Library {
-        Kernel32Ext INSTANCE = Native.load("kernel32", Kernel32Ext.class);
-
-        /** lpOverlapped=null → cancela TODA la E/S pendiente del handle. */
-        boolean CancelIoEx(WinNT.HANDLE hFile, Pointer lpOverlapped);
     }
 
     private void readLoop(WinNT.HANDLE h) {
@@ -356,6 +360,13 @@ public final class DiscordIpc {
                 if (body == null) {
                     log.log("Discord cerró el pipe a mitad de frame (se reconectará en 15 s)");
                     break;
+                }
+                if (opcode == 3) {
+                    // Paridad discord-rpc (transports/ipc.js:122-123): PING se
+                    // responde con PONG, eco del payload. Inline y no por la
+                    // cola: es una sonda de keep-alive y no debe encolar
+                    // detrás de una escritura de actividad colgada.
+                    writeFrame(h, buildFrame(4, body));
                 }
                 String payload = new String(body, StandardCharsets.UTF_8);
                 if (payload.contains("INVALID_CLIENT_ID") || payload.contains("NOT_AUTHORIZED")
@@ -437,7 +448,10 @@ public final class DiscordIpc {
     }
 
     private static byte[] buildFrame(int opcode, String json) {
-        byte[] payload = json.getBytes(StandardCharsets.UTF_8);
+        return buildFrame(opcode, json.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static byte[] buildFrame(int opcode, byte[] payload) {
         byte[] frame = new byte[8 + payload.length];
         frame[0] = (byte) opcode;
         frame[1] = (byte) (opcode >>> 8);

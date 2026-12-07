@@ -10,9 +10,11 @@ import com.google.gson.JsonObject;
 /**
  * Presence semántica de `presence.js` (T4.11): contexto
  * `{playerName, instanceName, page, startTimestamp}` → `SET_ACTIVITY` con
- * `largeImageKey=voxelite_launcher`, `largeImageText=Voxelite Launcher`.
- * setPage resetea startTimestamp; setSuspended(true) clear; reconexión
- * re-envía la última presencia vía `onReady`.
+ * `largeImageKey=voxelite_launcher`, `largeImageText=Voxelite Launcher`
+ * (formato de entrada camelCase, igual que rpc.js; DiscordIpc lo convierte
+ * al formato wire del protocolo — paridad discord-rpc). setPage resetea
+ * startTimestamp; setSuspended(true) clear; reconexión re-envía la última
+ * presencia vía `onReady`.
  *
  * M3: setters, push y onReady van sincronizados — los llamadas vienen del
  * hilo FX, de workers y del hilo de conexión de DiscordIpc; el lock hace
