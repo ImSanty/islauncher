@@ -24,8 +24,9 @@ import dev.voxelite.launcher.core.net.Http;
  * Los logs de arranque se enmascaran (tokens → `????????`, recorte de
  * `<path>/`) y el cierre emite `close(exitCode)` (contrato CLAUDE.md; el
  * original emite la cadena `'Minecraft closed'`). `download{start,end}` los
- * emite el `Downloader` por archivo. El `java.on('progress'/'extract')` del
- * original no tiene espejo: `JavaResolver` no expone listener.
+ * emite el `Downloader` por archivo. El `java.on('progress')` del original sí
+ * tiene espejo (L5: relay en el Downloader del JavaResolver); el
+ * `java.on('extract')` no — `ZipUtil.extractArchive` no emite eventos.
  */
 public final class Launch {
 
@@ -178,7 +179,30 @@ public final class Launch {
         if (options.java.path() != null) {
             gameJava = new JavaResolver.JavaFiles(List.of(), options.java.path(), false, null);
         } else {
-            gameJava = new JavaResolver(options, getter, new Downloader()).getJavaFiles(json);
+            // L5: el original relayeaba el 'progress' del JavaDownloader
+            // (Minecraft-Java.js:198-200 → Launch.js:137-139); con el
+            // listener no-op, la descarga del runtime Java (zip Zulu ~200 MB
+            // en el fallback) corría sin feedback en la UI.
+            Downloader javaDownloader = new Downloader();
+            javaDownloader.setListener(new Downloader.Listener() {
+                @Override
+                public void progress(long downloaded, long size, String element) {
+                    listener.progress(downloaded, size, element);
+                }
+
+                @Override
+                public void speed(double bytesPerSecond) {
+                }
+
+                @Override
+                public void estimated(double secondsRemaining) {
+                }
+
+                @Override
+                public void error(String message) {
+                }
+            });
+            gameJava = new JavaResolver(options, getter, javaDownloader).getJavaFiles(json);
         }
         if (gameJava.error()) {
             listener.error(gameJava.message());
