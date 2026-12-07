@@ -632,8 +632,10 @@ queda para T7.2 TestFX).
     `${productName}-${os}-${arch}`; rename post-build en runJpackage — jpackage no emite nombres
     custom; CI sube por glob, intacto). Filtro → `contains("win")` y javadoc corregido: el
     'win32' anterior no tenía paridad — el original nunca filtró assets en Windows
-    (electron-updater; getLatestReleaseForOS es solo mac/linux). Bloqueo aparte (decisión del
-    usuario): el repo es privado → el check anónimo 404ea siempre hasta que sea público.
+    (electron-updater; getLatestReleaseForOS es solo mac/linux). Bloqueo aparte RESUELTO
+    2026-12-07: el repo se hizo público (verificado anónimo: api.github.com repo 200
+    `private:false`, visibility public). Sin releases todavía (workflow de release = T6.8) →
+    404 = "sin actualización" no-fatal hasta el primer release con `VoxeliteLauncher-win-x64.msi`.
     → 5fcb359. Verificado: :core:test --rerun 142/142 (0 fallos) + :app:compileJava +
     :app:e2eClasses verdes; jpackageMsi+jpackageExe emiten VoxeliteLauncher-win-x64.msi (55MB) /
     .exe (56MB); re-run con el artefacto borrado → regenera renombrado (idempotente).
