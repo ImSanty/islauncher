@@ -168,7 +168,7 @@ abstract class ForgeFamily {
                     public void error(String message) {
                     }
                 });
-                downloader.downloadFile(fullUrl, forgeFolder, fileName);
+                downloader.downloadFile(fullUrl, forgeFolder, fileName, ctx.timeout()); // L4
             } catch (Exception e) {
                 return new InstallerRes(null, null, null, null, false, e.getMessage());
             }

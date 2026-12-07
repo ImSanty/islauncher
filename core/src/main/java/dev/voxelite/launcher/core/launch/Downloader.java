@@ -77,13 +77,19 @@ public final class Downloader {
         listener = l;
     }
 
-    /** `downloadFile(url, dirPath, fileName)`: stream a disco, `progress(downloaded, totalSize)`. */
-    public void downloadFile(String url, String dirPath, String fileName) throws Exception {
+    /**
+     * `downloadFile(url, dirPath, fileName)`: stream a disco,
+     * `progress(downloaded, totalSize)`. L4: el `timeout` (ms) viene de
+     * `options.timeout` — el original usaba fetch SIN timeout; el hardcode
+     * de 15 s reventaba el JRE de Zulu (~200 MB) y los installers de
+     * Forge/NeoForge en mirrors lentos (TTFB > 15 s → error críptico).
+     */
+    public void downloadFile(String url, String dirPath, String fileName, long timeout) throws Exception {
         Path dir = Path.of(dirPath);
         Files.createDirectories(dir);
         Path filePath = dir.resolve(fileName);
         HttpResponse<InputStream> response = client.send(
-            HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(15)).GET().build(),
+            HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofMillis(timeout)).GET().build(),
             HttpResponse.BodyHandlers.ofInputStream());
         String contentLength = response.headers().firstValue("content-length").orElse(null);
         long totalSize = contentLength != null ? Long.parseLong(contentLength) : 0;

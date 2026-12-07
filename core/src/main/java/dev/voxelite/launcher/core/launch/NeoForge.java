@@ -143,7 +143,7 @@ public final class NeoForge extends ForgeFamily {
                     public void error(String message) {
                     }
                 });
-                downloader.downloadFile(neoForgeURL, neoForgeFolder, fileName);
+                downloader.downloadFile(neoForgeURL, neoForgeFolder, fileName, ctx.timeout()); // L4
             } catch (Exception e) {
                 return new InstallerRes(null, null, null, null, oldAPI, e.getMessage());
             }

@@ -165,7 +165,8 @@ class ForgeTest {
             fwd(root) + "/loader", 1, "forge", version, build,
             System.getProperty("java.home") + "/bin/java",
             fwd(root) + "/versions/1.20.5/1.20.5.jar",
-            fwd(root) + "/versions/1.20.5/1.20.5.json");
+            fwd(root) + "/versions/1.20.5/1.20.5.json",
+            10_000);
     }
 
     private static final class Recorder implements LoaderListener {

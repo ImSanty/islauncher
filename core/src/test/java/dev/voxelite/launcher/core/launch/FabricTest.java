@@ -136,7 +136,8 @@ class FabricTest {
             fwd(root) + "/loader", 1, "fabric", v, build,
             System.getProperty("java.home") + "/bin/java",
             fwd(root) + "/versions/" + v + "/" + v + ".jar",
-            fwd(root) + "/versions/" + v + "/" + v + ".json");
+            fwd(root) + "/versions/" + v + "/" + v + ".json",
+            10_000);
     }
 
     @Test
@@ -177,7 +178,7 @@ class FabricTest {
             notFound.error());
 
         LoaderContext older = new LoaderContext(
-            fwd(root) + "/loader", 1, "fabric", "1.5", "latest", null, null, null);
+            fwd(root) + "/loader", 1, "fabric", "1.5", "latest", null, null, null, 10_000);
         FabricFamily.JsonRes unsupported = new Fabric(older, getter(), new Downloader())
             .downloadJson(data);
         assertEquals("FabricMC doesn't support Minecraft 1.5", unsupported.error());

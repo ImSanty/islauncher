@@ -200,7 +200,7 @@ class DownloaderTest {
         Downloader d = new Downloader();
         d.setListener(rec);
 
-        d.downloadFile(base + "/small", fwd(root), "solo.bin");
+        d.downloadFile(base + "/small", fwd(root), "solo.bin", 10_000);
 
         assertEquals(SMALL_LEN, Files.size(root.resolve("solo.bin")));
         assertEquals(SMALL_LEN, rec.progress.get(rec.progress.size() - 1)[0]);

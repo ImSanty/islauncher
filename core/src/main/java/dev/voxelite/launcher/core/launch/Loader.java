@@ -41,7 +41,8 @@ public final class Loader {
             options.loader.build(),
             javaPath,
             options.path + "/versions/" + version + "/" + version + ".jar",
-            options.path + "/versions/" + version + "/" + version + ".json");
+            options.path + "/versions/" + version + "/" + version + ".json",
+            options.timeout); // L4: el timeout de los installers sale de options
         LoaderInstaller installer = new LoaderInstaller(ctx, getter, downloader);
         installer.setListener(listener);
         LoaderInstaller.InstallRes res = installer.install();

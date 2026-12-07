@@ -172,7 +172,7 @@ public final class JavaResolver {
             String zipPath = pathFolder + "/" + pkg.name();
             if (!Files.exists(Path.of(zipPath))) {
                 Files.createDirectories(Path.of(pathFolder));
-                downloader.downloadFile(pkg.download_url(), pathFolder, pkg.name());
+                downloader.downloadFile(pkg.download_url(), pathFolder, pkg.name(), options.timeout); // L4
             }
             ZipUtil.extractArchive(zipPath, pathFolder);
             if (platform.equals("macos")) {
