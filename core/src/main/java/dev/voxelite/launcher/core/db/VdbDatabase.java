@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
+import com.google.gson.Gson;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
@@ -36,6 +37,11 @@ public class VdbDatabase {
 
     /** Serializa las operaciones load-modify-save de esta instancia (A1). */
     private final Object lock = new Object();
+
+    // Batch 3 #37: Gson estático — antes `new Gson()` por cada serialización
+    // (saveTable/createData/updateData). Gson es thread-safe para toJson y
+    // construirlo por llamada era desperdicio en el path caliente del .vdb.
+    private static final Gson GSON = new Gson();
 
     public VdbDatabase(Path baseDir) {
         this.baseDir = baseDir;
@@ -92,7 +98,7 @@ public class VdbDatabase {
         Path file = getFilePath(tableName);
         Path tmp = file.resolveSibling(file.getFileName() + ".tmp-" + ProcessHandle.current().pid());
         try {
-            Files.writeString(tmp, VdbCrypto.encrypt(new com.google.gson.Gson().toJson(data)),
+            Files.writeString(tmp, VdbCrypto.encrypt(GSON.toJson(data)),
                 StandardCharsets.UTF_8);
             Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
         } finally {
@@ -112,7 +118,7 @@ public class VdbDatabase {
             }
             JsonObject record = new JsonObject();
             record.addProperty("id", id);
-            record.addProperty("json_data", new com.google.gson.Gson().toJson(data));
+            record.addProperty("json_data", GSON.toJson(data));
             table.add(record);
             saveTable(tableName, table);
             JsonObject result = JsonParser.parseString(record.get("json_data").getAsString()).getAsJsonObject();
@@ -153,7 +159,7 @@ public class VdbDatabase {
             List<JsonObject> table = loadTable(tableName);
             for (JsonObject record : table) {
                 if (record.has("id") && record.get("id").getAsInt() == key) {
-                    record.addProperty("json_data", new com.google.gson.Gson().toJson(data));
+                    record.addProperty("json_data", GSON.toJson(data));
                     saveTable(tableName, table);
                     return;
                 }

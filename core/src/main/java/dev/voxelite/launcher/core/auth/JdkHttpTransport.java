@@ -9,13 +9,14 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Map;
 
+import dev.voxelite.launcher.core.net.Http;
+
 /** Implementación sobre java.net.http (sin JavaFX, same JVM). */
 public final class JdkHttpTransport implements HttpTransport {
 
-    private static final HttpClient CLIENT = HttpClient.newBuilder()
-        .connectTimeout(Duration.ofSeconds(10))
-        .followRedirects(HttpClient.Redirect.NORMAL)
-        .build();
+    // Batch 3 #37: el cliente compartido de Http (antes un estático idéntico
+    // por clase; ahora una sola instancia en todo el launcher).
+    private static final HttpClient CLIENT = Http.client();
 
     @Override
     public Response postForm(String url, String body, Map<String, String> headers) throws IOException {

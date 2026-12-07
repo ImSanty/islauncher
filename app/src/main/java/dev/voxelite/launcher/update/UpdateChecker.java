@@ -37,10 +37,9 @@ public final class UpdateChecker {
     public record Info(String version, String downloadUrl) {
     }
 
-    private static final HttpClient CLIENT = HttpClient.newBuilder()
-        .connectTimeout(Duration.ofSeconds(10))
-        .followRedirects(HttpClient.Redirect.NORMAL)
-        .build();
+    // Batch 3 #37: el cliente compartido de Http (antes un estático idéntico
+    // por clase; ahora una sola instancia en todo el launcher).
+    private static final HttpClient CLIENT = Http.client();
 
     private UpdateChecker() {
     }

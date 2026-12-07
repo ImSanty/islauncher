@@ -9,6 +9,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import com.google.gson.Gson;
 import com.google.gson.JsonNull;
@@ -53,13 +54,24 @@ public final class LauncherContext {
     private final ScheduledExecutorService scheduler;
 
     public LauncherContext() {
-        ThreadFactory daemon = r -> {
-            Thread t = new Thread(r, "launcher-worker");
+        // Batch 3 #37: pool acotado nombrado — newCachedThreadPool creaba un
+        // thread ilimitado por ráfaga de tareas (poll de status + news +
+        // skins + writes .vdb podían disparar decenas a la vez). Ahora fixed
+        // 16: las tareas extra encolan y esperan turno (son cortas; el launch
+        // completo es UNA tarea). Threads con contador ("launcher-worker-N"),
+        // distinguibles en un thread dump; el scheduler ya estaba acotado (2)
+        // y solo se le mejora el nombre.
+        workers = Executors.newFixedThreadPool(16, namedDaemonFactory("launcher-worker"));
+        scheduler = Executors.newScheduledThreadPool(2, namedDaemonFactory("launcher-scheduler"));
+    }
+
+    private static ThreadFactory namedDaemonFactory(String prefix) {
+        AtomicInteger seq = new AtomicInteger();
+        return r -> {
+            Thread t = new Thread(r, prefix + "-" + seq.incrementAndGet());
             t.setDaemon(true);
             return t;
         };
-        workers = Executors.newCachedThreadPool(daemon);
-        scheduler = Executors.newScheduledThreadPool(2, daemon);
     }
 
     public JsonObject readConfigClient() throws IOException {

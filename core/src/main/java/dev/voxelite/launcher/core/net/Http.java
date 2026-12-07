@@ -14,10 +14,20 @@ import java.time.Duration;
  */
 public final class Http {
 
+    // Batch 3 #37 (PLAN-REPARACION): único HttpClient del launcher — antes
+    // había 3 estáticos idénticos (este, JdkHttpTransport y UpdateChecker),
+    // cada uno con su propio selector-manager/pool de conexiones. HttpClient
+    // es thread-safe y está diseñado para compartirse; la config es la misma
+    // en los tres: connectTimeout 10s + followRedirects NORMAL.
     private static final HttpClient CLIENT = HttpClient.newBuilder()
         .connectTimeout(Duration.ofSeconds(10))
         .followRedirects(HttpClient.Redirect.NORMAL)
         .build();
+
+    /** Cliente HTTP compartido (lo reutilizan JdkHttpTransport y UpdateChecker). */
+    public static HttpClient client() {
+        return CLIENT;
+    }
 
     private Http() {
     }
