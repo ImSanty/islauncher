@@ -64,7 +64,10 @@ public final class DebugWindow {
         window.setScene(scene);
         if (!sinkAdded) {
             sinkAdded = true;
-            Logger.addSink((level, name, message) -> ctx.runLater(() -> {
+            // X5: LogSink pasó a recibir el ANSI del Logger emisor (el canal
+            // de consola es ahora un sink más); la ventana lo ignora y forma
+            // su propia línea con timestamp + style class.
+            Logger.addSink((level, name, ansi, message) -> ctx.runLater(() -> {
                 Label line = new Label(ConsoleUi.formatTime(System.currentTimeMillis()) + " ("
                     + name + ") " + message);
                 line.getStyleClass().add("console-line");

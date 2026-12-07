@@ -1,26 +1,36 @@
 package dev.voxelite.launcher.core.log;
 
-import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.ArrayList;
 import java.util.List;
 
 /**
  * Logger facade (T1.9): niveles + colores ANSI, prefijo `[name]:` como el
  * logger del original, y hook `setSink` para redirigir a la consola UI (Fase 4).
  * El color CSS del original se aproxima con ANSI 24-bit (#hex) o nombres.
+ *
+ * X5: un solo canal de salida — la lista de sinks ES el canal único; su
+ * miembro por defecto es la consola ANSI. Antes convivían un sink plain
+ * estático y un println ANSI incondicional en `emit`: cada mensaje se
+ * imprimía DOS veces (plain + ANSI) antes de que la UI reemplazara los
+ * sinks, y el println quedaba para siempre después (ruido permanente). El
+ * swap ahora es atómico: lista inmutable reemplazada por referencia
+ * volatile (antes `clear()+add()` en dos pasos sobre una COW list → un
+ * `emit` concurrente podía ver la lista vacía y perder mensajes).
  */
 public class Logger {
 
     public enum Level { LOG, INFO, WARN, DEBUG, ERROR }
 
     public interface LogSink {
-        void accept(Level level, String name, String message);
+        void accept(Level level, String name, String ansi, String message);
     }
 
-    private static final List<LogSink> SINKS = new CopyOnWriteArrayList<>();
+    /** Sink por defecto: consola con el color ANSI del Logger emisor. */
+    private static final LogSink CONSOLE_SINK = (level, name, ansi, message) ->
+        System.out.println(ansi + "[" + name + "]: " + message + "\u001b[0m");
 
-    static {
-        SINKS.add((level, name, message) -> System.out.println("[" + name + "]: " + message));
-    }
+    /** X5: lista inmutable; toda mutación reemplaza la referencia entera. */
+    private static volatile List<LogSink> SINKS = List.of(CONSOLE_SINK);
 
     private final String name;
     private final String ansi;
@@ -30,21 +40,21 @@ public class Logger {
         this.ansi = cssToAnsi(color);
     }
 
-    public static void addSink(LogSink sink) {
-        SINKS.add(sink);
+    public static synchronized void addSink(LogSink sink) {
+        List<LogSink> next = new ArrayList<>(SINKS);
+        next.add(sink);
+        SINKS = List.copyOf(next);
     }
 
     /** Reemplaza los sinks (UI); devuelve los anteriores para restaurar. */
-    public static List<LogSink> setSinks(LogSink sink) {
-        List<LogSink> previous = new java.util.ArrayList<>(SINKS);
-        SINKS.clear();
-        SINKS.add(sink);
+    public static synchronized List<LogSink> setSinks(LogSink sink) {
+        List<LogSink> previous = SINKS;
+        SINKS = List.of(sink);
         return previous;
     }
 
-    public static void setSink(LogSink sink) {
-        SINKS.clear();
-        SINKS.add(sink);
+    public static synchronized void setSink(LogSink sink) {
+        SINKS = List.of(sink);
     }
 
     public void log(String message) {
@@ -68,11 +78,11 @@ public class Logger {
     }
 
     private void emit(Level level, String message) {
+        // X5: una sola lectura del volatile → snapshot consistente; la lista
+        // nunca se muta in-place, iterar es seguro sin locks.
         for (LogSink sink : SINKS) {
-            sink.accept(level, name, message);
+            sink.accept(level, name, ansi, message);
         }
-        // salida consola con ANSI (además del sink)
-        System.out.println(ansi + "[" + name + "]: " + message + "\u001b[0m");
     }
 
     /** CSS color → ANSI: #hex → 38;2;r;g;b; nombres conocidos; default reset. */
