@@ -13,16 +13,22 @@ import javafx.stage.Stage;
 
 /**
  * Taskbar progress (T4.3, D-3): `ITaskbarList3` COM instanciado vía
- * `CoCreateInstance` y llamado por vtable (slots SetProgressValue=11,
- * SetProgressState=12, HrInit=3). Windows-only; cualquier fallo degrada a
- * no-op. `FindWindowW` por el título del stage ('VoxeliteLauncher').
+ * `CoCreateInstance` y llamado por vtable (X2: slots reales — HrInit=3,
+ * SetProgressValue=9, SetProgressState=10; 11/12 son RegisterTab/
+ * UnregisterTab). Windows-only; cualquier fallo degrada a no-op.
+ * `FindWindowW` por el título del stage ('VoxeliteLauncher').
  */
 public final class TaskbarProgress {
 
-    private static final String CLSID_TASKBAR_LIST = "{9F109D94-EBB4-403A-B004-3DC70C9B7080}";
-    private static final String IID_TASKBAR_LIST3 = "{EA9F7926-69AE-4C55-BE19-B2224FD4339F}";
-    private static final int TPF_NOPROGRESS = 0;
-    private static final int TPF_INDETERMINATE = 4;
+    // X2: GUIDs reales del SDK (antes eran inventados → CoCreateInstance
+    // fallaba, obj null, ready=false y toda la feature era no-op silencioso)
+    private static final String CLSID_TASKBAR_LIST = "{56FDF344-FD6D-11d0-958A-006097C9A090}";
+    private static final String IID_TASKBAR_LIST3 = "{EA1AFB91-9E28-4B86-90E9-9E9F8A5EEFAF}";
+    // X2: flags TBPF_* reales — el viejo TPF_INDETERMINATE=4 era en realidad
+    // TBPF_ERROR; indeterminado es 0x1
+    private static final int TBPF_NOPROGRESS = 0x0;
+    private static final int TBPF_INDETERMINATE = 0x1;
+    private static final int TBPF_ERROR = 0x4;
 
     private static Pointer obj;
     private static boolean ready;
@@ -39,7 +45,9 @@ public final class TaskbarProgress {
             return;
         }
         try {
-            Ole32.INSTANCE.CoInitializeEx(null, 2); // COINIT_MULTITHREADED
+            // X2: el comentario decía MTA pero 2 = COINIT_APARTMENTTHREADED;
+            // STA sí es lo correcto para ITaskbarList3 (se queda el 2)
+            Ole32.INSTANCE.CoInitializeEx(null, 2); // COINIT_APARTMENTTHREADED
             Guid.CLSID clsid = new Guid.CLSID(CLSID_TASKBAR_LIST);
             Guid.IID iid = new Guid.IID(IID_TASKBAR_LIST3);
             PointerByReference ppv = new PointerByReference();
@@ -57,7 +65,7 @@ public final class TaskbarProgress {
     }
 
     public static void indeterminate(Stage stage) {
-        setState(stage, TPF_INDETERMINATE);
+        setState(stage, TBPF_INDETERMINATE);
     }
 
     public static void progress(Stage stage, long completed, long total) {
@@ -69,14 +77,14 @@ public final class TaskbarProgress {
             return;
         }
         try {
-            slot(11).invoke(new Object[] { obj, hwnd.getPointer(), completed, total });
+            slot(9).invoke(new Object[] { obj, hwnd.getPointer(), completed, total }); // X2: SetProgressValue
         } catch (Throwable t) {
             ready = false;
         }
     }
 
     public static void reset(Stage stage) {
-        setState(stage, TPF_NOPROGRESS);
+        setState(stage, TBPF_NOPROGRESS);
     }
 
     private static void setState(Stage stage, int flags) {
@@ -88,7 +96,7 @@ public final class TaskbarProgress {
             return;
         }
         try {
-            slot(12).invoke(new Object[] { obj, hwnd.getPointer(), flags });
+            slot(10).invoke(new Object[] { obj, hwnd.getPointer(), flags }); // X2: SetProgressState
         } catch (Throwable t) {
             ready = false;
         }
