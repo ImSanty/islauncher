@@ -602,8 +602,9 @@ a pedido del usuario; el módulo app no tiene infraestructura de tests.
 
 Verificación del batch: `:core:test --rerun` verde (127 tests, 0 fallos) + `:app:compileJava` OK
 (2026-12-07). Pendientes de decisión/verify del usuario: naming de los release assets en X4
-(filtro `win32` vs defaults de jpackage y del original Electron) y verify EN VIVO de X2/M3. El
-módulo app sigue sin infraestructura de tests (hallazgo #3; queda para T7.2 TestFX).
+(filtro `win32` vs defaults de jpackage y del original Electron) — resuelto 2026-12-07, ver ítem
+19 — y verify EN VIVO de X2/M3. El módulo app sigue sin infraestructura de tests (hallazgo #3;
+queda para T7.2 TestFX).
 
 17. **V2/V3/V4/V5** ✅ 2026-12-07 — SettingsPanel: I/O de DB fuera del hilo FX (attach 313-321); quitar el
     runLater muerto de HomePanel 264-275; slider de RAM commitea una vez por drag (`onChange`,
@@ -623,6 +624,19 @@ módulo app sigue sin infraestructura de tests (hallazgo #3; queda para T7.2 Tes
     exige `win32` en el nombre. ⚠ DECISIÓN del usuario pendiente: el MSI default de jpackage
     (`VoxeliteLauncher-1.0.msi`) y el asset del original Electron (`VoxeliteLauncher-win-x64.exe`)
     no matchean el filtro — hay que decidir el naming de los assets de release.
+    RESUELTO 2026-12-07 (decisión usuario): el canal de auto-update sigue en .msi per-user
+    silent — el switch a .exe se descartó (el bundle eleva por UAC en cada update: verificación
+    Phase 0, 75edc22; además `downloadAndInstall` no chequea exit code → un UAC declinado saldría
+    como "actualizado"); el .exe queda como instalador manual/primera vez. Naming de release
+    `VoxeliteLauncher-win-x64.msi/.exe` (convención electron-builder del original
+    `${productName}-${os}-${arch}`; rename post-build en runJpackage — jpackage no emite nombres
+    custom; CI sube por glob, intacto). Filtro → `contains("win")` y javadoc corregido: el
+    'win32' anterior no tenía paridad — el original nunca filtró assets en Windows
+    (electron-updater; getLatestReleaseForOS es solo mac/linux). Bloqueo aparte (decisión del
+    usuario): el repo es privado → el check anónimo 404ea siempre hasta que sea público.
+    → 5fcb359. Verificado: :core:test --rerun 142/142 (0 fallos) + :app:compileJava +
+    :app:e2eClasses verdes; jpackageMsi+jpackageExe emiten VoxeliteLauncher-win-x64.msi (55MB) /
+    .exe (56MB); re-run con el artefacto borrado → regenera renombrado (idempotente).
 20. **X5** ✅ 2026-12-07 — Logger: un solo canal de salida + swap atómico de sinks (38-48).
     → f01c352. Un solo canal de salida (la consola ANSI es el sink por defecto; sin println
     incondicional ni sink plain estático en paralelo) + swap atómico de sinks con listas
@@ -714,9 +728,10 @@ módulo app sigue sin infraestructura de tests (hallazgo #3; queda para T7.2 Tes
 Verificación del batch: `:core:test --rerun` verde (142 tests, 0 fallos) + `:app:compileJava` +
 `:app:e2eClasses` OK (2026-12-07). Pendientes de decisión/verify del usuario (carry-over de Batch 2):
 naming de los release assets en X4 (filtro `win32` vs defaults de jpackage y del original Electron)
-y verify EN VIVO de X2/M3. El módulo app sigue sin infraestructura de tests (hallazgo #3; queda para
-T7.2 TestFX — DiscordIpc/UpdateChecker/TaskbarProgress de #4 dependen de eso); el índice de PLAN.md
-(hallazgo #2) queda diferido según el propio plan.
+— resuelto 2026-12-07, ver ítem 19 — y verify EN VIVO de X2/M3. El módulo app sigue sin
+infraestructura de tests (hallazgo #3; queda para T7.2 TestFX — DiscordIpc/UpdateChecker/
+TaskbarProgress de #4 dependen de eso); el índice de PLAN.md (hallazgo #2) queda diferido según el
+propio plan.
 
 35. **M6** ✅ 2026-12-07 — mover E2eSeed/E2eDump/harness E2E fuera del sourceset main (o excluir del jar).
     → 12460b7. Nuevo sourceset `e2e` (app/src/e2e/java): E2eSeed/E2eDump git-mv + E2eHarness

@@ -223,7 +223,7 @@ El original comparte datos/protocolos con servidores externos y usuarios existen
 - [ ] **T6.5** **Auto-update client**: GitHub Releases API, comparar `app.version`, descargar asset msi/exe, `msiexec /qb /i` + exit splash ("Finalizando..."), gate de mantenimiento en splash.
 - [ ] **T6.6** Versioning: bump de versión Gradle property (equivalente a package.json version), changelog.
 - [ ] **T6.7** Firmado (D-7): stub de task `signExe` (signtool) para cuando se tenga certificado.
-- [ ] **T6.8** CI de release: build Win x64 + jpackage + GitHub Release (tags, `beta/alpha`=prerelease como el original), publish.
+- [ ] **T6.8** CI de release: build Win x64 + jpackage + GitHub Release (tags, `beta/alpha`=prerelease como el original), publish. Los assets ya salen renombrados `VoxeliteLauncher-win-x64.msi/.exe` desde jpackageMsi/jpackageExe (X4 resuelto 2026-12-07; el UpdateChecker filtra `.msi`+`win`; el check anónimo requiere repo público).
 - [ ] **T6.9** Docs: README feature list parity + user guide (portar `docs/wiki.md` adaptado), `LICENSE.md` + créditos.
 
 **Verificación Fase 6:**
