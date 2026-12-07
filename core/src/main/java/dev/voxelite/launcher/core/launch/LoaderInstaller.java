@@ -152,20 +152,21 @@ final class LoaderInstaller {
     }
 
     /** `versions/<id>/<id>.json` (indent 4) + copia del jar vanilla de `config.minecraftJar`. */
-    private void writeVersionJson(JsonObject json, String id) {
+    private void writeVersionJson(JsonObject json, String id) throws java.io.IOException {
         String destination = ctx.path() + "/versions/" + id;
-        try {
-            Files.createDirectories(Path.of(destination));
-            // JSON.stringify(x, null, 4): indent de 4 espacios (Gson PRETTY usa 2)
-            java.io.StringWriter sw = new java.io.StringWriter();
-            com.google.gson.stream.JsonWriter writer = new com.google.gson.stream.JsonWriter(sw);
-            writer.setIndent("    ");
-            PRETTY.toJson(json, writer);
-            Files.writeString(Path.of(destination, id + ".json"), sw.toString());
-            Files.copy(Path.of(ctx.minecraftJar()), Path.of(destination, id + ".jar"),
-                StandardCopyOption.REPLACE_EXISTING);
-        } catch (Exception e) {
-            // mkdirSync/cpSync del original no aborta el flujo
-        }
+        // L7: el original SÍ propaga los errores de mkdirSync/cpSync del flujo
+        // de instalación (forge.js/index.js) — el catch-all previo los tragaba
+        // y la versión modded quedaba sin <id>.jar/json en disco: el launch
+        // posterior crasheaba sin causa visible. install() ya captura el
+        // Exception y lo convierte en InstallRes(null, errMsg).
+        Files.createDirectories(Path.of(destination));
+        // JSON.stringify(x, null, 4): indent de 4 espacios (Gson PRETTY usa 2)
+        java.io.StringWriter sw = new java.io.StringWriter();
+        com.google.gson.stream.JsonWriter writer = new com.google.gson.stream.JsonWriter(sw);
+        writer.setIndent("    ");
+        PRETTY.toJson(json, writer);
+        Files.writeString(Path.of(destination, id + ".json"), sw.toString());
+        Files.copy(Path.of(ctx.minecraftJar()), Path.of(destination, id + ".jar"),
+            StandardCopyOption.REPLACE_EXISTING);
     }
 }

@@ -113,7 +113,21 @@ public final class Bundle {
                 });
             }
             pool.shutdown();
-            pool.awaitTermination(10, TimeUnit.MINUTES);
+            // L8: el original esperaba a `Promise.all` SIN límite — el boolean
+            // de awaitTermination se ignoraba y, si expiraba (10 min) o había
+            // interrupt, el método volvía mientras los workers aún mutaban
+            // toDownload (pool leak + ConcurrentModification). Se espera hasta
+            // la terminación real; si hay interrupt, se cancela el pool y se
+            // propaga restaurando el flag de interrupt.
+            try {
+                while (!pool.awaitTermination(10, TimeUnit.MINUTES)) {
+                    // reintentar: 10 min por iteración, sin tope (paridad Promise.all)
+                }
+            } catch (InterruptedException e) {
+                pool.shutdownNow();
+                Thread.currentThread().interrupt();
+                throw e;
+            }
         }
         return toDownload;
     }

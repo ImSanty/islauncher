@@ -8,6 +8,9 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 
+import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
+
 import dev.voxelite.launcher.core.launch.MinecraftModels.Library;
 import dev.voxelite.launcher.core.launch.MinecraftModels.Rule;
 
@@ -35,6 +38,15 @@ public final class Utils {
      * final cuando la excepción no trae mensaje (p.ej. `new RuntimeException()`).
      */
     public static final String UNKNOWN_ERROR = "Error desconocido";
+
+    /**
+     * L11: serialización compacta SIN escape HTML — paridad con
+     * `JSON.stringify(x)` del original para los CFILE (version json y asset
+     * index) que también lee el launcher Electron. Gson por default escapa
+     * `<>&'` como `<` etc. (semánticamente idéntico para cualquier parser
+     * JSON, pero no byte-idéntico); `disableHtmlEscaping()` alinea los bytes.
+     */
+    static final Gson COMPACT = new GsonBuilder().disableHtmlEscaping().create();
 
     /** Mensaje de la excepción garantizado no-null/no-blank; si no, {@link #UNKNOWN_ERROR}. */
     public static String errMsg(Throwable t) {

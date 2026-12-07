@@ -8,6 +8,8 @@ import java.util.List;
 import java.util.Map;
 
 import com.google.gson.Gson;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonParser;
 
 import dev.voxelite.launcher.core.launch.MinecraftModels.AssetIndex;
 import dev.voxelite.launcher.core.launch.MinecraftModels.DownloadFile;
@@ -49,11 +51,19 @@ public final class Assets {
         } catch (Exception e) {
             throw new RuntimeException("Failed to fetch asset index: " + e.getMessage());
         }
-        AssetIndexJson data = new Gson().fromJson(dataText, AssetIndexJson.class);
+        // L11: el original (Minecraft-Assets.js:38-44) escribía el CFILE con
+        // JSON.stringify(data) del index parseado, no el texto crudo. Se parsea
+        // UNA vez y se reutiliza: el elemento (campos desconocidos + orden
+        // preservados) para el CFILE compacto sin escape HTML, y el modelo
+        // tipado desde el mismo elemento (mismas excepciones que antes si el
+        // texto no es un object JSON).
+        JsonElement indexElement = JsonParser.parseString(dataText);
+        AssetIndexJson data = new Gson().fromJson(indexElement, AssetIndexJson.class);
 
         List<DownloadFile> assetsArray = new ArrayList<>();
         assetsArray.add(new DownloadFile(null, null,
-            "assets/indexes/" + assetIndex.id() + ".json", "CFILE", null, dataText, null, null));
+            "assets/indexes/" + assetIndex.id() + ".json", "CFILE", null,
+            Utils.COMPACT.toJson(indexElement), null, null));
 
         if (data != null && data.objects() != null) {
             for (AssetObject obj : data.objects().values()) {

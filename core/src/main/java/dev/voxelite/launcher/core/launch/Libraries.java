@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Map;
 
 import com.google.gson.Gson;
+import com.google.gson.JsonParser;
 
 import dev.voxelite.launcher.core.launch.MinecraftModels.Artifact;
 import dev.voxelite.launcher.core.launch.MinecraftModels.ClientDownload;
@@ -102,9 +103,18 @@ public final class Libraries {
         ClientDownload client = json.downloads.get("client");
         libraries.add(new DownloadFile(client.sha1(), client.size(),
             "versions/" + json.id + "/" + json.id + ".jar", "Libraries", client.url(), null, null, null));
+        // L11: el original (Minecraft-Libraries.js:77-82) escribía el CFILE con
+        // JSON.stringify(this.json) — re-serialización COMPACTA del json
+        // parseado, no el texto crudo descargado. Se parsea el raw (JsonObject
+        // preserva campos desconocidos y orden de claves) y se re-serializa
+        // compacto sin escape HTML (paridad con JSON.stringify). Fallback al
+        // modelo tipado si no hay raw.
+        String cfileContent = json.raw != null
+            ? Utils.COMPACT.toJson(JsonParser.parseString(json.raw))
+            : Utils.COMPACT.toJson(json);
         libraries.add(new DownloadFile(null, null,
             "versions/" + json.id + "/" + json.id + ".json", "CFILE", null,
-            json.raw != null ? json.raw : new Gson().toJson(json), null, null));
+            cfileContent, null, null));
         return libraries;
     }
 

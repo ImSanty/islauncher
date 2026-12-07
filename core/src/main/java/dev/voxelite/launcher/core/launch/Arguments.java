@@ -120,7 +120,11 @@ public final class Arguments {
                 continue;
             }
             String value = placeholders.get(arg);
-            if (value != null) {
+            // L10: el original (Minecraft-Arguments.js:88-99) sustituye solo si
+            // el valor es TRUTHY (`if (placeholderMap[arg])`) — un valor vacío
+            // dejaba el placeholder literal (`${user_properties}` etc.).
+            // `!= null && !isEmpty()` es la paridad exacta en Java.
+            if (value != null && !value.isEmpty()) {
                 gameArgs.set(i, value);
             }
         }
@@ -187,7 +191,11 @@ public final class Arguments {
                         + iconHash.substring(0, 2) + "/" + iconHash);
                 }
             } catch (Exception e) {
-                // index de assets ausente (el original lee desde disk)
+                // L12: divergencia benigna INTENCIONAL (plan): el original
+                // aborta el launch si falta/corrompe el index de assets; el
+                // port lo traga y sigue — -Xdock:name/-Xdock:icon son
+                // cosméticos (dock de macOS) y abortar por eso empeoraría el
+                // port en vez de alinearlo.
             }
         }
 
@@ -399,6 +407,11 @@ public final class Arguments {
 
         String cpSeparator = "win32".equals(platform) ? ";" : ":";
         String cpArgument = unique.isEmpty() ? "" : String.join(cpSeparator, unique);
+        // L13: divergencia benigna INTENCIONAL (plan): el original
+        // (Minecraft-Arguments.js:358) hacía `loaderJson ? loaderJson.mainClass :
+        // versionJson.mainClass` — un loaderJson sin mainClass daba `undefined`
+        // y el launch fallaba sin causa; el port hace fallback al mainClass de
+        // la versión vanilla (más robusto en el edge raro).
         String mainClass = loaderJson != null && loaderJson.has("mainClass")
             ? loaderJson.get("mainClass").getAsString()
             : versionJson.mainClass;

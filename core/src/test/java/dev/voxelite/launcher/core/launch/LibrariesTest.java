@@ -11,6 +11,7 @@ import org.junit.jupiter.api.io.TempDir;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.google.gson.Gson;
+import com.google.gson.JsonParser;
 
 import dev.voxelite.launcher.core.launch.MinecraftModels.DownloadFile;
 import dev.voxelite.launcher.core.launch.MinecraftModels.VersionJson;
@@ -66,7 +67,12 @@ class LibrariesTest {
         DownloadFile cfile = bundle.get(3);
         assertEquals("CFILE", cfile.type());
         assertEquals("versions/1.20.5/1.20.5.json", cfile.path());
-        assertEquals(FIXTURE, cfile.content());
+        // L11: el CFILE es la re-serialización COMPACTA del json parseado
+        // (JSON.stringify(this.json) del original), no el texto crudo —
+        // mismo JSON semántico (lo que parsea el launcher Electron), bytes
+        // compactos.
+        assertEquals(JsonParser.parseString(FIXTURE), JsonParser.parseString(cfile.content()));
+        assertFalse(cfile.content().contains("\n"));
 
         List<DownloadFile> logging = libraries.getLogging();
         assertEquals(1, logging.size());

@@ -9,6 +9,7 @@ import org.junit.jupiter.api.io.TempDir;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.google.gson.Gson;
+import com.google.gson.JsonParser;
 
 import dev.voxelite.launcher.core.launch.MinecraftModels.DownloadFile;
 import dev.voxelite.launcher.core.launch.MinecraftModels.VersionJson;
@@ -44,7 +45,11 @@ class AssetsTest {
         DownloadFile index = bundle.get(0);
         assertEquals("CFILE", index.type());
         assertEquals("assets/indexes/1.19.json", index.path());
-        assertEquals(INDEX, index.content());
+        // L11: el CFILE es la re-serialización COMPACTA del index parseado
+        // (JSON.stringify(data) del original), no el texto crudo — mismo JSON
+        // semántico (lo que parsea el launcher Electron), bytes compactos.
+        assertEquals(JsonParser.parseString(INDEX), JsonParser.parseString(index.content()));
+        assertFalse(index.content().contains("\n"));
 
         DownloadFile skin = bundle.get(1);
         assertEquals("Assets", skin.type());
