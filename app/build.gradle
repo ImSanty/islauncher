@@ -10,6 +10,22 @@ dependencies {
     implementation 'net.java.dev.jna:jna-platform:5.14.0'
 }
 
+// M6 (PLAN-REPARACION batch 3): sourceset `e2e` — harness E2E + tools de
+// verificación (E2eSeed/E2eDump/E2eHarness). NO entra en app.jar ni en el
+// jpackage: el jar empaqueta solo sourceSets.main. AppShell lo carga por
+// reflexión cuando -Dapp.e2e está setea (ver run -PappE2e abajo).
+sourceSets {
+    e2e {
+        compileClasspath += sourceSets.main.output
+        runtimeClasspath += sourceSets.main.output
+    }
+}
+configurations.e2eImplementation.extendsFrom configurations.implementation
+// CI: `build`/`check` compilan el harness → errores de compilación se atrapan
+tasks.named('check') {
+    dependsOn tasks.named('e2eClasses')
+}
+
 javafx {
     version = '21.0.4'
     modules = ['javafx.controls', 'javafx.fxml', 'javafx.graphics']
@@ -156,21 +172,23 @@ tasks.register('e2eSeed', JavaExec) {
     // la convención `mainClass` del plugin application shadowea la propiedad
     // de la tarea → setearla vía `it`
     it.mainClass.set('dev.voxelite.launcher.tools.E2eSeed')
-    classpath = sourceSets.main.runtimeClasspath
+    classpath = sourceSets.main.runtimeClasspath + sourceSets.e2e.output
     workingDir = rootDir
 }
 
 // Verificación Fase 4: dump del .vdb tras un run E2E
 tasks.register('e2eDump', JavaExec) {
     it.mainClass.set('dev.voxelite.launcher.tools.E2eDump')
-    classpath = sourceSets.main.runtimeClasspath
+    classpath = sourceSets.main.runtimeClasspath + sourceSets.e2e.output
     workingDir = rootDir
 }
 
-// `run -PappE2e=run1|run2` → -Dapp.e2e (harness E2E del AppShell)
+// `run -PappE2e=run1|run2` → -Dapp.e2e (harness E2E del AppShell, sourceset e2e)
 tasks.named('run') {
     def e2e = project.findProperty('appE2e')
     if (e2e != null) {
         systemProperty 'app.e2e', e2e.toString()
+        classpath += sourceSets.e2e.output
+        dependsOn sourceSets.e2e.output
     }
 }

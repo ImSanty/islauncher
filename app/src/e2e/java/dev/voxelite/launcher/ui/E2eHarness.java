@@ -1,0 +1,347 @@
+package dev.voxelite.launcher.ui;
+
+import java.awt.Robot;
+import java.awt.event.InputEvent;
+import java.io.IOException;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
+
+import com.google.gson.JsonObject;
+
+import javafx.geometry.Bounds;
+import javafx.geometry.Point3D;
+import javafx.scene.Node;
+import javafx.scene.control.Button;
+import javafx.scene.input.MouseEvent;
+import javafx.scene.input.MouseButton;
+import javafx.scene.input.PickResult;
+import javafx.scene.layout.StackPane;
+
+import dev.voxelite.launcher.state.LauncherContext;
+import dev.voxelite.launcher.ui.panels.HomePanel;
+import dev.voxelite.launcher.ui.panels.LoginPanel;
+import dev.voxelite.launcher.ui.panels.SettingsPanel;
+
+/**
+ * M6 (PLAN-REPARACION batch 3): harness E2E de la Verificación Fase 4,
+ * gateado por `-Dapp.e2e=run1|run2`. Vive en el sourceset `e2e` → NO se
+ * empaqueta en el jar de producción (app.jar/jpackage); AppShell lo carga
+ * por reflexión cuando la property está setea (AppShell.init).
+ *
+ * Un robot clickea la UI real (centro de `getBoundsOnScreen`) y el shell
+ * emite markers `E2E <stage>` en stdout para el orquestador (tools/e2e.sh).
+ */
+public final class E2eHarness {
+
+    private final AppShell shell;
+    private final LauncherContext ctx;
+
+    private E2eHarness(AppShell shell) {
+        this.shell = shell;
+        this.ctx = shell.ctx;
+    }
+
+    /** Entrada por reflexión desde AppShell (la clase vive en otro sourceset). */
+    public static void run(AppShell shell, String mode) {
+        new E2eHarness(shell).runE2e(mode);
+    }
+
+    private void runE2e(String mode) {
+        try {
+            Robot robot = new Robot();
+            robot.setAutoWaitForIdle(true);
+            if ("run2".equals(mode)) {
+                e2eRun2();
+            } else {
+                e2eRun1(robot);
+            }
+            e2eMarker("done");
+            ctx.runLater(() -> System.exit(0));
+        } catch (Throwable t) {
+            ctx.launcherLog.error("E2E: " + t);
+            ctx.runLater(() -> System.exit(1));
+        }
+    }
+
+    private void e2eMarker(String msg) {
+        shell.e2eMarker(msg);
+    }
+
+    private <T> T ui(Supplier<T> s) {
+        return shell.ui(s);
+    }
+
+    private void ui(Runnable r) {
+        shell.ui(r);
+    }
+
+    private boolean waitFor(BooleanSupplier cond, long timeoutMs) {
+        long end = System.currentTimeMillis() + timeoutMs;
+        while (System.currentTimeMillis() < end) {
+            try {
+                if (cond.getAsBoolean()) {
+                    return true;
+                }
+            } catch (RuntimeException ignore) {
+            }
+            try {
+                Thread.sleep(250);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return false;
+            }
+        }
+        return false;
+    }
+
+    private void click(Robot robot, Node node) {
+        Bounds b = ui(() -> node.localToScreen(node.getBoundsInLocal()));
+        if (b == null) {
+            return;
+        }
+        int cx = (int) (b.getMinX() + b.getWidth() / 2);
+        int cy = (int) (b.getMinY() + b.getHeight() / 2);
+        e2eMarker("click " + node.getStyleClass() + " xy=" + cx + "," + cy);
+        robot.mouseMove(cx, cy);
+        robot.delay(150);
+        robot.mousePress(InputEvent.BUTTON1_DOWN_MASK);
+        robot.delay(40);
+        robot.mouseRelease(InputEvent.BUTTON1_DOWN_MASK);
+        robot.delay(250);
+    }
+
+    /** Click a nivel FX para el harness: Button.fire() o handler onMouseClicked. */
+    private void clickFX(Node node) {
+        ui(() -> {
+            if (node instanceof Button b) {
+                b.fire();
+            } else if (node.getOnMouseClicked() != null) {
+                // handlers reales usan `e` (e.consume()); MouseEvent sintético
+                node.getOnMouseClicked().handle(new MouseEvent(
+                    MouseEvent.MOUSE_CLICKED,
+                    0, 0, 0, 0, MouseButton.PRIMARY, 1,
+                    false, false, false, false, false, false, false, false, false, false,
+                    new PickResult(node, new Point3D(0, 0, 0), 0)));
+            }
+            return null;
+        });
+    }
+
+    /** shotwin.ps1 desde el propio proceso: captura la ventana por título. */
+    private void shotWin(String title, String file) {
+        // `run` tiene workingDir=app/ → rutas absolutas desde la raíz del repo
+        Path root = Paths.get(System.getProperty("user.dir")).getParent();
+        ctx.exec(() -> {
+            try {
+                Process p = new ProcessBuilder("powershell", "-NoProfile", "-ExecutionPolicy",
+                    "Bypass", "-File", root.resolve("tools/shotwin.ps1").toString(), "-Title", title, "-Out",
+                    root.resolve("e2e-shots/" + file).toString()).redirectErrorStream(true).start();
+                String out = new String(p.getInputStream().readAllBytes());
+                ctx.launcherLog.log("E2E shotwin " + file + " " + out.trim());
+            } catch (Exception e) {
+                ctx.launcherLog.error("shotwin: " + e.getMessage());
+            }
+        });
+    }
+
+    private boolean panelVisible(String id) {
+        for (StackPane p : shell.panelRoots) {
+            if (p.getStyleClass().contains(id)) {
+                return p.isVisible();
+            }
+        }
+        return false;
+    }
+
+    private void e2eRun1(Robot robot) {
+        HomePanel homePanel = shell.homePanel;
+        SettingsPanel settingsPanel = shell.settingsPanel;
+        LoginPanel loginPanel = shell.loginPanel;
+        Popup popup = shell.popup();
+        if (!waitFor(() -> ui(() -> panelVisible("home")), 60000)) {
+            e2eMarker("FAIL home-visible roots=" + ui(() -> shell.panelRoots.size())
+                + " active=" + shell.activePanel);
+            return;
+        }
+        e2eMarker("home-visible");
+        shotWin("VoxeliteLauncher", "01-home.png");
+
+        int news = 0;
+        if (waitFor(() -> ui(() -> homePanel.newsList().getChildren().size()) > 0, 20000)) {
+            news = ui(() -> homePanel.newsList().getChildren().size());
+        }
+        e2eMarker("news-rendered " + news + " " + storedAcc());
+
+        clickFX(homePanel.settingsBtn());
+        if (!waitFor(() -> ui(() -> panelVisible("settings")), 8000)) {
+            e2eMarker("FAIL settings-open popup=" + ui(() -> popup.root().isVisible())
+                + " btn=" + ui(() -> homePanel.settingsBtn().isVisible()));
+            return;
+        }
+        e2eMarker("settings-open");
+        clickFX(settingsPanel.navLabelById("launcher"));
+        if (!waitFor(() -> ui(() -> settingsPanel.tabVisible("launcher")), 5000)) {
+            e2eMarker("FAIL settings-launcher-tab");
+            return;
+        }
+        e2eMarker("settings-launcher-tab");
+        clickFX(settingsPanel.consoleWindowBtn());
+        if (waitFor(() -> ui(() -> ctx.consoleWindow.isOpen()), 8000)) {
+            e2eMarker("console-open");
+            shotWin("Voxelite Launcher", "05-console.png");
+        } else {
+            e2eMarker("FAIL console-open");
+            return;
+        }
+        // serializa: la write de consoleMode es async (ctx.exec) y compite con las
+        // demás sobre el configClient completo → esperar a que quede guardado
+        if (waitFor(() -> storedLauncher("consoleMode", "window"), 8000)) {
+            e2eMarker("console-stored " + storedAcc());
+        } else {
+            e2eMarker("FAIL console-stored");
+            return;
+        }
+        ui(() -> settingsPanel.maxFilesInput().setText("7"));
+        if (waitFor(() -> storedLauncher("download_multi", "7"), 8000)) {
+            e2eMarker("maxfiles-stored " + storedAcc());
+        } else {
+            e2eMarker("FAIL maxfiles-stored");
+            return;
+        }
+
+        clickFX(settingsPanel.navLabelById("account"));
+        int rows = -1;
+        if (waitFor(() -> ui(() -> settingsPanel.accountsList().getChildren().size()) >= 2, 8000)) {
+            rows = ui(() -> settingsPanel.accountsList().getChildren().size());
+        }
+        e2eMarker("accounts-rows " + rows + " " + storedAcc());
+
+        clickFX(settingsPanel.addRow());
+        if (waitFor(() -> ui(() -> panelVisible("login") && loginPanel.cancelHome().isVisible()), 8000)) {
+            e2eMarker("addrow-login-visible");
+        } else {
+            e2eMarker("FAIL addrow-login-visible");
+            return;
+        }
+        clickFX(popup.okButton());
+        if (waitFor(() -> ui(() -> !popup.root().isVisible()), 5000)) {
+            e2eMarker("popup-ok-closed");
+        }
+        clickFX(loginPanel.cancelHome());
+        if (waitFor(() -> ui(() -> panelVisible("settings")), 8000)) {
+            e2eMarker("addrow-cancelled " + storedAcc());
+        } else {
+            e2eMarker("FAIL addrow-cancelled");
+            return;
+        }
+
+        clickFX(settingsPanel.navLabelById("save"));
+        if (!waitFor(() -> ui(() -> panelVisible("home")), 8000)) {
+            e2eMarker("FAIL back-home");
+            return;
+        }
+        e2eMarker("back-home " + storedAcc());
+        clickFX(homePanel.instanceSelectControl());
+        if (!waitFor(() -> ui(() -> homePanel.instancePopup().isVisible()), 5000)) {
+            e2eMarker("FAIL instance-popup");
+            return;
+        }
+        int instRows = ui(() -> homePanel.instancesList().getChildren().size());
+        e2eMarker("instance-popup " + instRows);
+        if (instRows >= 1) {
+            // rows filtradas por whitelist: puede haber una sola fila
+            int idx = instRows >= 2 ? 1 : 0;
+            clickFX(ui(() -> homePanel.instancesList().getChildren().get(idx)));
+            waitFor(() -> ui(() -> !homePanel.instancePopup().isVisible()), 4000);
+            e2eMarker("instance-chosen " + ui(() -> homePanel.instanceSelectLabel().getText()));
+            // el poll de status (3 s) arranca con la instancia seleccionada
+            waitFor(() -> {
+                String t = ui(() -> homePanel.serverStatusText().getText());
+                return t != null && !t.startsWith("Estatus");
+            }, 20000);
+            e2eMarker("status-text [" + ui(() -> homePanel.serverStatusText().getText()) + "] "
+                + storedAcc());
+        }
+
+        // el handler de JUGAR está en el HBox playInstance, no en el Label playButton
+        clickFX(homePanel.playInstance());
+        e2eMarker("play-clicked");
+        shotWin("VoxeliteLauncher", "11-play.png");
+        if (waitFor(() -> "running".equals(ctx.consoleUi.phase()), 180000)) {
+            e2eMarker("game-running");
+            e2eMarker("close-game-window");
+        } else {
+            e2eMarker("FAIL game-running phase=" + ctx.consoleUi.phase());
+            return;
+        }
+        if (waitFor(() -> ctx.consoleUi.entries().stream()
+            .anyMatch(e -> e.message().contains("finalizado")), 120000)) {
+            e2eMarker("game-closed [" + ui(() -> homePanel.infoStartingText().getText()) + "]");
+        } else {
+            e2eMarker("FAIL game-closed");
+            return;
+        }
+        if (waitFor(() -> ui(() -> homePanel.playInstance().isVisible()), 20000)) {
+            e2eMarker("ui-reset");
+        }
+        try {
+            JsonObject cc = ctx.readConfigClient();
+            JsonObject lc = cc.has("launcher_config") && !cc.get("launcher_config").isJsonNull()
+                ? cc.getAsJsonObject("launcher_config") : null;
+            e2eMarker("config " + (lc == null ? "null" : lc.get("download_multi")) + "|"
+                + (lc == null ? "null" : lc.get("consoleMode"))
+                + "|" + cc.get("instance_selct") + "|" + cc.get("account_selected"));
+        } catch (IOException e) {
+            e2eMarker("FAIL config " + e.getMessage());
+        }
+    }
+
+    /** `launcher_config.<key>` == valor en el .vdb. */
+    private boolean storedLauncher(String key, String value) {
+        try {
+            JsonObject cc = ctx.readConfigClient();
+            if (!cc.has("launcher_config") || cc.get("launcher_config").isJsonNull()) {
+                return false;
+            }
+            JsonObject lc = cc.getAsJsonObject("launcher_config");
+            return lc.has(key) && value.equals(lc.get(key).getAsString());
+        } catch (IOException e) {
+            return false;
+        }
+    }
+
+    /** Snapshot de `account_selected` en el .vdb para trazar el writer. */
+    private String storedAcc() {
+        try {
+            return "acc=" + ctx.readConfigClient().get("account_selected");
+        } catch (IOException e) {
+            return "acc?";
+        }
+    }
+
+    private void e2eRun2() {
+        if (!waitFor(() -> ui(() -> panelVisible("home")), 60000)) {
+            e2eMarker("FAIL r2-home");
+            return;
+        }
+        e2eMarker("r2-home");
+        e2eMarker("r2-player " + ui(() -> shell.homePanel.playerHeadName().getText()));
+        e2eMarker("r2-instance " + ui(() -> shell.homePanel.instanceSelectLabel().getText()));
+        e2eMarker("r2-maxfiles " + ui(() -> shell.settingsPanel.maxFilesInput().getText()));
+        e2eMarker("r2-console-active " + ui(() ->
+            shell.settingsPanel.consoleWindowBtn().getStyleClass().contains("active-console")));
+        e2eMarker("r2-accounts " + ui(() -> shell.settingsPanel.accountsList().getChildren().size()));
+        try {
+            JsonObject cc = ctx.readConfigClient();
+            JsonObject lc = cc.has("launcher_config") && !cc.get("launcher_config").isJsonNull()
+                ? cc.getAsJsonObject("launcher_config") : null;
+            e2eMarker("r2-config " + (lc == null ? "null" : lc.get("download_multi")) + "|"
+                + (lc == null ? "null" : lc.get("consoleMode"))
+                + "|" + cc.get("instance_selct") + "|" + cc.get("account_selected"));
+        } catch (IOException e) {
+            e2eMarker("FAIL r2-config " + e.getMessage());
+        }
+    }
+}
