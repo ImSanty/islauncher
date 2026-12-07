@@ -372,7 +372,11 @@ public final class LoginPanel implements Panel {
 
     static InstanceEntry firstNonWhitelist(List<InstanceEntry> instances) {
         for (InstanceEntry instance : instances) {
-            if (!Boolean.TRUE.equals(instance.whitelistActive())) {
+            // V8: se exige whitelistActive == false explícito — el original
+            // usa `== false` (home.js:330,347; login.js:227; settings.js:147)
+            // y null/undefined no matchean. El `!Boolean.TRUE.equals` previo
+            // también aceptaba null (instancia sin el campo en instances.json).
+            if (Boolean.FALSE.equals(instance.whitelistActive())) {
                 return instance;
             }
         }
