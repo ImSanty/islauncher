@@ -86,7 +86,7 @@ public final class Microsoft {
             JsonObject payload = JsonParser.parseString(r.body()).getAsJsonObject();
             if (payload.has("error")) {
                 return new DeviceOutcome(null,
-                    AuthError.of(payload.get("error").getAsString(), "oauth2", payload, null));
+                    AuthError.of(errorText(payload.get("error")), "oauth2", payload, null)); // A2
             }
             return new DeviceOutcome(GSON.fromJson(payload, DeviceCode.class), null);
         } catch (Exception e) {
@@ -118,7 +118,7 @@ public final class Microsoft {
                         + "&device_code=" + code.deviceCode(),
                     Map.of());
                 JsonObject payload = JsonParser.parseString(r.body()).getAsJsonObject();
-                String error = payload.has("error") ? payload.get("error").getAsString() : null;
+                String error = payload.has("error") ? errorText(payload.get("error")) : null; // A2
                 if ("authorization_pending".equals(error)) {
                     continue;
                 }
@@ -157,7 +157,7 @@ public final class Microsoft {
             JsonObject oauth2 = JsonParser.parseString(r.body()).getAsJsonObject();
             if (oauth2.has("error")) {
                 return AuthOutcome.failure(
-                    AuthError.of(oauth2.get("error").getAsString(), "oauth2", oauth2, null));
+                    AuthError.of(errorText(oauth2.get("error")), "oauth2", oauth2, null)); // A2
             }
             return getAccount(oauth2);
         } catch (Exception e) {
@@ -191,7 +191,7 @@ public final class Microsoft {
             if (oauth2.has("error")) {
                 // el original no agrega refresh_token a los errores oauth2
                 return AuthOutcome.failure(
-                    AuthError.of(oauth2.get("error").getAsString(), "oauth2", oauth2, null));
+                    AuthError.of(errorText(oauth2.get("error")), "oauth2", oauth2, null)); // A2
             }
             return getAccount(oauth2);
         } catch (Exception e) {
@@ -216,7 +216,8 @@ public final class Microsoft {
                 GSON.toJson(xblReq), Map.of("Accept", "application/json"));
             JsonObject xbl = JsonParser.parseString(xblRes.body()).getAsJsonObject();
             if (xbl.has("error")) {
-                return AuthOutcome.failure(AuthError.of(xbl.get("error").getAsString(), "xbl", xbl, refreshToken));
+                return AuthOutcome.failure(
+                    AuthError.of(errorText(xbl.get("error")), "xbl", xbl, refreshToken)); // A2
             }
 
             JsonObject xstsReq = new JsonObject();
@@ -233,7 +234,8 @@ public final class Microsoft {
                 GSON.toJson(xstsReq), Map.of("Accept", "application/json"));
             JsonObject xsts = JsonParser.parseString(xstsRes.body()).getAsJsonObject();
             if (xsts.has("error")) {
-                return AuthOutcome.failure(AuthError.of(xsts.get("error").getAsString(), "xsts", xsts, refreshToken));
+                return AuthOutcome.failure(
+                    AuthError.of(errorText(xsts.get("error")), "xsts", xsts, refreshToken)); // A2
             }
 
             String uhs = xbl.getAsJsonObject("DisplayClaims").getAsJsonArray("xui").get(0)
@@ -247,7 +249,7 @@ public final class Microsoft {
             JsonObject mcLogin = JsonParser.parseString(mcRes.body()).getAsJsonObject();
             if (mcLogin.has("error")) {
                 return AuthOutcome.failure(
-                    AuthError.of(mcLogin.get("error").getAsString(), "mcLogin", mcLogin, refreshToken));
+                    AuthError.of(errorText(mcLogin.get("error")), "mcLogin", mcLogin, refreshToken)); // A2
             }
             if (!mcLogin.has("username") || mcLogin.get("username").getAsString().isEmpty()) {
                 return AuthOutcome.failure(
@@ -259,7 +261,7 @@ public final class Microsoft {
             JsonObject mcstore = JsonParser.parseString(storeRes.body()).getAsJsonObject();
             if (mcstore.has("error")) {
                 return AuthOutcome.failure(
-                    AuthError.of(mcstore.get("error").getAsString(), "mcStore", mcstore, refreshToken));
+                    AuthError.of(errorText(mcstore.get("error")), "mcStore", mcstore, refreshToken)); // A2
             }
             boolean owned = false;
             if (mcstore.has("items") && mcstore.get("items").isJsonArray()) {
@@ -297,7 +299,7 @@ public final class Microsoft {
             JsonObject xbox = JsonParser.parseString(xboxRes.body()).getAsJsonObject();
             if (xbox.has("error")) {
                 return AuthOutcome.failure(
-                    AuthError.of(xbox.get("error").getAsString(), "xboxAccount", xbox, refreshToken));
+                    AuthError.of(errorText(xbox.get("error")), "xboxAccount", xbox, refreshToken)); // A2
             }
             JsonObject xui = xbox.getAsJsonObject("DisplayClaims").getAsJsonArray("xui").get(0)
                 .getAsJsonObject();
@@ -335,7 +337,7 @@ public final class Microsoft {
             JsonObject payload = JsonParser.parseString(r.body()).getAsJsonObject();
             if (payload.has("error")) {
                 return new ProfileResult(null, null, null,
-                    AuthError.of(payload.get("error").getAsString(), "mcProfile", payload, null));
+                    AuthError.of(errorText(payload.get("error")), "mcProfile", payload, null)); // A2
             }
             JsonArray skins = payload.has("skins") && payload.get("skins").isJsonArray()
                 ? payload.getAsJsonArray("skins") : new JsonArray();
@@ -352,6 +354,30 @@ public final class Microsoft {
         } catch (Exception e) {
             return new ProfileResult(null, null, null, AuthError.network(e.getMessage()));
         }
+    }
+
+    /**
+     * A2: el campo `error` del payload puede venir en forma string o en forma
+     * de OBJETO (`{"code":...,"message":...}` — forma real de varios fallos
+     * XBL/XSTS). El original usaba un truthy check que aceptaba cualquier
+     * forma conservando errorType y refresh_token; el `getAsString()` del port
+     * lanzaba UnsupportedOperationException con la forma objeto y el catch
+     * global lo degradaba a error de red con mensaje null.
+     */
+    private static String errorText(JsonElement error) {
+        if (error.isJsonPrimitive()) {
+            return error.getAsString();
+        }
+        if (error.isJsonObject()) {
+            JsonObject obj = error.getAsJsonObject();
+            if (obj.has("message") && obj.get("message").isJsonPrimitive()) {
+                return obj.get("message").getAsString();
+            }
+            if (obj.has("code") && obj.get("code").isJsonPrimitive()) {
+                return obj.get("code").getAsString();
+            }
+        }
+        return error.toString();
     }
 
     /** `getBase64` del original: `response.ok` → base64; si no, cadena vacía. */

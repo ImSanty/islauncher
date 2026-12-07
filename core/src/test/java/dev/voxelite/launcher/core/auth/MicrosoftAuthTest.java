@@ -133,6 +133,47 @@ class MicrosoftAuthTest {
             .error();
         assertEquals("xbl", err.errorType());
         assertEquals("msa_refresh", err.refreshToken());
+        assertEquals("XboxLiveAuthFailure", err.error(), "la forma string se conserva tal cual");
+    }
+
+    @Test
+    void errorXblEnFormaObjetoConservaErrorTypeYRefreshToken() {
+        // A2: varios fallos XBL/XSTS vienen como {"error":{code,message}}; el
+        // getAsString() del port lanzaba UnsupportedOperationException → catch
+        // global → AuthError.network(null) (error de red genérico, refresh_token
+        // perdido). El original (truthy check) aceptaba cualquier forma.
+        FakeTransport t = new FakeTransport()
+            .respond(200, "{\"error\":{\"code\":\"XboxLiveAuthFailure\",\"message\":\"Auth failed\"}}");
+        Microsoft m = new Microsoft(null, null, t);
+        AuthError err = ((AuthOutcome.Failure) m.getAccount(new Gson().fromJson(TOKEN, JsonObject.class)))
+            .error();
+        assertEquals("xbl", err.errorType(), "no se degrada a 'network'");
+        assertEquals("msa_refresh", err.refreshToken());
+        assertEquals("Auth failed", err.error());
+        assertNotNull(err.raw(), "el payload raw se conserva");
+    }
+
+    @Test
+    void errorObjetoSinMessageUsaCode() {
+        FakeTransport t = new FakeTransport().respond(200, "{\"error\":{\"code\":2148916233}}");
+        Microsoft m = new Microsoft(null, null, t);
+        AuthError err = ((AuthOutcome.Failure) m.getAccount(new Gson().fromJson(TOKEN, JsonObject.class)))
+            .error();
+        assertEquals("xbl", err.errorType());
+        assertEquals("2148916233", err.error(), "sin message cae al code");
+    }
+
+    @Test
+    void errorXstsEnFormaObjetoNoSeDegradaANetwork() {
+        FakeTransport t = new FakeTransport()
+            .respond(200, XBL)
+            .respond(200, "{\"error\":{\"code\":\"XstsInvalidRpsToken\",\"message\":\"Invalid RPS token\"}}");
+        Microsoft m = new Microsoft(null, null, t);
+        AuthError err = ((AuthOutcome.Failure) m.getAccount(new Gson().fromJson(TOKEN, JsonObject.class)))
+            .error();
+        assertEquals("xsts", err.errorType());
+        assertEquals("Invalid RPS token", err.error());
+        assertEquals("msa_refresh", err.refreshToken());
     }
 
     @Test
