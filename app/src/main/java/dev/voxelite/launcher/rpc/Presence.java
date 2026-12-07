@@ -13,6 +13,13 @@ import com.google.gson.JsonObject;
  * `largeImageKey=voxelite_launcher`, `largeImageText=Voxelite Launcher`.
  * setPage resetea startTimestamp; setSuspended(true) clear; reconexión
  * re-envía la última presencia vía `onReady`.
+ *
+ * M3: setters, push y onReady van sincronizados — los llamadas vienen del
+ * hilo FX, de workers y del hilo de conexión de DiscordIpc; el lock hace
+ * consistente el estado compartido. Los frames ya no se entrelazan porque
+ * DiscordIpc.send encola a un writer único (X5), pero sin el lock un
+ * onReady podía reenviar una presencia con campos viejos (sin visibility
+ * entre hilos).
  */
 public final class Presence {
 
@@ -31,17 +38,22 @@ public final class Presence {
 
     public Presence() {
         ipc = new DiscordIpc(DiscordIpc.APPLICATION_ID);
-        ipc.setOnReady(() -> {
-            if (!enabled) {
-                ipc.clearActivity();
-            } else if (!suspended) {
-                push();
-            }
-        });
+        // M3: onReady corre en el hilo de conexión de DiscordIpc — pasa por
+        // handleReady sincronizado para ver un estado consistente.
+        ipc.setOnReady(this::handleReady);
         ipc.start();
     }
 
-    public void setEnabled(boolean value) {
+    /** M3: reenvío de la última presencia al reconectar, bajo el mismo lock. */
+    private synchronized void handleReady() {
+        if (!enabled) {
+            ipc.clearActivity();
+        } else if (!suspended) {
+            push();
+        }
+    }
+
+    public synchronized void setEnabled(boolean value) {
         // X8: change-check del original (presence.js:78-80) — re-habilitar
         // con RPC ya prendido no resetea el timer ni re-pushea.
         if (value == enabled) {
@@ -56,7 +68,7 @@ public final class Presence {
         }
     }
 
-    public void setPage(String page) {
+    public synchronized void setPage(String page) {
         // X8: normalize + change-check del original (presence.js:88-95) —
         // re-elegir la misma página no resetea el timer de Discord.
         String norm = normalize(page);
@@ -68,7 +80,7 @@ public final class Presence {
         push();
     }
 
-    public void setPlayerName(String name) {
+    public synchronized void setPlayerName(String name) {
         // X8: null/blank CLEAN el campo y pushea (presence.js:64-70) —
         // antes el null se ignoraba y quedaba el nombre viejo.
         String norm = normalize(name);
@@ -79,7 +91,7 @@ public final class Presence {
         push();
     }
 
-    public void setInstanceName(String name) {
+    public synchronized void setInstanceName(String name) {
         // X8: null/blank CLEAN el campo y pushea (presence.js:72-76) —
         // los callers ya pasan null cuando no hay instancia seleccionada.
         String norm = normalize(name);
@@ -90,7 +102,7 @@ public final class Presence {
         push();
     }
 
-    public void setSuspended(boolean value) {
+    public synchronized void setSuspended(boolean value) {
         // X8: change-check del original (presence.js:103-105) — un
         // setSuspended(false) repetido no resetea el timer ni re-pushea.
         if (value == suspended) {
@@ -133,7 +145,9 @@ public final class Presence {
         return "Sección: " + p;
     }
 
-    private void push() {
+    // M3: synchronized — los setters lo llaman con el lock tomado (reentrante)
+    // y onReady lo llama desde el hilo de conexión de DiscordIpc.
+    private synchronized void push() {
         if (suspended) {
             return;
         }
