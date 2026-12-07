@@ -100,6 +100,12 @@ public final class Launch {
             out.start();
             err.start();
             int code = process.waitFor();
+            // L3: join stdout/stderr antes de close() — Node emite 'close'
+            // cuando los streams stdio terminaron (no 'exit'); sin el join las
+            // últimas líneas de log quedaban en la pipe y la UI recibía close
+            // antes que el data final.
+            out.join();
+            err.join();
             listener.close(code);
         } catch (Exception e) {
             listener.error(Utils.errMsg(e)); // L2: mensaje nunca null

@@ -149,6 +149,10 @@ final class ForgePatcher {
                 out.setDaemon(true);
                 out.start();
                 int code = process.waitFor();
+                // L3: join del stdout antes de retornar — sin él las últimas
+                // líneas del patcher (listener.patch) se perdían o quedaban
+                // intercaladas con los eventos posteriores (close/error).
+                out.join();
                 if (code != 0) {
                     String msg = "Le patcher Forge s'est terminé avec le code " + code;
                     listener.error(msg);
