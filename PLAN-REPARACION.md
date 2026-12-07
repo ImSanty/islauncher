@@ -1,7 +1,8 @@
 # PLAN-REPARACION.md — Plan de reparación/reestructuración temporal (complementa a PLAN.md, NO lo reemplaza)
 
-> Estado: **COMPLETADO** — revisión terminada y verificada. **Batch 0 (críticos 1-4)
-> ejecutado 2026-12-06** con OK explícito del usuario; batches 1-2 esperan su OK.
+> Estado: **COMPLETADO** — revisión terminada y verificada. **Batch 0 (críticos 1-4) y
+> Batch 1 (majors 5-16) ejecutados 2026-12-06** con OK explícito del usuario; batch 2
+> (minors 17-34) y batch 3 esperan su OK.
 > Última actualización: 2026-12-06.
 > **NOTA (usuario 2026-12-05): al terminar el plan, DETENERSE y dar reporte
 > completo. NO iniciar las reparaciones automáticamente — el usuario dirá cuándo.**
@@ -26,7 +27,8 @@
   `.github/workflows/build.yml` + `app/build.gradle` (build/CI).
 - `launch.log` (mención previa del usuario) eliminado por el usuario; fuera de alcance.
 - **Revisión COMPLETADA 2026-12-06.** Batch 0 (críticos 1-4) ejecutado y verificado el
-  2026-12-06 (OK del usuario); batches 1-2 esperando OK.
+  2026-12-06 (OK del usuario). Batch 1 (majors 5-16) ejecutado y verificado el
+  2026-12-06 (OK del usuario); batches 2-3 esperando OK.
 
 ## Hallazgos propios (preliminares, verificados por el asistente principal)
 
@@ -511,37 +513,90 @@ X1 verificado EN VIVO con harness (PresenceHarness) contra el Discord real del u
    Verify: `:core:test` verde (ForgeTest 11/11 + suite completa) + launcher relanzado (PID 16688)
    para que el usuario reintente JUGAR.
 
-### Batch 1 — majors (pérdida de datos / comportamiento incorrecto)
+### Batch 1 — majors (pérdida de datos / comportamiento incorrecto) — ✅ EJECUTADO 2026-12-06
 
-5. **A1** ⚠ — VdbDatabase: sincronizar createData/updateData/deleteData (lock por instancia) +
+Verificación del batch: `:core:test --rerun` verde (117 tests, 23 clases) + `:app:compileJava` OK
+(2026-12-06). X2 queda su verify EN VIVO (progreso visible en la taskbar durante descarga real) —
+a pedido del usuario; el módulo app no tiene infraestructura de tests.
+
+5. **A1** ⚠ ✅ 2026-12-06 — VdbDatabase: sincronizar createData/updateData/deleteData (lock por instancia) +
    escritura atómica (temp + ATOMIC_MOVE) en saveTable (73-77). Verify: test de concurrencia
    (2 threads escribiendo) + el launcher Electron sigue leyendo el .vdb.
-6. **C3/X3** — SplashWindow (107-118): en catch de downloadAndInstall → CONTINUAR el arranque
+   → 9be846e. LauncherContext comparte UNA instancia con el pool de workers: load-modify-save
+   perdía writes y duplicaba ids. CRUD sincronizado con lock por instancia; saveTable atómica
+   (temp + ATOMIC_MOVE — ningún lector concurrente ve el archivo truncado). Test: 2 threads × 40
+   create+update (ids únicos, 0 writes perdidos) + sin temporales huérfanos. Esquema .vdb sin
+   cambios: el launcher Electron sigue leyendo el archivo igual.
+6. **C3/X3** ✅ 2026-12-06 — SplashWindow (107-118): en catch de downloadAndInstall → CONTINUAR el arranque
    (log o popup no bloqueante); `System.exit(0)` solo si la instalación arrancó bien.
-7. **C4** — StatusSession: asignar las muestras locales a los campos de sesión (o pasarlas a
+   → ed2bdf4. catch → log + CONTINUAR el arranque; `System.exit(0)` solo con flag `installed`.
+   Red inestable, GitHub 403 o msiexec roto ya no cierran el launcher (antes salía por el catch).
+7. **C4** ✅ 2026-12-06 — StatusSession: asignar las muestras locales a los campos de sesión (o pasarlas a
    refreshUI como parámetro) → restaurar mediana de ping local, players locales y fallback de
    ícono (AppShell 776-781). Verify: con mcstatus.io bloqueado, el SLP directo mantiene online.
-8. **L1 + L2** — unificar el modelo de errores del launch engine (raíz causal de L1/L2/L7):
+   → 015da0f. Los campos de sesión vuelven a ser las listas del ciclo actual (semántica del
+   original utils.js:340-341) con CopyOnWriteArrayList (fetch externo y loop SLP corren en
+   paralelo). Con mcstatus.io caído el SLP directo sostiene el estado online; mediana de ping y
+   players locales recuperan su fuente.
+8. **L1 + L2** ✅ 2026-12-06 — unificar el modelo de errores del launch engine (raíz causal de L1/L2/L7):
    `listener.error` deja de ser no-op (LoaderListener 22-23) o los loaders abortan el install;
    mensaje de error NUNCA null (LoaderInstaller 60-62/139-141, ForgePatcher 157-160,
    FabricFamily 107-109, Launch 61/168 → fallback "Error desconocido"). Verify: loader roto a
    propósito → install falla con mensaje y el juego NO lanza vanilla en su lugar.
-9. **L9** — Arguments 384-391: volver a la semántica del original (comparar rutas COMPLETAS,
+   → 9cc0f35. En el original `emit('error')` sin listener LANZA → el install aborta (el port lo
+   tragaba en silencio y seguía hasta lanzar vanilla). ForgeTest assertion la semántica errónea
+   (corregida a la del original); todo error de loader pasa por Utils.errMsg con fallback
+   'Error desconocido'; InstallRes (null,null) → abort. Verify test: loaderRotoNoLanzaVanillaEmiteMensaje.
+9. **L9** ✅ 2026-12-06 — Arguments 384-391: volver a la semántica del original (comparar rutas COMPLETAS,
    `Minecraft-Arguments.js:345-352` → el dedupe es no-op) o eliminarlo. Verify: dos libs con
    mismo basename de distintos grupos sobreviven en el classpath.
-10. **L3** — Launch 98-103 y ForgePatcher 151-160: `join()` de los threads stdout/stderr antes
+   → 7df5463. El dedupe comparaba basename contra rutas completas (nunca matcheaba → no-op como
+   el original, pero el port además descartaba libs legítimas). Corregido a comparación de rutas
+   COMPLETAS: solo colapsan paths idénticos; mismo basename de distintos grupos sobreviven.
+10. **L3** ✅ 2026-12-06 — Launch 98-103 y ForgePatcher 151-160: `join()` de los threads stdout/stderr antes
     de emitir `close`.
-11. **L4** — Downloader 86: usar `options.timeout` (5 min) en vez del hardcode 15 s.
-12. **L5** — Launch 175: relay de progress del JavaResolver al listener real (patrón
+    → 3fa00f0. join() de stdout/stderr antes de emitir `close` en Launch (semántica Node 'exit'
+    vs 'close') y del hilo del patcher antes de retornar lastError en ForgePatcher: las últimas
+    líneas de log ya no se pierden cuando el proceso termina.
+11. **L4** ✅ 2026-12-06 — Downloader 86: usar `options.timeout` (5 min) en vez del hardcode 15 s.
+    → 492e2e8. downloadFile recibe el timeout del caller; LoaderContext gana componente timeout
+    (options.timeout, 5 min desde HomePanel) para los installers de Forge/NeoForge; el JavaResolver
+    pasa options.timeout directo. El hardcode 15 s reventaba el JRE Zulu (~200 MB) y los installers
+    en mirrors lentos.
+12. **L5** ✅ 2026-12-06 — Launch 175: relay de progress del JavaResolver al listener real (patrón
     `Minecraft-Java.js:198-200` → `Launch.js:137-142` del original).
-13. **L6** — Downloader 140-152: emitir speed/estimated dentro del mismo lock que progress;
+    → 1122498. El Downloader del JavaResolver recibe un listener que relayea progress al listener
+    real del launch engine (patrón del original); antes la descarga del JRE Zulu (~200 MB) corría
+    sin ningún feedback en la UI. Test con zip real: fallbackZuluDescargaRuntimeRelayendoProgress.
+13. **L6** ✅ 2026-12-06 — Downloader 140-152: emitir speed/estimated dentro del mismo lock que progress;
     ordering de `shutdownNow()` (207-208).
-14. **A2** — Microsoft 219/236/249-250/261-262/299-300: aceptar error en forma OBJETO
+    → 1d275ce. El tick del timer (speed/estimated) se emite enteramente bajo el lock de los emit*
+    (en JS single-thread el orden estaba serializado); shutdown ordenado — shutdown() +
+    awaitTermination(2s) en vez de shutdownNow(): ningún speed/estimated tardío llega después del
+    progress final. Test determinista latch-based (verificado rojo antes del fix).
+14. **A2** ✅ 2026-12-06 — Microsoft 219/236/249-250/261-262/299-300: aceptar error en forma OBJETO
     ({code,message}), conservar errorType/refresh_token; test con ambas formas.
-15. **A3** ⚠(contrato remoto) — LauncherConfig 11: `@SerializedName("client_id")`.
-16. **X2** — TaskbarProgress: GUIDs reales, slots 9/10, flags TBPF (0x1 indeterminado / 0x4
+    → 85b28a2. Helper `errorText` (string → tal cual; objeto → message, fallback code, si no
+    toString) aplicado en los 10 sitios get("error") de Microsoft.java — el plan cita 5 pero el
+    mismo crash (getAsString sobre objeto → catch global → 'network' con mensaje null) estaba en
+    todos. Tests: forma string, objeto {code,message}, objeto sin message (cae al code) y XSTS
+    objeto; errorType y refresh_token conservados en las cuatro.
+15. **A3** ⚠(contrato remoto) ✅ 2026-12-06 — LauncherConfig 11: `@SerializedName("client_id")`.
+    → 74f519e. Review de byte-compat hecho ANTES del cambio: dirección de solo lectura
+    (LauncherConfig nunca se serializa — el config remoto solo se deserializa con fromJson); el
+    esquema en el wire no cambia (el original Electron lee this.config.client_id); con `client_id`
+    ausente (config en vivo de hoy) → null = mismo comportamiento (Microsoft cae a
+    DEFAULT_CLIENT_ID). LauncherConfigTest (2 tests) documenta ambas direcciones.
+16. **X2** ✅ 2026-12-06 — TaskbarProgress: GUIDs reales, slots 9/10, flags TBPF (0x1 indeterminado / 0x4
     error), corregir comentario de CoInitializeEx. Verify: progreso visible en la taskbar durante
     una descarga real.
+    → 4b8d895. GUIDs reales del SDK (CLSID 56FDF344-FD6D-…, IID_ITaskbarList3 EA1AFB91-…): los
+    inventados hacían fallar CoCreateInstance → obj null → ready=false → la feature entera era
+    no-op silencioso. Vtable slots 9=SetProgressValue / 10=SetProgressState (11/12 son
+    RegisterTab/UnregisterTab — se llamaba a esos). TBPF_NOPROGRESS=0 / TBPF_INDETERMINATE=0x1 /
+    TBPF_ERROR=0x4 (el viejo TPF_INDETERMINATE=4 era en realidad TBPF_ERROR). Comentario
+    CoInitializeEx corregido: 2 = COINIT_APARTMENTTHREADED (STA, correcto para ITaskbarList3; el
+    comentario decía MTA). Verify EN VIVO pendiente — a pedido del usuario.
 
 ### Batch 2 — minors
 
