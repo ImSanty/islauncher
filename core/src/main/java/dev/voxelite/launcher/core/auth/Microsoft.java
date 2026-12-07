@@ -30,7 +30,7 @@ import com.google.gson.annotations.SerializedName;
  * Verificado funcional (login real del usuario, 2026-11-28).</li>
  * <li><b>Device flow</b> (`requestDeviceCode`/`pollDeviceCode`): app Azure del
  * usuario ({@link #DEVICE_FLOW_CLIENT_ID}) contra los endpoints AAD estándar
- * (login.microsoftonline.com/common). MSA no expone device flow a terceros
+ * (login.microsoftonline.com/consumers). MSA no expone device flow a terceros
  * (verificación 2026-11-28: token.srf exige grant_type, grant_type=device_code
  * es solo polling, authorize.srf responde HTML/vacío). Prerrequisito:
  * "Allow public client flows" habilitado en la app Azure (Authentication);
@@ -58,11 +58,17 @@ public final class Microsoft {
     public static final String DEVICE_FLOW_CLIENT_ID = "109e74bb-1224-4c1b-9413-c5da01eaaf31";
 
     private static final String MSA_TOKEN_URL = "https://login.live.com/oauth20_token.srf";
-    // Endpoints AAD estándar (tenant `common`) para el device flow con el client Azure
+    // Endpoints AAD para el device flow con el client Azure. Tenant `consumers`
+    // (cuentas personales), NO `common`: con `common` una app de terceros recibe
+    // AADSTS90011 al emitir el token ("The scope 'XboxLive.signin offline_access'
+    // is not configured for this tenant") aunque el devicecode se emita;
+    // `consumers` emite el token y el access_token es válido en la cadena
+    // XBL/XSTS (verificado 2026-12-07: login real falló en `common`; launcher de
+    // referencia MCUGLauncher usa `consumers` + openiddict/openiddict-core#1763).
     private static final String AAD_DEVICE_CODE_URL =
-        "https://login.microsoftonline.com/common/oauth2/v2.0/devicecode";
+        "https://login.microsoftonline.com/consumers/oauth2/v2.0/devicecode";
     private static final String AAD_TOKEN_URL =
-        "https://login.microsoftonline.com/common/oauth2/v2.0/token";
+        "https://login.microsoftonline.com/consumers/oauth2/v2.0/token";
     private static final String SCOPE = "XboxLive.signin offline_access";
 
     private static final Gson GSON = new Gson();

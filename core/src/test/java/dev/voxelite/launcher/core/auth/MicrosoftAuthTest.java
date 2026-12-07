@@ -74,13 +74,13 @@ class MicrosoftAuthTest {
         // bodies y headers de la cadena, en orden (T2.7: el device flow va a los
         // endpoints AAD con el client Azure, no a MSA con el client oficial)
         assertEquals("POST", t.requests().get(0).method());
-        assertEquals("https://login.microsoftonline.com/common/oauth2/v2.0/devicecode",
+        assertEquals("https://login.microsoftonline.com/consumers/oauth2/v2.0/devicecode",
             t.requests().get(0).url());
         assertTrue(t.postBody(0).contains("client_id=" + Microsoft.DEVICE_FLOW_CLIENT_ID));
         assertTrue(t.postBody(0).contains("scope=XboxLive.signin+offline_access"));
         assertFalse(t.postBody(0).contains("grant_type"),
             "el endpoint devicecode de AAD no lleva grant_type");
-        assertEquals("https://login.microsoftonline.com/common/oauth2/v2.0/token",
+        assertEquals("https://login.microsoftonline.com/consumers/oauth2/v2.0/token",
             t.requests().get(1).url());
         assertTrue(t.postBody(1).contains("grant_type=device_code"));
         assertTrue(t.postBody(1).contains("device_code=dc1"));
@@ -240,7 +240,7 @@ class MicrosoftAuthTest {
         assertTrue(outcome instanceof AuthOutcome.Failure);
         assertEquals("cancel", ((AuthOutcome.Failure) outcome).error().error());
         assertEquals(1, t.requests().size());
-        assertEquals("https://login.microsoftonline.com/common/oauth2/v2.0/token",
+        assertEquals("https://login.microsoftonline.com/consumers/oauth2/v2.0/token",
             t.requests().get(0).url());
         assertTrue(t.postBody(0).contains("grant_type=device_code"));
         assertTrue(t.postBody(0).contains("client_id=mi-client-config"));
@@ -267,7 +267,7 @@ class MicrosoftAuthTest {
         assertTrue(t.postBody(0).contains("client_id=" + Microsoft.DEFAULT_CLIENT_ID));
         assertTrue(t.postBody(0).contains("refresh_token=aad_refresh"));
         assertTrue(t.requests().get(1).url()
-            .equals("https://login.microsoftonline.com/common/oauth2/v2.0/token"));
+            .equals("https://login.microsoftonline.com/consumers/oauth2/v2.0/token"));
         assertTrue(t.postBody(1).contains("client_id=" + Microsoft.DEVICE_FLOW_CLIENT_ID));
         assertTrue(t.postBody(1).contains("refresh_token=aad_refresh"));
     }
