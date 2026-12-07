@@ -1,6 +1,7 @@
 package dev.voxelite.launcher.core.auth;
 
 import java.nio.charset.StandardCharsets;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
@@ -70,12 +71,20 @@ class MicrosoftAuthTest {
             + java.util.Base64.getEncoder().encodeToString("PNG".getBytes(StandardCharsets.UTF_8)),
             user.profile().skins().get(0).get("base64").getAsString());
 
-        // bodies y headers de la cadena, en orden
+        // bodies y headers de la cadena, en orden (T2.7: el device flow va a los
+        // endpoints AAD con el client Azure, no a MSA con el client oficial)
         assertEquals("POST", t.requests().get(0).method());
-        assertTrue(t.postBody(0).contains("client_id=00000000402b5328"));
+        assertEquals("https://login.microsoftonline.com/common/oauth2/v2.0/devicecode",
+            t.requests().get(0).url());
+        assertTrue(t.postBody(0).contains("client_id=" + Microsoft.DEVICE_FLOW_CLIENT_ID));
         assertTrue(t.postBody(0).contains("scope=XboxLive.signin+offline_access"));
+        assertFalse(t.postBody(0).contains("grant_type"),
+            "el endpoint devicecode de AAD no lleva grant_type");
+        assertEquals("https://login.microsoftonline.com/common/oauth2/v2.0/token",
+            t.requests().get(1).url());
         assertTrue(t.postBody(1).contains("grant_type=device_code"));
         assertTrue(t.postBody(1).contains("device_code=dc1"));
+        assertTrue(t.postBody(1).contains("client_id=" + Microsoft.DEVICE_FLOW_CLIENT_ID));
         // bodies JSON se parsean (Gson escapa '=' como = al serializar)
         JsonObject xblReq = new Gson().fromJson(t.postBody(2), JsonObject.class);
         assertEquals("d=msa_token", xblReq.getAsJsonObject("Properties").get("RpsTicket").getAsString());
@@ -213,6 +222,70 @@ class MicrosoftAuthTest {
         assertTrue(t.postBody(0).contains("grant_type=refresh_token"));
         assertTrue(t.postBody(0).contains("refresh_token=msa_refresh"));
         assertTrue(outcome instanceof AuthOutcome.Success);
+        assertTrue(t.requests().stream().noneMatch(r -> r.url().contains("login.microsoftonline.com")),
+            "cuenta MSA: sin reintento AAD (paridad con el original, 1 request)");
+    }
+
+    /** T2.7: polling del device flow contra el endpoint AAD con el client del config. */
+    @Test
+    void pollingDelDeviceCodeVaAAADConClientIdDelConfig() {
+        FakeTransport t = new FakeTransport()
+            .respond(200, "{\"error\":\"authorization_pending\"}");
+        Microsoft m = new Microsoft("mi-client-config", null, t);
+        Microsoft.DeviceCode code =
+            new Microsoft.DeviceCode("dc1", "ABCD-1234", "https://microsoft.com/link", 900, 0);
+
+        AtomicInteger checks = new AtomicInteger();
+        AuthOutcome outcome = m.pollDeviceCode(code, () -> checks.incrementAndGet() > 1);
+        assertTrue(outcome instanceof AuthOutcome.Failure);
+        assertEquals("cancel", ((AuthOutcome.Failure) outcome).error().error());
+        assertEquals(1, t.requests().size());
+        assertEquals("https://login.microsoftonline.com/common/oauth2/v2.0/token",
+            t.requests().get(0).url());
+        assertTrue(t.postBody(0).contains("grant_type=device_code"));
+        assertTrue(t.postBody(0).contains("client_id=mi-client-config"));
+        assertTrue(t.postBody(0).contains("device_code=dc1"));
+    }
+
+    /** T2.7: refresh de cuenta AAD (device flow): MSA responde invalid_grant → reintento AAD. */
+    @Test
+    void refreshCuentaAadReintentaEnAadCuandoMsaDevuelveInvalidGrant() {
+        long expires = System.currentTimeMillis() - 10_000L;
+        AuthUser acc = new AuthUser("mc_token", "ct", "abc-uuid", "Steve", "{}",
+            new AuthUser.Meta(null, "Xbox", expires, false),
+            null, null, null, "aad_refresh");
+
+        // cola: invalid_grant (MSA) → TOKEN (AAD) → cadena getAccount
+        FakeTransport t = chain()
+            .respondFirst(200, TOKEN)
+            .respondFirst(200, "{\"error\":\"invalid_grant\",\"error_description\":\"AADSTS70000\"}");
+        Microsoft m = new Microsoft(null, null, t);
+        AuthOutcome outcome = m.refresh(acc);
+        assertTrue(outcome instanceof AuthOutcome.Success);
+        assertEquals(9, t.requests().size(), "1 MSA + 1 AAD + 7 de la cadena");
+        assertTrue(t.requests().get(0).url().contains("oauth20_token.srf"));
+        assertTrue(t.postBody(0).contains("client_id=" + Microsoft.DEFAULT_CLIENT_ID));
+        assertTrue(t.postBody(0).contains("refresh_token=aad_refresh"));
+        assertTrue(t.requests().get(1).url()
+            .equals("https://login.microsoftonline.com/common/oauth2/v2.0/token"));
+        assertTrue(t.postBody(1).contains("client_id=" + Microsoft.DEVICE_FLOW_CLIENT_ID));
+        assertTrue(t.postBody(1).contains("refresh_token=aad_refresh"));
+    }
+
+    /** T2.7: un error MSA que no es invalid_grant no dispara el reintento AAD. */
+    @Test
+    void refreshErrorNoInvalidGrantNoReintentaEnAad() {
+        long expires = System.currentTimeMillis() - 10_000L;
+        AuthUser acc = new AuthUser("mc_token", "ct", "abc-uuid", "Steve", "{}",
+            new AuthUser.Meta(null, "Xbox", expires, false),
+            null, null, null, "msa_refresh");
+
+        FakeTransport t = new FakeTransport()
+            .respond(200, "{\"error\":\"invalid_client\",\"error_description\":\"AADSTS700016\"}");
+        Microsoft m = new Microsoft(null, null, t);
+        AuthError err = ((AuthOutcome.Failure) m.refresh(acc)).error();
+        assertEquals("invalid_client", err.error());
+        assertEquals(1, t.requests().size(), "sin reintento AAD");
     }
 
     @Test

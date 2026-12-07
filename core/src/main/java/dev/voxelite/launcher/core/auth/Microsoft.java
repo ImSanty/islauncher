@@ -17,30 +17,59 @@ import com.google.gson.JsonParser;
 import com.google.gson.annotations.SerializedName;
 
 /**
- * Authenticator Microsoft (T2.1, T2.2), cadena OAuth2 → Xbox Live → XSTS →
+ * Authenticator Microsoft (T2.1, T2.2, T2.7), cadena OAuth2 → Xbox Live → XSTS →
  * Minecraft Services idéntica a `Microsoft.js` del original: endpoints, bodies,
  * headers, aritmética del gate de refresh y códigos de error. El plan (D-2.1)
  * reemplaza la ventana Electron por **device code flow**; los parámetros del
  * original (client_id, scope, cobrandid) se conservan en `authorizationUrl()`.
- * Verificación 2026-11-28: MSA no expone device flow a terceros con
- * `00000000402b5328` (token.srf exige grant_type, grant_type=device_code es solo
- * polling, authorize.srf responde HTML/vacío, AAD consumers → AADSTS700016).
- * `requestDeviceCode`/`pollDeviceCode` quedan para un futuro client_id registrado;
- * el flujo usable hoy es `authorizationUrl()` + `exchangeCodeForToken` (el del original).
+ *
+ * <p><b>Dos client_ids (desde 2026-12-07, T2.7):</b>
+ * <ul>
+ * <li><b>Flujo MSA</b> (`authorizationUrl` + `exchangeCodeForToken`, el del
+ * original): client oficial {@link #DEFAULT_CLIENT_ID} contra login.live.com.
+ * Verificado funcional (login real del usuario, 2026-11-28).</li>
+ * <li><b>Device flow</b> (`requestDeviceCode`/`pollDeviceCode`): app Azure del
+ * usuario ({@link #DEVICE_FLOW_CLIENT_ID}) contra los endpoints AAD estándar
+ * (login.microsoftonline.com/common). MSA no expone device flow a terceros
+ * (verificación 2026-11-28: token.srf exige grant_type, grant_type=device_code
+ * es solo polling, authorize.srf responde HTML/vacío). Prerrequisito:
+ * "Allow public client flows" habilitado en la app Azure (Authentication);
+ * sin eso el endpoint devicecode responde AADSTS70002 (verificado 2026-12-07
+ * con curl). Si el device flow falla, la UI cae al flujo MSA
+ * (LoginPanel: navegador + pegar código).</li>
+ * </ul>
+ * El `client_id` del config remoto (`config.clientId`) sobrescribe ambos; sin
+ * él cada flujo usa su default. {@link #refresh(AuthUser)} detecta el origen de
+ * la cuenta sin guardar nada extra (el esquema de `AuthUser.Meta` se comparte
+ * con Electron): los refresh tokens emitidos por AAD son rechazados por
+ * oauth20_token.srf con `invalid_grant` → reintenta una vez en el endpoint AAD
+ * con el client de device flow; los tokens MSA conservan el comportamiento del
+ * original (un solo request).
  */
 public final class Microsoft {
 
     public static final String DEFAULT_CLIENT_ID = "00000000402b5328";
     public static final String DEFAULT_REDIRECT_URI = "https://login.live.com/oauth20_desktop.srf";
+    /**
+     * App Azure del usuario (T2.7) para el device flow: MSA no expone device
+     * flow a terceros (ver class javadoc). Requiere "Allow public client
+     * flows" habilitado en Azure (Authentication tab).
+     */
+    public static final String DEVICE_FLOW_CLIENT_ID = "109e74bb-1224-4c1b-9413-c5da01eaaf31";
 
-    // El client_id 00000000402b5328 está registrado solo en MSA (login.live.com),
-    // no en el tenant AAD consumers → device flow y polling van a oauth20_token.srf
     private static final String MSA_TOKEN_URL = "https://login.live.com/oauth20_token.srf";
+    // Endpoints AAD estándar (tenant `common`) para el device flow con el client Azure
+    private static final String AAD_DEVICE_CODE_URL =
+        "https://login.microsoftonline.com/common/oauth2/v2.0/devicecode";
+    private static final String AAD_TOKEN_URL =
+        "https://login.microsoftonline.com/common/oauth2/v2.0/token";
     private static final String SCOPE = "XboxLive.signin offline_access";
 
     private static final Gson GSON = new Gson();
 
     private final String clientId;
+    /** client_id del device flow: override del config o el default Azure (T2.7). */
+    private final String deviceClientId;
     private final String redirectUri;
     private final HttpTransport transport;
 
@@ -49,7 +78,9 @@ public final class Microsoft {
     }
 
     public Microsoft(String clientId, String redirectUri, HttpTransport transport) {
-        this.clientId = clientId != null && !clientId.isEmpty() ? clientId : DEFAULT_CLIENT_ID;
+        String override = clientId != null && !clientId.isEmpty() ? clientId : null;
+        this.clientId = override != null ? override : DEFAULT_CLIENT_ID;
+        this.deviceClientId = override != null ? override : DEVICE_FLOW_CLIENT_ID;
         this.redirectUri = redirectUri != null && !redirectUri.isEmpty() ? redirectUri : DEFAULT_REDIRECT_URI;
         this.transport = transport;
     }
@@ -74,14 +105,13 @@ public final class Microsoft {
             + "&cobrandid=8058f65d-ce06-4c30-9559-473c9275a65d&prompt=select_account";
     }
 
-    /** Paso 1 del device flow: pedir device_code. */
+    /** Paso 1 del device flow: pedir device_code (endpoint AAD, client Azure). */
     public DeviceOutcome requestDeviceCode() {
         try {
-            // MSA pide grant_type=device_code para obtener el device code
-            HttpTransport.Response r = transport.postForm(MSA_TOKEN_URL,
-                "client_id=" + clientId
-                    + "&scope=" + URLEncoder.encode(SCOPE, StandardCharsets.UTF_8)
-                    + "&grant_type=device_code",
+            // El endpoint devicecode de AAD no lleva grant_type: client_id + scope
+            HttpTransport.Response r = transport.postForm(AAD_DEVICE_CODE_URL,
+                "client_id=" + deviceClientId
+                    + "&scope=" + URLEncoder.encode(SCOPE, StandardCharsets.UTF_8),
                 Map.of());
             JsonObject payload = JsonParser.parseString(r.body()).getAsJsonObject();
             if (payload.has("error")) {
@@ -113,8 +143,8 @@ public final class Microsoft {
                 return AuthOutcome.failure(AuthError.network("interrupted"));
             }
             try {
-                HttpTransport.Response r = transport.postForm(MSA_TOKEN_URL,
-                    "grant_type=device_code&client_id=" + clientId
+                HttpTransport.Response r = transport.postForm(AAD_TOKEN_URL,
+                    "grant_type=device_code&client_id=" + deviceClientId
                         + "&device_code=" + code.deviceCode(),
                     Map.of());
                 JsonObject payload = JsonParser.parseString(r.body()).getAsJsonObject();
@@ -183,20 +213,38 @@ public final class Microsoft {
                 acc.userInfo(), acc.refreshToken());
             return AuthOutcome.success(updated);
         }
+        // Origen del refresh token sin estado extra (T2.7): oauth20_token.srf
+        // rechaza con invalid_grant los tokens emitidos por AAD (device flow) →
+        // se reintenta una vez en el endpoint AAD con el client de device flow.
+        // Las cuentas MSA conservan el comportamiento del original (1 request).
+        // El original no agrega refresh_token a los errores oauth2.
         try {
             HttpTransport.Response r = transport.postForm(MSA_TOKEN_URL,
-                "grant_type=refresh_token&client_id=" + clientId + "&refresh_token=" + acc.refreshToken(),
-                Map.of());
+                refreshTokenBody(clientId, acc.refreshToken()), Map.of());
             JsonObject oauth2 = JsonParser.parseString(r.body()).getAsJsonObject();
-            if (oauth2.has("error")) {
-                // el original no agrega refresh_token a los errores oauth2
-                return AuthOutcome.failure(
-                    AuthError.of(errorText(oauth2.get("error")), "oauth2", oauth2, null)); // A2
+            if (!oauth2.has("error")) {
+                return getAccount(oauth2);
             }
-            return getAccount(oauth2);
+            String msaError = errorText(oauth2.get("error"));
+            if (!"invalid_grant".equals(msaError)) {
+                return AuthOutcome.failure(AuthError.of(msaError, "oauth2", oauth2, null));
+            }
+            HttpTransport.Response r2 = transport.postForm(AAD_TOKEN_URL,
+                refreshTokenBody(deviceClientId, acc.refreshToken()), Map.of());
+            JsonObject oauth2Aad = JsonParser.parseString(r2.body()).getAsJsonObject();
+            if (oauth2Aad.has("error")) {
+                return AuthOutcome.failure(
+                    AuthError.of(errorText(oauth2Aad.get("error")), "oauth2", oauth2Aad, null)); // A2
+            }
+            return getAccount(oauth2Aad);
         } catch (Exception e) {
             return AuthOutcome.failure(AuthError.network(e.getMessage()));
         }
+    }
+
+    private static String refreshTokenBody(String clientId, String refreshToken) {
+        return "grant_type=refresh_token&client_id=" + clientId
+            + "&refresh_token=" + refreshToken;
     }
 
     /** Cadena XBL → XSTS → mcLogin → mcstore → profile → xboxAccount. */

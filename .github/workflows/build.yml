@@ -2,7 +2,9 @@ name: Build
 
 on:
   push:
-    branches: [main, master]
+    # feat/** (2026-12-07): la rama de trabajo no queda cubierta por los pushes a
+    # main; el repo es público (minutos ilimitados) → cada push se verifica en CI
+    branches: [main, master, 'feat/**']
   pull_request:
   # ítem 36 (PLAN-REPARACION batch 3): dispara el job opcional de MSI/EXE
   # (WiX) sin esperar un push — el artefacto de release real no se probaba en CI

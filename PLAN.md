@@ -10,9 +10,9 @@ Port funcional del launcher desde `C:\Cosas\Dev\VoxeliteLauncher` (Electron v1.2
 
 | Fase | Nombre                                                        | Estado         |
 | ---- | ------------------------------------------------------------- | -------------- |
-| 0    | Scaffolding del proyecto y build base                         | 🔄 En progreso |
+| 0    | Scaffolding del proyecto y build base                         | ✅ Completada  |
 | 1    | Fundamentos de core (config, DB, news, status, skins, logger) | ✅ Completada  |
-| 2    | Autenticadores (Microsoft, AZauth, Mojang)                    | ⬜ Pendiente   |
+| 2    | Autenticadores (Microsoft, AZauth, Mojang)                    | 🔄 En progreso |
 | 3    | Motor de lanzamiento de Minecraft (Launch engine)             | ⬜ Pendiente   |
 | 4    | Shell de aplicación: ventanas, paneles y lógica UI funcional  | ⬜ Pendiente   |
 | 5    | Port visual 1:1 (CSS/FXML → JavaFX)                           | ⬜ Pendiente   |
@@ -80,14 +80,14 @@ El original comparte datos/protocolos con servidores externos y usuarios existen
 - [x] **T0.5** (2026-11-20) WiX 3.14 instalado en la máquina de dev. Verificado: `jpackageMsi` y `jpackageExe` generan instaladores y el ciclo install→launch→uninstall funciona.
 - [x] **T0.6** (2026-11-20) Copiar activos visuales del original a `app/src/main/resources` (icon, pngs, svgs, fuentes) y definir layout de resources. Nota: woff2 se copia raw; conversión a ttf en T5.2.
 - [x] **T0.7** (2026-11-20) README + CLAUDE.md inicial del nuevo repo; git init; `.gitignore` (build/, runtime/).
-- [~] **T0.8** CI básico (GitHub Actions): `build` + `jpackage` para Windows x64. (workflow creado; pendiente primer run verde)
+- [x] **T0.8** (2026-12-07) CI básico (GitHub Actions): `build` + `jpackage` para Windows x64. (workflow creado; primer run verde en `main`: 2026-11-21 y 2026-11-28 — verificado vía API anónima `api.github.com/repos/ImSanty/islauncher/actions/runs`, sin `gh` CLI. El trigger de push ahora incluye `feat/**` (2026-12-07): el repo es público (minutos ilimitados) y cada push de la rama de trabajo queda verificado por CI; además `pull_request` cubre las PR a `main`)
 
 **Verificación Fase 0:**
 
 - [x] (2026-11-20) `gradlew build` sin errores + SmokeTest PASSED.
 - [x] (2026-11-20) `gradlew jpackageAppImage` → app-image con `VoxeliteLauncher.exe` que arranca con su runtime jlink propio (JAVA_HOME no requerido; verificado con tasklist).
 - [x] (2026-11-20) `gradlew jpackageMsi` y `gradlew jpackageExe` → instaladores verificados con screenshots de la app instalada (título `VoxeliteLauncher v1.0.0`). Ciclo completo: MSI se instala per-user en `AppData\Local\VoxeliteLauncher` (no `Programs\...`), la app arranca, y `/x` limpia dir+registro. Traps: en Git-Bash invocar msiexec vía `cmd //c` (MSYS convierte `/i` `/qb` en paths); `/x` sin properties (`MSIINSTALLPERUSER` fuerza reconfigure); el bundle EXE (burn) requiere elevación y registra el MSI en HKLM.
-- [ ] CI verde (primer push).
+- [x] (2026-12-07) CI verde (primer push): runs de `main` 2026-11-21 y 2026-11-28, ambos `success` (build + tests + jpackageAppImage). Job opcional MSI/EXE (`workflow_dispatch`, WiX 3.14 pinneado) sin correr aún — el smoke test de release es T6.8.
 - [x] (2026-11-20) D-1..D-7 cerradas por el usuario.
 
 ## Fase 1 — Fundamentos de core
@@ -121,10 +121,11 @@ El original comparte datos/protocolos con servidores externos y usuarios existen
 - [x] **T2.4** (2026-11-23) **Mojang**: login offline sin password → uuid de 16 bytes hex (32 chars) = access_token = client_token, `meta{online:false,type:'Mojang'}`, 0 requests; `/authenticate` con `agent{name:"Minecraft",version:1}` + `clientToken` + `requestUser`, `/refresh`, `/validate` (solo 204 → true), `/invalidate` (body `""` → true), `changeAuthApi` (nombre del original: `ChangeAuthApi`).
 - [x] **T2.5** (2026-11-23) `AuthError{error, errorType, message, refresh_token, raw}` (`errorType` = endpoint, `message` = `error_description`/`errorMessage`/`message`), `AuthOutcome` sealed (`Success`/`Failure`/`A2F`) para popups UI.
 - [x] **T2.6** (2026-11-23) Tests con fixtures offline: cadena Xbox/XSTS completa (orden de requests + bodies parseados con Gson, `=` escapado `=` → aserciones sobre JSON parseado, no string-contains), gates de refresh, A2F/verify/signout AZauth, Mojang offline/online/validate/204/changeAuthApi, round-trip `.vdb` de cuentas.
+- [x] **T2.7** (2026-12-07) **Device flow con client_id registrado (app Azure del usuario)**: el "futuro client_id" que T2.1 dejaba pendiente ya existe — `109e74bb-1224-4c1b-9413-c5da01eaaf31` (constante `DEVICE_FLOW_CLIENT_ID`; `config.clientId` remoto sigue sobrescribiendo ambos flows). `requestDeviceCode`/`pollDeviceCode` van a los endpoints AAD estándar (`login.microsoftonline.com/common/oauth2/v2.0/devicecode` y `/token`, sin `grant_type` en el primero); `authorizationUrl`/`exchangeCodeForToken`/refresh MSA conservan el client oficial `00000000402b5328` + login.live.com (flujo verificado con login real 2026-11-28). `refresh()` detecta el origen de la cuenta **sin estado extra** (esquema `AuthUser.Meta` compartido con Electron, no se toca): los refresh tokens de AAD son rechazados por oauth20_token.srf con `invalid_grant` → reintento único en el endpoint AAD con el client de device flow; cuentas MSA = 1 request (paridad). Tests: 3 nuevos (endpoints AAD + client Azure, polling con client del config, fallback AAD en `invalid_grant` + no-reintento con otros errores) → 145 tests core, 0 fallos. **Prerrequisito del usuario**: "Allow public client flows" habilitado en la app Azure (Authentication tab) — el endpoint devicecode devuelve AADSTS70002 hasta que se habilite (verificado 2026-12-07 con curl; el client SÍ es reconocido: no es AADSTS700016). LoginPanel sin cambios (el fallback navegador+pegar código ya existía para cuando el device flow falla).
 
 **Verificación Fase 2:**
 
-- [ ] Login Microsoft real con cuenta Xbox propia (flow completo, token guardado).  *(requiere cuenta del usuario; `gradlew :core:demo` no toca la red de auth — flow verificado con fixtures, pendiente de login real)*
+- [ ] Login Microsoft real con cuenta Xbox propia (flow completo, token guardado).  *(requiere cuenta del usuario; `gradlew :core:demo` no toca la red de auth — flow verificado con fixtures, pendiente de login real. Desde T2.7 el device flow usa la app Azure del usuario: falta habilitar "Allow public client flows" en Azure (AADSTS70002 verificado 2026-12-07) y probar el login completo)*
 - [x] (2026-11-23) `refresh` de una cuenta guardada tras cerrar sesión (expiración simulada): `refreshGateRefrescaSoloProfile` (expira en el futuro → 2 requests, profile+skin, nunca el endpoint de token) y `refreshTokenCuandoExpirado` (expirado → primer request `oauth20_token.srf` con `grant_type=refresh_token`).
 - [ ] Login offline (Mojang) + validación de nombre (>=3 chars, sin espacios) idéntico al original.  *(login offline verificado: tests + harness imprime uuid 32-hex `meta.online=false`; la validación de nombre vive en el renderer `login.js:84-100` — 'Su nombre debe tener mas de 3 caracteres.' / 'Su nombre no puede tener espacios.' → se porta en el panel login, T4.x)*
 - [ ] Login AZauth (con A2F si el server lo permite) + verify.  *(pendiente del server AZauth del usuario; flow verificado con fixtures: `pending`+`2fa`→A2F, `status error`→Failure, verify con access_token, signout, skin 404)*
