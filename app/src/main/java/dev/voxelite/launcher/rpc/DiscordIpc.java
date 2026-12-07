@@ -57,6 +57,11 @@ import dev.voxelite.launcher.core.log.Logger;
  * lectura, y el activity se convierte del formato de entrada camelCase al
  * formato wire del protocolo (`assets.large_image`, `timestamps.start`,
  * `instance:false`).
+ *
+ * Diagnóstico de entrega (2026-12-07): cada escritura al pipe se loguea con
+ * su duración (inicio + fin) y TODO frame del servidor también — antes el
+ * silencio impedía distinguir "Discord consumió el SET_ACTIVITY" de "la
+ * escritura quedó pendiente" (el probe mode 3 mostró writes pendientes 99+ s).
  */
 public final class DiscordIpc {
 
@@ -324,6 +329,11 @@ public final class DiscordIpc {
             if (!connected || invalidHandle(h)) {
                 continue; // sin conexión: se descarta (onReady reenvía al reconectar)
             }
+            // Diagnóstico de entrega (2026-12-07): el inicio Y la duración de
+            // cada escritura se loguean — así una escritura que queda PENDIENTE
+            // (Discord no consume el frame) se distingue del silencio de una
+            // escritura rápida OK. Antes solo se logueaba el caso lento.
+            log.log("Escribiendo frame al pipe Discord (" + frame.length + " bytes)");
             long startMs = System.currentTimeMillis();
             try {
                 writeFrame(h, frame);
@@ -333,6 +343,8 @@ public final class DiscordIpc {
                     // completó sola y la conexión sigue viva (no se cancela).
                     log.warn("WriteFile tardó " + (elapsedMs / 1000)
                         + " s (Discord consumió lento; la conexión sigue viva)");
+                } else {
+                    log.log("Frame escrito al pipe en " + elapsedMs + " ms");
                 }
             } catch (IOException e) {
                 log.warn("WriteFile falló: " + e.getMessage());
@@ -361,20 +373,25 @@ public final class DiscordIpc {
                     log.log("Discord cerró el pipe a mitad de frame (se reconectará en 15 s)");
                     break;
                 }
+                String payload = new String(body, StandardCharsets.UTF_8);
                 if (opcode == 3) {
                     // Paridad discord-rpc (transports/ipc.js:122-123): PING se
                     // responde con PONG, eco del payload. Inline y no por la
                     // cola: es una sonda de keep-alive y no debe encolar
                     // detrás de una escritura de actividad colgada.
                     writeFrame(h, buildFrame(4, body));
+                    log.log("PING de Discord recibido → PONG enviado");
                 }
-                String payload = new String(body, StandardCharsets.UTF_8);
+                // Diagnóstico de entrega (2026-12-07): TODO frame del servidor
+                // se loguea (truncado) — antes los no-reject se ignoraban en
+                // silencio y no había forma de ver acks/errores/PINGs de Discord.
+                log.log("Frame de Discord (op=" + opcode + ", len=" + length + "): "
+                    + truncate(payload, 160));
                 if (payload.contains("INVALID_CLIENT_ID") || payload.contains("NOT_AUTHORIZED")
                     || payload.contains("NOT_ACTIVE")) {
                     log.error("Discord rechazó la conexión: " + truncate(payload, 200));
                     break;
                 }
-                // Resto de dispatches (READY posterior, etc.): no afectan la presencia.
             } catch (IOException e) {
                 log.error("Error leyendo Discord IPC: " + e.getMessage());
                 break;
