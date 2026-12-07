@@ -1,5 +1,6 @@
 package dev.voxelite.launcher.update;
 
+import java.io.IOException;
 import java.io.InputStream;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -8,6 +9,7 @@ import java.net.http.HttpResponse;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.concurrent.TimeUnit;
 import java.util.function.BiConsumer;
 
 import com.google.gson.JsonElement;
@@ -27,7 +29,8 @@ import dev.voxelite.launcher.core.net.Http;
  * no-fatal: 404 (repo sin releases), rate limit, red caída o parse roto →
  * `null` (= sin actualización, seguir al gate de config), nunca cierra el
  * launcher. Asset elegido igual al original (`getLatestReleaseForOS`):
- * name contiene 'win' y termina en '.msi'.
+ * name contiene 'win32' y termina en '.msi' (X4: el original filtra con
+ * {@code includes('win32')}, no con un 'win' suelto).
  */
 public final class UpdateChecker {
 
@@ -86,7 +89,9 @@ public final class UpdateChecker {
                 }
                 JsonObject asset = element.getAsJsonObject();
                 String name = asset.has("name") ? asset.get("name").getAsString().toLowerCase() : "";
-                if (name.endsWith(".msi") && name.contains("win")) {
+                // X4: 'win32' exacto (paridad con el includes('win32') del
+                // original); un 'win' suelto podía elegir un MSI no-win32.
+                if (name.endsWith(".msi") && name.contains("win32")) {
                     url = asset.get("browser_download_url").getAsString();
                     break;
                 }
@@ -119,8 +124,30 @@ public final class UpdateChecker {
             }
         }
         Path log = dest.resolveSibling(dest.getFileName() + ".log");
-        Process process = new ProcessBuilder("cmd", "/c", "msiexec", "/i", dest.toString(),
+        // X4: ProcessBuilder directo a msiexec, sin `cmd /c`: el wrapper cmd
+        // re-parsea la línea de comandos en codepage OEM y el `ü` del path de
+        // %TEMP% (SantiAgüero) se corrompía → path roto. Con args separados
+        // Java arma la wide-command-line de CreateProcess sin re-parse.
+        Process process = new ProcessBuilder("msiexec", "/i", dest.toString(),
             "/passive", "/norestart", "/L*v", log.toString()).start();
-        process.waitFor();
+        try {
+            // X4: waitFor con timeout — un msiexec colgado no puede bloquear
+            // el splash para siempre; al expirar se mata y el caller sigue el
+            // arranque (contrato no-fatal del update).
+            if (!process.waitFor(10, TimeUnit.MINUTES)) {
+                process.destroyForcibly();
+                throw new IOException("msiexec timeout tras 10 minutos");
+            }
+        } finally {
+            // X4: cleanup de temporales — antes el .msi y el .log quedaban
+            // para siempre en %TEMP%; el cleanup nunca enmascara el resultado.
+            for (Path temp : new Path[] { dest, log }) {
+                try {
+                    Files.deleteIfExists(temp);
+                } catch (Exception ignored) {
+                    // ej. lock residual tras destroyForcibly; no fatal
+                }
+            }
+        }
     }
 }
