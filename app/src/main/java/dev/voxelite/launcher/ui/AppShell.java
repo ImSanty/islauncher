@@ -572,7 +572,13 @@ public final class AppShell {
     private String headTexture(String base64) {
         try {
             return SkinHead.createHeadTexture(base64);
-        } catch (IOException e) {
+        } catch (Exception e) {
+            // M5: SkinHead podía lanzar NPE (ImageIO.read null) e
+            // IllegalArgumentException (base64 inválido) — RuntimeExceptions
+            // que escapaban al worker en silencio. Con el catch ensanchado
+            // (defensa en profundidad; X6 ya las convierte en IOException),
+            // una skin rota devuelve null y el caller salta el setImage:
+            // queda la head default, como el fallback del original.
             return null;
         }
     }

@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
+import java.io.IOException;
 import java.io.InputStream;
 import java.util.Base64;
 
@@ -39,6 +40,19 @@ class SkinHeadTest {
         String dataUri = "data:image/png;base64," + Base64.getEncoder().encodeToString(fixturePng());
         String head = SkinHead.createHeadTexture(dataUri);
         assertTrue(head.startsWith("data:image/png;base64,"));
+    }
+
+    @Test
+    void base64InvalidoLanzaIOException() {
+        // X6: antes IllegalArgumentException (unchecked) escapaba del contrato
+        assertThrows(IOException.class, () -> SkinHead.createHeadTexture("no es base64!!!"));
+    }
+
+    @Test
+    void bytesNoImagenLanzaIOException() {
+        // X6: ImageIO.read devuelve null con bytes no-imagen → antes NPE
+        String data = Base64.getEncoder().encodeToString("esto no es una imagen".getBytes());
+        assertThrows(IOException.class, () -> SkinHead.createHeadTexture(data));
     }
 
     @Test

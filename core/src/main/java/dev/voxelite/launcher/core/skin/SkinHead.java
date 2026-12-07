@@ -3,6 +3,7 @@ package dev.voxelite.launcher.core.skin;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.util.Base64;
 
 import javax.imageio.ImageIO;
@@ -20,7 +21,7 @@ public final class SkinHead {
     }
 
     /** Acepta base64 raw, data URI, o URL http(s) de la skin. */
-    public static String createHeadTexture(String skin) throws java.io.IOException {
+    public static String createHeadTexture(String skin) throws IOException {
         byte[] png;
         String data = skin;
         if (data.startsWith("http")) {
@@ -29,9 +30,20 @@ public final class SkinHead {
         if (data.startsWith("data:image")) {
             data = data.substring(data.indexOf(',') + 1);
         }
-        png = Base64.getDecoder().decode(data);
+        try {
+            png = Base64.getDecoder().decode(data);
+        } catch (IllegalArgumentException e) {
+            // X6: un base64 inválido lanzaba IllegalArgumentException
+            // (unchecked) que escapaba del contrato `throws IOException`.
+            throw new IOException("base64 de skin inválido", e);
+        }
 
         BufferedImage src = ImageIO.read(new ByteArrayInputStream(png));
+        if (src == null) {
+            // X6: ImageIO.read devuelve null (no lanza) con bytes corruptos o
+            // no-imagen → el crop tiraba NPE en src.getWidth().
+            throw new IOException("bytes de skin no reconocidos como imagen");
+        }
         BufferedImage head = new BufferedImage(8, 8, BufferedImage.TYPE_INT_ARGB);
         int[][] regions = { { 8, 8 }, { 40, 8 } };
         for (int[] region : regions) {
