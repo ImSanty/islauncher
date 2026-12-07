@@ -8,7 +8,7 @@ import com.google.gson.annotations.SerializedName;
  * `online`: boolean true → Microsoft; string URL → AZauth; false → offline.
  */
 public record LauncherConfig(
-    String clientId,
+    @SerializedName("client_id") String clientId, // A3: contrato remoto en snake_case
     JsonElement online,
     boolean maintenance,
     @SerializedName("maintenance_message") String maintenanceMessage,
