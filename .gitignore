@@ -26,3 +26,6 @@ bin/
 
 # Logs de verificación E2E en la raíz (e2e-*.log, run-manual.log)
 *.log
+
+# Screenshots del orquestador E2E (tools/e2e.sh → tools/shotwin.ps1)
+e2e-shots/
