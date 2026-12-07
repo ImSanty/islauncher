@@ -598,37 +598,116 @@ a pedido del usuario; el módulo app no tiene infraestructura de tests.
     CoInitializeEx corregido: 2 = COINIT_APARTMENTTHREADED (STA, correcto para ITaskbarList3; el
     comentario decía MTA). Verify EN VIVO pendiente — a pedido del usuario.
 
-### Batch 2 — minors
+### Batch 2 — minors — ✅ EJECUTADO 2026-12-07
 
-17. **V2/V3/V4/V5** — SettingsPanel: I/O de DB fuera del hilo FX (attach 313-321); quitar el
+Verificación del batch: `:core:test --rerun` verde (127 tests, 0 fallos) + `:app:compileJava` OK
+(2026-12-07). Pendientes de decisión/verify del usuario: naming de los release assets en X4
+(filtro `win32` vs defaults de jpackage y del original Electron) y verify EN VIVO de X2/M3. El
+módulo app sigue sin infraestructura de tests (hallazgo #3; queda para T7.2 TestFX).
+
+17. **V2/V3/V4/V5** ✅ 2026-12-07 — SettingsPanel: I/O de DB fuera del hilo FX (attach 313-321); quitar el
     runLater muerto de HomePanel 264-275; slider de RAM commitea una vez por drag (`onChange`,
     como el original); inputs de texto commitean en blur/Enter (no por tecla).
-18. **V7** — LoginPanel 318-321: rama A2F en startA2f (como startAzauth 289-294).
-19. **X4** — UpdateChecker 122-124: ProcessBuilder directo a msiexec (sin `cmd /c`), timeout en
+    → d2b50d4. I/O de DB de SettingsPanel movido fuera del hilo FX (attach), runLater muerto de
+    HomePanel eliminado, slider de RAM commitea una vez por drag (onChange, paridad del original)
+    y los inputs de texto commitean en blur/Enter en vez de por tecla.
+18. **V7** ✅ 2026-12-07 — LoginPanel 318-321: rama A2F en startA2f (como startAzauth 289-294).
+    → 7958ad0. Rama A2F en startA2f (paridad con startAzauth): el server re-challengeando 2FA
+    durante el envío del código ya no lanza ClassCastException en el worker — se cierra el popup y
+    se queda en la tab A2F para reintentar. Literal `Erreur` verificado contra el original
+    (login.js:195).
+19. **X4** ✅ 2026-12-07 — UpdateChecker 122-124: ProcessBuilder directo a msiexec (sin `cmd /c`), timeout en
     waitFor, cleanup de temp en finally; filtro `win32` (88-89).
-20. **X5** — Logger: un solo canal de salida + swap atómico de sinks (38-48).
-21. **X6 + M5** — SkinHead: null-check post-`ImageIO.read` + manejar base64 inválido; headTexture
+    → 31011ea. msiexec vía ProcessBuilder directo (sin `cmd /c`: el wrapper OEM corrompía el `ü`
+    de %TEMP%), waitFor con timeout y cleanup del temp en finally; el filtro de release assets
+    exige `win32` en el nombre. ⚠ DECISIÓN del usuario pendiente: el MSI default de jpackage
+    (`VoxeliteLauncher-1.0.msi`) y el asset del original Electron (`VoxeliteLauncher-win-x64.exe`)
+    no matchean el filtro — hay que decidir el naming de los assets de release.
+20. **X5** ✅ 2026-12-07 — Logger: un solo canal de salida + swap atómico de sinks (38-48).
+    → f01c352. Un solo canal de salida (la consola ANSI es el sink por defecto; sin println
+    incondicional ni sink plain estático en paralelo) + swap atómico de sinks con listas
+    inmutables.
+21. **X6 + M5** ✅ 2026-12-07 — SkinHead: null-check post-`ImageIO.read` + manejar base64 inválido; headTexture
     (AppShell 606-612) catchea Exception (defensa en profundidad; el ítem 3 ya la amortigua).
-22. **X7** — StatusServer: cap de length del varint, favicon null-safe, unificar readVarint.
-23. **X8** — Presence: lowercase en describePage; startTimestamp inicializado al cargar la clase y
+    → 017299a. Base64 inválido y bytes no-imagen salen como IOException declarada (antes se
+    filtraba IllegalArgumentException de Base64.getDecoder / IOException sin mensaje de
+    ImageIO.read); headTexture catchea Exception como defensa en profundidad.
+22. **X7** ✅ 2026-12-07 — StatusServer: cap de length del varint, favicon null-safe, unificar readVarint.
+    → 1ddc871. Cap de longitud de packet/JSON (MAX_PAYLOAD 2^21-1, límite VarInt del protocolo
+    MC: antes un length negativo por overflow se interpretaba como EOF/loop), favicon null-safe y
+    lectura de VarInt unificada en un solo helper.
+23. **X8** ✅ 2026-12-07 — Presence: lowercase en describePage; startTimestamp inicializado al cargar la clase y
     siempre presente; null limpia nombre/instancia; change-checks en setters.
-24. **M1** — AppShell: `statusToken`/`statusGuard` → volatile + incremento atómico (AtomicInteger).
-25. **M2** — createPanels (350-367): try/catch → error visible en vez de ventana en blanco.
-26. **M3** — llamadas a presence (392, 550) vía runLater o DiscordIpc sincronizado (ítem 4).
-27. **M4** — overlay Canvas: escuchar `heightProperty` también (281).
-28. **C5** — DebugWindow: remover el sink al ocultar/cerrar (o ring-buffer + flag de visibilidad).
-29. **C6** — ConsoleUi: `meta` → ConcurrentHashMap (o sincronizado); hooks → volatile.
-30. **X9** — e2e.sh:100: taskkill por PID, no por imagen.
-31. **V6** ⚠ — DECISIÓN del usuario: defaults screen_size 1920x1080 (original
+    → cd7d675. Paridad semántica con presence.js: describePage compara en minúsculas
+    (Locale.ROOT; el label muestra la página original), startTimestamp se inicializa al cargar la
+    clase y siempre está presente, null limpia nombre/instancia y los setters tienen
+    change-checks (no se emite actividad idéntica).
+24. **M1** ✅ 2026-12-07 — AppShell: `statusToken`/`statusGuard` → volatile + incremento atómico (AtomicInteger).
+    → f95d24d. statusToken pasa a AtomicInteger (incrementAndGet en vez de `++statusToken`, que no
+    era atómico y se llamaba desde FX y desde workers) y statusGuard a volatile — un status
+    tardío ya no puede pisar a uno nuevo.
+25. **M2** ✅ 2026-12-07 — createPanels (350-367): try/catch → error visible en vez de ventana en blanco.
+    → bf23a7d. createPanels con try/catch(Throwable): un build() de panel que lanzaba moría en el
+    hilo FX (solo stderr) dejando la ventana en blanco; ahora se muestra el error en la UI.
+26. **M3** ✅ 2026-12-07 — llamadas a presence (392, 550) vía runLater o DiscordIpc sincronizado (ítem 4).
+    → 328f0ee. Presence sincronizado internamente: setters, push y onReady (handleReady) van
+    synchronized bajo el mismo lock; las llamadas de la UI van vía runLater — ya no hay carrera
+    FX↔worker sobre el estado de la presencia.
+27. **M4** ✅ 2026-12-07 — overlay Canvas: escuchar `heightProperty` también (281).
+    → cac3f8a. El overlay de fondo del Canvas escucha heightProperty además de widthProperty; un
+    resize que cambiaba solo la altura dejaba el canvas estirado.
+28. **C5** ✅ 2026-12-07 — DebugWindow: remover el sink al ocultar/cerrar (o ring-buffer + flag de visibilidad).
+    → 7b062a8. Ring buffer acotado (1000 líneas) + flag de visibilidad: el sink de Logger se
+    registra una vez (constructor) y nunca se remueve (Logger es estático, no tiene removeSink),
+    pero con la ventana oculta los logs solo entran al Deque (sin runLater ni Labels — antes cada
+    emit generaba un Label sin límite); al mostrar se vuelca el buffer como fuente de verdad; el
+    timestamp se formatea en el emit, no en el procesado FX.
+29. **C6** ✅ 2026-12-07 — ConsoleUi: `meta` → ConcurrentHashMap (o sincronizado); hooks → volatile.
+    → fbcda7f. meta pasa a ConcurrentHashMap (LinkedHashMap mutado desde workers vía state() y
+    leído desde FX sin sincronización; los consumers usan claves fijas, el orden no importa) y los
+    hooks a volatile con snapshot local — el check-then-act contra clearHooks() podía leer null en
+    la segunda lectura (NPE).
+30. **X9** ✅ 2026-12-07 — e2e.sh:100: taskkill por PID, no por imagen.
+    → 20d3080. El cleanup final descubre los PIDs de las JVM del run filtrando Win32_Process por
+    command line (main class LauncherApp — la app es fork-eada por el daemon de Gradle, el `$!`
+    de gradlew no es su ancestro) y mata solo esos; antes `taskkill //F //IM java.exe` mataba TODO
+    java.exe de la máquina (daemon de Gradle, IDE, otros proyectos).
+31. **V6** ⚠ ✅ 2026-12-07 — DECISIÓN del usuario: defaults screen_size 1920x1080 (original
     `settings.js:267-270`) vs 1280/720 del port (SettingsPanel 534-538). Es dato de seed, no
     esquema; el seed actual siembra 1280/720.
-32. **V8** — firstNonWhitelist (LoginPanel 363-370): exigir `whitelistActive == false` (paridad
+    → d1d09c4. Decisión del usuario: "1920x1080 (paridad)". El fallback de screen_size cuando
+    falta en el config remoto pasa a 1920/1080 (settings.js:267-270); el seed (LauncherContext)
+    y el reset de SettingsPanel siguen en 1280/720.
+32. **V8** ✅ 2026-12-07 — firstNonWhitelist (LoginPanel 363-370): exigir `whitelistActive == false` (paridad
     `home.js:330,347`).
-33. **L7/L8/L10/L11/L12/L13** — menores del launch engine según el detalle de arriba. ⚠ L11
+    → 9b55cd5. Se exige `whitelistActive == false` explícito (Boolean.FALSE.equals) en vez de
+    `!Boolean.TRUE.equals` que también aceptaba null — el original usa `== false` (null/undefined
+    no matchean). El método es compartido por LoginPanel, HomePanel (2 sitios) y SettingsPanel:
+    los cuatro flujos de fallback quedan alineados.
+33. **L7/L8/L10/L11/L12/L13** ✅ 2026-12-07 — menores del launch engine según el detalle de arriba. ⚠ L11
     (CFILE re-serializar compacto) toca bytes que lee el launcher Electron → mismo JSON
     semántico, pero verificar que Electron siga parseando igual.
-34. **Repo hygiene** — `.gitignore`: `bin/`, logs e2e/run-manual (hallazgo propio #1); índice de
+    → ab4e3df. L7: writeVersionJson ya no traga errores (throws IOException — el original SÍ
+    propaga mkdirSync/cpSync en forge.js/index.js; antes la versión modded quedaba sin
+    <id>.jar/json y el launch crasheaba sin causa visible). L8: checkBundle espera la terminación
+    real del pool (`while !awaitTermination`, paridad Promise.all; antes el boolean se ignoraba →
+    pool leak + ConcurrentModification) con shutdownNow + re-interrupt en InterruptedException.
+    L10: sustitución de placeholders solo con valor no-vacío (paridad del loop truthy
+    `if (placeholderMap[arg])` de Minecraft-Arguments.js:88-99). L11: CFILE re-serializado
+    compacto sin escape HTML (Utils.COMPACT = disableHtmlEscaping sobre JsonParser.parseString del
+    raw/dataText — paridad con JSON.stringify(data)/JSON.stringify(this.json), preserva campos
+    desconocidos y orden de claves; Libraries conserva el fallback al modelo tipado si raw==null).
+    ⚠ Verificado: mismo JSON semántico (AssetsTest/LibrariesTest actualizados a equivalencia
+    parseada + compactitud; cualquier parser JSON — incluido el de Electron — lee lo mismo).
+    L12/L13: documentadas como divergencias benignas intencionales (comment-only, el plan las
+    etiqueta "divergencia benigna/más robusto"): el port no aborta el launch por index de assets
+    ausente ni por loaderJson sin mainClass — alinearse con el original empeoraría el port.
+34. **Repo hygiene** ✅ 2026-12-07 — `.gitignore`: `bin/`, logs e2e/run-manual (hallazgo propio #1); índice de
     PLAN.md (#2) cuando se retomen las fases.
+    → 378f59f. `bin/` y `*.log` ya estaban cubiertos desde 25f6c07 (verificado con git
+    check-ignore); se agregó `e2e-shots/` (screenshots generados por tools/e2e.sh vía shotwin.ps1,
+    nunca se commitean). El índice de PLAN.md (hallazgo #2) queda diferido según el propio plan:
+    "cuando se retome el trabajo de fases (no bloquea esta reparación)".
 
 ### Batch 3 — deuda estructural (no bloquea; orden sugerido)
 
