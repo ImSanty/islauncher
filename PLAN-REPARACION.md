@@ -709,19 +709,77 @@ módulo app sigue sin infraestructura de tests (hallazgo #3; queda para T7.2 Tes
     nunca se commitean). El índice de PLAN.md (hallazgo #2) queda diferido según el propio plan:
     "cuando se retome el trabajo de fases (no bloquea esta reparación)".
 
-### Batch 3 — deuda estructural (no bloquea; orden sugerido)
+### Batch 3 — deuda estructural (no bloquea; orden sugerido) — ✅ EJECUTADO 2026-12-07
 
-35. **M6** — mover E2eSeed/E2eDump/harness E2E fuera del sourceset main (o excluir del jar).
-36. build.gradle: `iconPath` absoluto (`rootDir`) — el trap ya ocurrió una vez (e339373); CI: job
+Verificación del batch: `:core:test --rerun` verde (142 tests, 0 fallos) + `:app:compileJava` +
+`:app:e2eClasses` OK (2026-12-07). Pendientes de decisión/verify del usuario (carry-over de Batch 2):
+naming de los release assets en X4 (filtro `win32` vs defaults de jpackage y del original Electron)
+y verify EN VIVO de X2/M3. El módulo app sigue sin infraestructura de tests (hallazgo #3; queda para
+T7.2 TestFX — DiscordIpc/UpdateChecker/TaskbarProgress de #4 dependen de eso); el índice de PLAN.md
+(hallazgo #2) queda diferido según el propio plan.
+
+35. **M6** ✅ 2026-12-07 — mover E2eSeed/E2eDump/harness E2E fuera del sourceset main (o excluir del jar).
+    → 12460b7. Nuevo sourceset `e2e` (app/src/e2e/java): E2eSeed/E2eDump git-mv + E2eHarness
+    extraído de AppShell (runE2e/e2eRun1/e2eRun2/robot/clickFX/shotWin/panelVisible/storedLauncher/
+    storedAcc, bodies verbatim, acceso package-private al shell); AppShell conserva solo e2eMarker/
+    ui() y carga el harness por reflexión cuando -Dapp.e2e está seteada (en producción la property
+    nunca se setea; sin clases e2e loguea y continúa). build.gradle: sourceSets.e2e (classpath
+    main.output) + check dependsOn e2eClasses (CI atrapa errores de compilación del harness) +
+    e2eSeed/e2eDump classpath += e2e.output + run -PappE2e += e2e.output. Verificado:
+    :app:e2eClasses/:app:compileJava/:core:test verdes; app.jar SIN entradas E2e*/tools (77 files).
+36. ✅ 2026-12-07 — build.gradle: `iconPath` absoluto (`rootDir`) — el trap ya ocurrió una vez (e339373); CI: job
     opcional con WiX para `jpackageMsi`/`jpackageExe` (el artefacto de release real no se prueba
     en CI).
-37. LauncherContext: `newCachedThreadPool` (59) → pool acotado nombrado; consolidar los 3
+    → 787e7d6. iconPath ABSOLUTO vía rootDir en app/build.gradle (jpackage resolvía --icon contra
+    el CWD del daemon Gradle); jlinkRuntime con module-path SOLO de jars JavaFX (jlink 21.0.11+
+    rechaza automatic modules: core/app/gson/jna no son modulares y viajan en el --input de
+    jpackage); runJpackage idempotente (forceDelete del artefacto previo del mismo tipo —
+    jpackage no sobreescribe destino y el .exe del app-image es READ-ONLY); CI: job opcional
+    build-windows-msi-exe (workflow_dispatch) con WiX 3.14 desde binarios pinneados del release
+    oficial — el artefacto de release real ya se prueba en CI. Verificado LOCAL: jpackageAppImage
+    x2 (idempotente, imagen completa exe+app+runtime 95M), jpackageMsi (55MB) y jpackageExe (56MB)
+    con WiX 3.14 local en PATH.
+37. ✅ 2026-12-07 — LauncherContext: `newCachedThreadPool` (59) → pool acotado nombrado; consolidar los 3
     HttpClient estáticos (Http/JdkHttpTransport/UpdateChecker); `new Gson()` por llamada en
     VdbDatabase → GSON estático.
-38. Extraer de AppShell (1452 líneas): StatusSession+polling a clase propia; helpers
+    → 7cb5eb2. Pool acotado: newFixedThreadPool(16) + namedDaemonFactory con contador (threads
+    "launcher-worker-N" / "launcher-scheduler-N", daemon — antes cada ráfaga disparaba threads
+    ilimitados y TODOS se llamaban igual, indistinguibles en un dump); exec() sigue fire-and-forget
+    (nada espera resultado de un worker → sin deadlock por anidamiento con pool acotado); el
+    scheduler ya estaba acotado (2), solo se le mejora el nombre. HttpClient consolidado: los 3
+    estáticos idénticos (connectTimeout 10s + followRedirects NORMAL) son ahora UNA instancia vía
+    Http.client() (thread-safe, se comparte por diseño); Downloader queda fuera (client de
+    instancia con config propia). VdbDatabase: new Gson() por llamada (path caliente del .vdb,
+    serializaciones bajo lock) → GSON estático. Verificado: :core:test 127/127 + :app:compileJava
+    + :app:e2eClasses verdes.
+38. ✅ 2026-12-07 — Extraer de AppShell (1452 líneas): StatusSession+polling a clase propia; helpers
     obj/str/intOrNull/doubleOrNull duplicados en los 3 paneles → utilidad común; `startGame()`
     ~250 líneas (HomePanel 583-835) → descomponer; `initResolution` dead code.
-39. Tests: módulo app con 0 tests (hallazgo #3; T7.2 TestFX lo cubre a posteriori); coverage
+    → bfa2bf2. StatusPoller (clase nueva, package ui) con setStatus/setStatusTarget/pollCycle/
+    refreshUI/choose*/apply* + Snapshot/StatusSession + los 5 refs UI, bodies verbatim (misma
+    semántica M1/C4); AppShell queda con 3 delegates finos (firma pública intacta — los llama
+    HomePanel cross-package) y el estado write-only currentSession desaparece; JsonUtil (panels)
+    dedup de obj/ensureObj/str/intOrNull/longOrNull/doubleOrNull×2 con bodies verbatim (call sites
+    intactos vía import estático; las 2 variantes de doubleOrNull conviven — resolución por aridad);
+    startGame() ~250→~50 líneas: resetDownloadProgress/buildLaunchOptions(6 params)/
+    showStartingUi/newLaunchListener(closeLauncher) bodies verbatim dedenteados; initResolution
+    dead code fuera de SettingsPanel. AppShell 1272→912 líneas. Verificado: :core:test 127/127 +
+    :app:compileJava + :app:e2eClasses verdes; greps de leftovers en 0.
+39. ✅ 2026-12-07 — Tests: módulo app con 0 tests (hallazgo #3; T7.2 TestFX lo cubre a posteriori); coverage
     gaps de core (StatusServer/ExternalStatus/Logger/DiscordIpc/UpdateChecker/TaskbarProgress —
     #4); tests que exigen los arreglos: concurrencia VdbDatabase (5), forma-objeto error XBL
     (14), client_id mapeado (15), dedupe classpath (9).
+    → 6832be2. Auditoría del hallazgo #4: los fixes 5/9/14/15 ya tienen tests (VdbDatabaseTest +50
+    @9be846e, ArgumentsTest +23 @7df5463, MicrosoftAuthTest +41 @85b28a2, LauncherConfigTest +38
+    @74f519e); StatusServerTest (X7: varint round-trip + servidor hostil) y LoggerTest (X5: canal
+    único + swap atómico de sinks) existen con sustancia; DiscordIpc/UpdateChecker/TaskbarProgress
+    son del módulo app, que no tiene infra de tests — quedan para T7.2 TestFX según el plan
+    (línea 606). Nuevo: ExternalStatusTest (15 tests) con seam behavior-preserving en
+    ExternalStatus — parse(body)/address(ip,port) extraídos package-private (fetch conserva el
+    mismo contrato: parseo mcstatus + fallback de icon mcsrvstat + normalización no-negativa;
+    bodies verbatim). Cobertura: address ip:port solo si port!=25565, icon raw→data-URI /
+    ya-URI no se toca / no-primitivo se ignora, latency forma número y objeto con precedencia
+    median>average>mean>min>max + negativos→null, players online>connected>sample.size +
+    negativos→null, online solo booleano, payload vacío = offline, jsonInválido lanza (fetch lo
+    captura → sigue al fallback). Verificado: :core:test --rerun 142/142 (127+15) +
+    :app:compileJava verdes.
