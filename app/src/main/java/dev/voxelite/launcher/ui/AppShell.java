@@ -252,6 +252,11 @@ public final class AppShell {
         overlay.heightProperty().bind(bg.heightProperty());
         bg.getChildren().add(overlay);
         overlay.widthProperty().addListener((obs, o, n) -> paintOverlay(overlay, bg.getWidth(), bg.getHeight()));
+        // M4: también height — un resize que cambia solo la altura dejaba el
+        // gradiente/stale (estirado) hasta el próximo cambio de width.
+        // paintOverlay es idempotente (clearRect + repintado), el doble
+        // disparo cuando cambian ambas dimensiones es inocuo.
+        overlay.heightProperty().addListener((obs, o, n) -> paintOverlay(overlay, bg.getWidth(), bg.getHeight()));
         paintOverlay(overlay, 1280, 720);
         return bg;
     }
