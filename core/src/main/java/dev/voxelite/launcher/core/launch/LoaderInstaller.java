@@ -58,7 +58,7 @@ final class LoaderInstaller {
                     return new InstallRes(null, "Loader " + ctx.type() + " not found");
             }
         } catch (Exception e) {
-            return new InstallRes(null, e.getMessage());
+            return new InstallRes(null, Utils.errMsg(e)); // L2: mensaje nunca null
         }
     }
 
@@ -137,6 +137,11 @@ final class LoaderInstaller {
             return new InstallRes(null, json.error());
         }
         JsonObject j = json.json();
+        if (j == null) {
+            // L2: guard defensivo — downloadJson ya no puede devolver
+            // (null, null); si lo hiciera, NUNCA se lanza vanilla en su lugar.
+            return new InstallRes(null, Utils.UNKNOWN_ERROR);
+        }
         if (j.has("id")) {
             writeVersionJson(j, j.get("id").getAsString());
         }

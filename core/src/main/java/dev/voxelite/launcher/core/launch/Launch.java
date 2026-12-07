@@ -58,7 +58,7 @@ public final class Launch {
         try {
             data = downloadGame(options);
         } catch (Exception e) {
-            listener.error(e.getMessage());
+            listener.error(Utils.errMsg(e)); // L2: mensaje nunca null
             return;
         }
         if (data == null) {
@@ -82,7 +82,7 @@ public final class Launch {
         try {
             Files.createDirectories(Path.of(logs));
         } catch (Exception e) {
-            listener.error(e.getMessage());
+            listener.error(Utils.errMsg(e)); // L2: mensaje nunca null
             return;
         }
 
@@ -102,7 +102,7 @@ public final class Launch {
             int code = process.waitFor();
             listener.close(code);
         } catch (Exception e) {
-            listener.error(e.getMessage());
+            listener.error(Utils.errMsg(e)); // L2: mensaje nunca null
         }
     }
 
@@ -165,7 +165,7 @@ public final class Launch {
             gameAssetsOther = libraries.getAssetsOthers(options.url);
             gameAssets = new Assets(options, getter).getAssets(json);
         } catch (Exception e) {
-            listener.error(e.getMessage());
+            listener.error(Utils.errMsg(e)); // L2: mensaje nunca null
             return null;
         }
 
@@ -236,6 +236,11 @@ public final class Launch {
         List<DownloadFile> resolvedJavaFiles = resolve(gameJava.files(), options);
 
         if (options.loader.enable()) {
+            // L1: `error()` se omite a propósito — el canal unificado de errores
+            // del loader es InstallRes.error/excepción y se emite UNA sola vez
+            // abajo (reenviarlo duplicaría el mensaje en la UI). El original
+            // tampoco reenviaba 'error' desde el loader: emit sin listener →
+            // throw → reject → install aborta.
             Loader loader = new Loader(options, getter, new Downloader(), new LoaderListener() {
                 @Override
                 public void extract(String element) {
@@ -259,8 +264,10 @@ public final class Launch {
             });
             String loaderJava = options.java.path() != null ? options.java.path() : gameJava.path();
             LoaderInstaller.InstallRes res = loader.GetLoader(version, loaderJava);
-            if (res.error() != null) {
-                listener.error(res.error());
+            if (res.error() != null || res.json() == null) {
+                // L2: ni (error, json) null pueden colar — un loader roto NUNCA
+                // lanza vanilla en su lugar (verify del plan de reparación).
+                listener.error(res.error() != null ? res.error() : Utils.UNKNOWN_ERROR);
                 return null;
             }
             loaderJson = res.json();

@@ -155,8 +155,9 @@ final class ForgePatcher {
                     lastError = msg;
                 }
             } catch (Exception e) {
-                listener.error(e.getMessage());
-                lastError = e.getMessage();
+                String msg = Utils.errMsg(e); // L2: mensaje nunca null
+                listener.error(msg);
+                lastError = msg;
             }
         }
         return lastError;

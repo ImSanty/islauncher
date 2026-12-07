@@ -35,7 +35,12 @@ public final class Forge extends ForgeFamily {
         return false;
     }
 
-    /** Forge emite `Library <name> not found` y continúa (no aborta). */
+    /**
+     * Forge usa el default `Library <name> not found` (null → lo arma la
+     * familia) y ABORTA el install, igual que el original: el `emit('error')`
+     * sin listener de forge.js:291 lanza → reject; el `continue` literal es
+     * inalcanzable.
+     */
     @Override
     protected String notFoundMessage(String name) {
         return null;

@@ -30,6 +30,18 @@ public final class Utils {
     public static final Map<String, String> MOJANG_OS_MAP = Map.of(
         "win32", "windows", "darwin", "osx", "linux", "linux");
 
+    /**
+     * L2 (plan de reparación): el mensaje de error NUNCA es null — fallback
+     * final cuando la excepción no trae mensaje (p.ej. `new RuntimeException()`).
+     */
+    public static final String UNKNOWN_ERROR = "Error desconocido";
+
+    /** Mensaje de la excepción garantizado no-null/no-blank; si no, {@link #UNKNOWN_ERROR}. */
+    public static String errMsg(Throwable t) {
+        String m = t != null ? t.getMessage() : null;
+        return m != null && !m.isBlank() ? m : UNKNOWN_ERROR;
+    }
+
     public record LibPath(String path, String name, String version) {}
 
     /**

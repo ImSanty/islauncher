@@ -211,4 +211,38 @@ class LaunchTest {
         assertEquals(List.of("Authenticator not found"), rec.errors);
         assertEquals(-2, rec.closeCode, "sin spawn");
     }
+
+    @Test
+    void loaderRotoNoLanzaVanillaEmiteMensaje(@TempDir Path root) {
+        // L1/L2 verify del plan: loader roto a propósito (meta.fabricmc.net
+        // lanza RuntimeException SIN mensaje) → el install falla con el
+        // fallback `fetchErrorFallback` y el juego NO lanza vanilla en su
+        // lugar (antes: (null, null) colaba → spawn vanilla → close(1)).
+        LaunchOptions o = new LaunchOptions();
+        o.path = fwd(root);
+        o.version = "1.20.5";
+        o.authenticator = AUTH;
+        o.url = base + "/assets.json";
+        o.downloadFileMultiple = 1;
+        o.java = new LaunchOptions.JavaOptions(
+            System.getProperty("java.home") + "/bin/java", null, "jre");
+        o.loader = new LaunchOptions.LoaderConfig("loader", "fabric", "latest", true);
+
+        VersionResolver.Getter broken = url -> {
+            if (url.contains("meta.fabricmc.net")) {
+                throw new RuntimeException(); // getMessage() == null
+            }
+            return getter().get(url);
+        };
+
+        Recorder rec = new Recorder();
+        new Launch(broken, rec).launch(o);
+
+        assertEquals(1, rec.errors.size(), rec.errors.toString());
+        assertNotNull(rec.errors.get(0), "el mensaje de error nunca es null");
+        assertEquals("An error occurred while fetching Fabric JSON", rec.errors.get(0));
+        assertEquals(-2, rec.closeCode, "un loader roto nunca lanza vanilla en su lugar");
+        assertTrue(rec.data.stream().noneMatch(l -> l.startsWith("Launching with arguments")),
+            "sin spawn del juego");
+    }
 }

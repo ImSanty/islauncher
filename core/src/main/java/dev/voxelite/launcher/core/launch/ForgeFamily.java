@@ -60,7 +60,13 @@ abstract class ForgeFamily {
     /** NeoForge salta cualquier lib con `rules`; Forge evalúa `skipLibrary`. */
     protected abstract boolean rulesStrict();
 
-    /** NeoForge devuelve `Impossible to download <name>`; Forge emite `Library <name> not found` y sigue. */
+    /**
+     * NeoForge devuelve `Impossible to download <name>`; Forge usa
+     * `Library <name> not found` (null → el default de la familia). Ambos
+     * ABORTAN el install: en el original `emit('error')` sin listener lanza
+     * (Node EventEmitter) → la promesa rechaza — el `continue` literal de
+     * forge.js:294 es inalcanzable.
+     */
     protected abstract String notFoundMessage(String name);
 
     protected abstract String invalidInstallerMessage();
@@ -374,13 +380,14 @@ abstract class ForgeFamily {
                 if (url == null) {
                     listener.check(checkCount++, libraries.size(), "libraries");
                     String msg = notFoundMessage(libInfo.name());
-                    if (msg != null) {
-                        // NeoForge aborta; Forge (msg==null) solo emite
-                        listener.error(msg);
-                        return new LibsRes(libraries, msg);
+                    if (msg == null) {
+                        msg = "Library " + libInfo.name() + " not found";
                     }
-                    listener.error("Library " + libInfo.name() + " not found");
-                    continue;
+                    // L1/L2: Forge y NeoForge abortan igual que el original
+                    // (emit('error') sin listener → throw → reject → install
+                    // falla; el `continue` de forge.js es inalcanzable).
+                    listener.error(msg);
+                    return new LibsRes(libraries, msg);
                 }
                 downloadList.add(new DownloadFile(null, fileSize, libFilePath, null, url,
                     null, libFolder, libInfo.name()));
@@ -389,6 +396,10 @@ abstract class ForgeFamily {
         }
 
         if (!downloadList.isEmpty()) {
+            // L1/L2: el original aborta — el downloader emite 'error' sin
+            // listener → throw → Promise.all(workers) rechaza → el install
+            // falla. Se captura el primer error y aborta la instalación.
+            String[] firstError = new String[1];
             downloader.setListener(new Downloader.Listener() {
                 @Override
                 public void progress(long downloaded, long size, String element) {
@@ -405,9 +416,15 @@ abstract class ForgeFamily {
 
                 @Override
                 public void error(String message) {
+                    if (firstError[0] == null) {
+                        firstError[0] = message;
+                    }
                 }
             });
             downloader.downloadFileMultiple(downloadList, totalSize, ctx.downloadFileMultiple(), 10_000);
+            if (firstError[0] != null) {
+                return new LibsRes(libraries, firstError[0]);
+            }
         }
         return new LibsRes(libraries, null);
     }

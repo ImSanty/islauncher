@@ -216,4 +216,17 @@ class FabricTest {
             "-Dsep=" + sep), args.jvm());
         assertEquals(List.of(), args.game());
     }
+
+    @Test
+    void catchExternoSinMensajeUsaFetchErrorFallback(@TempDir Path root) {
+        // L2: el catch externo de downloadJson con excepción sin mensaje
+        // (`new RuntimeException()`) usa fetchErrorFallback — nunca (null, null).
+        VersionResolver.Getter broken = url -> {
+            throw new RuntimeException();
+        };
+        Fabric fabric = new Fabric(ctx(root, "latest"), broken, new Downloader());
+        FabricFamily.JsonRes res = fabric.downloadJson(loaderData());
+        assertEquals("An error occurred while fetching Fabric JSON", res.error());
+        assertNull(res.json());
+    }
 }

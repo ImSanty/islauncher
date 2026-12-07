@@ -118,4 +118,13 @@ class UtilsTest {
         assertEquals("a9993e364706816aba3e25717850c26c9cd0d89d", Utils.getFileHash(f));
         Files.delete(f);
     }
+
+    @Test
+    void errMsgNuncaNullNiBlank() {
+        // L2: el mensaje de error del launch engine nunca es null
+        assertEquals("Error desconocido", Utils.errMsg(new RuntimeException()));
+        assertEquals("Error desconocido", Utils.errMsg(new RuntimeException("   ")));
+        assertEquals("Error desconocido", Utils.errMsg(null));
+        assertEquals("boom", Utils.errMsg(new java.io.IOException("boom")));
+    }
 }

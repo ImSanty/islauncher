@@ -70,7 +70,7 @@ public final class VersionResolver {
             // linux-arm: Minecraft-Lwjgl-Native.ProcessJson (T3.4) — noop en windows
             return new Ok(matched, json, version);
         } catch (Exception e) {
-            return new Err(e.getMessage());
+            return new Err(Utils.errMsg(e)); // L2: mensaje nunca null
         }
     }
 }

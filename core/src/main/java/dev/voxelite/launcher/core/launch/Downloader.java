@@ -98,7 +98,7 @@ public final class Downloader {
             }
         } catch (Exception e) {
             Files.deleteIfExists(filePath);
-            listener.error(e.getMessage());
+            listener.error(Utils.errMsg(e)); // L2: mensaje nunca null
             throw e;
         }
     }
@@ -189,7 +189,7 @@ public final class Downloader {
                     } catch (IOException ignored) {
                         // el original ignora el unlink fallido
                     }
-                    emitError(e.getMessage());
+                    emitError(Utils.errMsg(e)); // L2: mensaje nunca null
                 }
             }
         };

@@ -361,14 +361,17 @@ class ForgeTest {
         assertTrue(Files.exists(Path.of(libPath)));
         assertEquals("own", Files.readString(Path.of(libPath)));
 
-        // lib sin artifact y sin mirror real → `Library <name> not found` y sigue
+        // lib sin artifact y sin mirror real → `Library <name> not found` y
+        // ABORTA (L1/L2: el original hace emit('error') sin listener → throw →
+        // reject → el install falla; el `continue` literal de forge.js:294 es
+        // inalcanzable — Forge nunca "siguió" ante una lib faltante).
         Forge forge2 = new Forge(ctx(root, "1.20.5", BUILD), getter(), new Downloader());
         Recorder rec2 = new Recorder();
         forge2.setListener(rec2);
         JsonObject ghost = com.google.gson.JsonParser.parseString(
             "{\"libraries\":[{\"name\":\"org.own2:lib:1.0\"}]}").getAsJsonObject();
         ForgeFamily.LibsRes res2 = forge2.downloadLibraries(null, ghost, true);
-        assertNull(res2.error(), "Forge no aborta, solo emite");
+        assertEquals("Library lib-1.0.jar not found", res2.error(), "Forge aborta el install");
         assertTrue(rec2.errors.contains("Library lib-1.0.jar not found"));
     }
 

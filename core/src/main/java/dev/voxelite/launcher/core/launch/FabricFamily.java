@@ -105,7 +105,8 @@ abstract class FabricFamily {
                 return new JsonRes(null, msg != null ? msg : fetchErrorFallback());
             }
         } catch (Exception e) {
-            return new JsonRes(null, e.getMessage());
+            String msg = e.getMessage();
+            return new JsonRes(null, msg != null && !msg.isBlank() ? msg : fetchErrorFallback());
         }
     }
 
@@ -140,6 +141,10 @@ abstract class FabricFamily {
         }
 
         if (!downloadQueue.isEmpty()) {
+            // L1/L2: el original aborta — el downloader emite 'error' sin
+            // listener → throw → Promise.all(workers) rechaza → el install
+            // falla. Se captura el primer error y se relanza tras la cola.
+            String[] firstError = new String[1];
             downloader.setListener(new Downloader.Listener() {
                 @Override
                 public void progress(long downloaded, long size, String element) {
@@ -156,9 +161,15 @@ abstract class FabricFamily {
 
                 @Override
                 public void error(String message) {
+                    if (firstError[0] == null) {
+                        firstError[0] = message;
+                    }
                 }
             });
             downloader.downloadFileMultiple(downloadQueue, totalSize, ctx.downloadFileMultiple(), 10_000);
+            if (firstError[0] != null) {
+                throw new RuntimeException(firstError[0]);
+            }
         }
 
         List<JsonObject> result = new ArrayList<>();
