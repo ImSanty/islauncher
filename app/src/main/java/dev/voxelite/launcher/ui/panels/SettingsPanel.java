@@ -540,10 +540,13 @@ public final class SettingsPanel implements Panel {
         JsonObject lc = obj(configClient, "launcher_config");
         Integer downloadMulti = lc != null ? intOrNull(lc, "download_multi") : null;
         JsonObject gc = obj(obj(configClient, "game_config"), "screen_size");
+        // V6: fallback 1920x1080 = paridad con el original (settings.js:267-270).
+        // El seed (LauncherContext) y el reset de esta misma clase siguen en
+        // 1280/720 — decisión del usuario.
         String width = gc != null && gc.has("width") && !gc.get("width").isJsonNull()
-            ? gc.get("width").getAsString() : "1280";
+            ? gc.get("width").getAsString() : "1920";
         String height = gc != null && gc.has("height") && !gc.get("height").isJsonNull()
-            ? gc.get("height").getAsString() : "720";
+            ? gc.get("height").getAsString() : "1080";
         String maxFiles = String.valueOf(downloadMulti != null ? downloadMulti : 5);
 
         String consoleMode = lc != null ? str(lc, "consoleMode") : null;
