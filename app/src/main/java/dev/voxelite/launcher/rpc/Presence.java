@@ -2,6 +2,8 @@ package dev.voxelite.launcher.rpc;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.util.Objects;
 
 import com.google.gson.JsonObject;
 
@@ -20,7 +22,10 @@ public final class Presence {
     private String playerName;
     private String instanceName;
     private String page;
-    private long startTimestamp;
+    // X8: inicializado al cargar la clase (presence.js:12) — push() lo
+    // manda siempre, así que un arranque sin setPage/setEnabled tampoco
+    // queda sin elapsed timer.
+    private long startTimestamp = System.currentTimeMillis();
     private boolean enabled = true;
     private boolean suspended = false;
 
@@ -37,6 +42,11 @@ public final class Presence {
     }
 
     public void setEnabled(boolean value) {
+        // X8: change-check del original (presence.js:78-80) — re-habilitar
+        // con RPC ya prendido no resetea el timer ni re-pushea.
+        if (value == enabled) {
+            return;
+        }
         enabled = value;
         if (!value) {
             ipc.clearActivity();
@@ -47,28 +57,45 @@ public final class Presence {
     }
 
     public void setPage(String page) {
-        this.page = page;
+        // X8: normalize + change-check del original (presence.js:88-95) —
+        // re-elegir la misma página no resetea el timer de Discord.
+        String norm = normalize(page);
+        if (Objects.equals(norm, this.page)) {
+            return;
+        }
+        this.page = norm;
         startTimestamp = System.currentTimeMillis();
         push();
     }
 
     public void setPlayerName(String name) {
+        // X8: null/blank CLEAN el campo y pushea (presence.js:64-70) —
+        // antes el null se ignoraba y quedaba el nombre viejo.
         String norm = normalize(name);
-        if (norm != null && !norm.equals(playerName)) {
-            playerName = norm;
-            push();
+        if (Objects.equals(norm, playerName)) {
+            return;
         }
+        playerName = norm;
+        push();
     }
 
     public void setInstanceName(String name) {
+        // X8: null/blank CLEAN el campo y pushea (presence.js:72-76) —
+        // los callers ya pasan null cuando no hay instancia seleccionada.
         String norm = normalize(name);
-        if (norm != null && !norm.equals(instanceName)) {
-            instanceName = norm;
-            push();
+        if (Objects.equals(norm, instanceName)) {
+            return;
         }
+        instanceName = norm;
+        push();
     }
 
     public void setSuspended(boolean value) {
+        // X8: change-check del original (presence.js:103-105) — un
+        // setSuspended(false) repetido no resetea el timer ni re-pushea.
+        if (value == suspended) {
+            return;
+        }
         suspended = value;
         if (value) {
             ipc.clearActivity();
@@ -91,14 +118,17 @@ public final class Presence {
     }
 
     private String describePage(String p) {
-        if ("home".equals(p)) {
-            return "Inicio · En espera";
-        }
-        if ("settings".equals(p)) {
-            return "Ajustes del launcher";
-        }
         if (p == null) {
             return null;
+        }
+        // X8: el original baja a minúsculas antes de comparar
+        // (presence.js:24-28) pero el label muestra la página original.
+        String normalized = p.toLowerCase(Locale.ROOT);
+        if ("home".equals(normalized)) {
+            return "Inicio · En espera";
+        }
+        if ("settings".equals(normalized)) {
+            return "Ajustes del launcher";
         }
         return "Sección: " + p;
     }
@@ -126,9 +156,9 @@ public final class Presence {
         activity.addProperty("state", state);
         activity.addProperty("largeImageKey", "voxelite_launcher");
         activity.addProperty("largeImageText", PRODUCT_NAME);
-        if (startTimestamp > 0) {
-            activity.addProperty("startTimestamp", startTimestamp / 1000);
-        }
+        // X8: siempre presente (presence.js:58) — el campo se inicializa
+        // al cargar la clase, ya no hay arranque sin elapsed timer.
+        activity.addProperty("startTimestamp", startTimestamp / 1000);
         ipc.setActivity(activity);
     }
 }
