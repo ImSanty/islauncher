@@ -155,6 +155,21 @@ def runJpackage = { String type ->
         ['--runtime-image', runtimeDir.get().asFile.absolutePath] +
             (type == 'app-image' ? [] : ['--win-upgrade-uuid', upgradeUuid, '--win-per-user-install', '--win-shortcut', '--win-menu'])
     ].flatten())
+    // X4 naming (decisión usuario 2026-12-07): los instaladores de release
+    // siguen la convención electron-builder del original
+    // (${productName}-${os}-${arch}) → VoxeliteLauncher-win-x64.msi/.exe.
+    // jpackage no emite nombres custom (--name es identidad de la app y no
+    // se toca) → rename post-build. El UpdateChecker filtra por
+    // endsWith('.msi') && contains('win'); el forceDelete de arriba ya
+    // matchea el nombre renombrado (${appName}-.*\.ext) → idempotente.
+    if (type == 'msi' || type == 'exe') {
+        def target = new File(outDir, "${appName}-win-x64.${type}")
+        outDir.listFiles()?.findAll { it.name ==~ /${appName}-.*\.${type}/ }?.each { f ->
+            if (f != target && !f.renameTo(target)) {
+                throw new GradleException("No se pudo renombrar ${f.name} → ${target.name}")
+            }
+        }
+    }
 }
 
 // T0.3: app-image — arranca sin Java instalado (verificación Fase 0)

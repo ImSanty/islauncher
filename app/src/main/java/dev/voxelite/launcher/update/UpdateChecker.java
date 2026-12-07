@@ -26,11 +26,17 @@ import dev.voxelite.launcher.core.net.Http;
  * Los releases de `ImSanty/VoxeliteLauncher` son artefactos NSIS del launcher
  * Electron — el port NO debe instalarlos. El port se compara contra SU propio
  * repo (`ImSanty/islauncher`), buscando el MSI de jpackage. El check es
- * no-fatal: 404 (repo sin releases), rate limit, red caída o parse roto →
- * `null` (= sin actualización, seguir al gate de config), nunca cierra el
- * launcher. Asset elegido igual al original (`getLatestReleaseForOS`):
- * name contiene 'win32' y termina en '.msi' (X4: el original filtra con
- * {@code includes('win32')}, no con un 'win' suelto).
+ * no-fatal: 404, rate limit, red caída o parse roto → `null` (= sin
+ * actualización, seguir al gate de config), nunca cierra el launcher.
+ * OJO: el check es anónimo — un repo PRIVADO 404ea siempre (el canal de
+ * update exige el repo público). Asset (X4, decisión usuario 2026-12-07):
+ * `endsWith(".msi") && contains("win")`, con los instaladores renombrados a
+ * la convención electron-builder del original: `VoxeliteLauncher-win-x64.msi`
+ * (rename post-build en runJpackage, app/build.gradle — jpackage no emite
+ * nombres custom). El 'win32' anterior NO tenía paridad: el original nunca
+ * filtró assets en Windows (su update es electron-updater;
+ * `getLatestReleaseForOS` es solo mac '.dmg' / linux '.appimage') —
+ * confundía `process.platform == 'win32'` con filtro de asset.
  */
 public final class UpdateChecker {
 
@@ -88,9 +94,13 @@ public final class UpdateChecker {
                 }
                 JsonObject asset = element.getAsJsonObject();
                 String name = asset.has("name") ? asset.get("name").getAsString().toLowerCase() : "";
-                // X4: 'win32' exacto (paridad con el includes('win32') del
-                // original); un 'win' suelto podía elegir un MSI no-win32.
-                if (name.endsWith(".msi") && name.contains("win32")) {
+                // X4 (decisión usuario 2026-12-07): assets de release
+                // `VoxeliteLauncher-win-x64.msi` (rename en runJpackage;
+                // convención electron-builder del original). El 'win32'
+                // anterior no tenía paridad: el original nunca filtró assets
+                // en Windows (electron-updater; getLatestReleaseForOS solo
+                // mac/linux).
+                if (name.endsWith(".msi") && name.contains("win")) {
                     url = asset.get("browser_download_url").getAsString();
                     break;
                 }
