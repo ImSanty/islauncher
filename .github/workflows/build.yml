@@ -4,6 +4,9 @@ on:
   push:
     branches: [main, master]
   pull_request:
+  # ítem 36 (PLAN-REPARACION batch 3): dispara el job opcional de MSI/EXE
+  # (WiX) sin esperar un push — el artefacto de release real no se probaba en CI
+  workflow_dispatch:
 
 jobs:
   build-windows:
@@ -25,3 +28,42 @@ jobs:
         with:
           name: VoxeliteLauncher-win-app-image
           path: app/build/jpackage/out/*
+
+  # ítem 36 (PLAN-REPARACION batch 3): el MSI/EXE de release (los artefactos
+  # reales) nunca se construían en CI porque requieren WiX 3.14. Job opcional
+  # (workflow_dispatch): instala WiX 3.14 desde binarios pinneados del
+  # release oficial (no choco — el paquete de choco no fija la versión),
+  # corre jpackageMsi + jpackageExe y sube los instaladores. La build ES la
+  # prueba (jpackage valida el icon, el runtime jlink y el upgrade uuid al
+  # armar el MSI/EXE).
+  build-windows-msi-exe:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Gradle cache
+        uses: gradle/actions/setup-gradle@v4
+      - name: Instalar WiX 3.14 (binaries pinneados)
+        shell: pwsh
+        run: |
+          curl -L -o wix.zip https://github.com/wixtoolset/wix3/releases/download/wix3141rtm/wix314-binaries.zip
+          Expand-Archive -Path wix.zip -DestinationPath "$env:RUNNER_TEMP\wix"
+          Add-Content $env:GITHUB_PATH "$env:RUNNER_TEMP\wix\bin"
+          candle.exe -? > $null; if ($LASTEXITCODE -ne 0) { throw "WiX no funcional" }
+      - name: Build + tests
+        run: ./gradlew build
+      - name: jpackage MSI (WiX)
+        run: ./gradlew jpackageMsi
+      - name: jpackage EXE (WiX)
+        run: ./gradlew jpackageExe
+      - name: Subir artifacts MSI + EXE
+        uses: actions/upload-artifact@v4
+        with:
+          name: VoxeliteLauncher-win-msi-exe
+          path: |
+            app/build/jpackage/out/*.msi
+            app/build/jpackage/out/*.exe

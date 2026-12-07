@@ -43,7 +43,10 @@ def javaVersion = 21
 // upgrade uuid fijo — el MSI de release se actualiza in-place; no cambiar
 def upgradeUuid = '6F2B1C9A-7D34-4E8F-9A21-C5B8E0D6F43A'
 def appName = 'VoxeliteLauncher'
-def iconPath = 'app/src/main/resources/images/icon.ico'
+// ABSOLUTO vía rootDir: jpackage resuelve --icon contra el CWD del daemon
+// Gradle (trap ya ocurrido una vez — e339373 trabajó con workingDir=rootDir;
+// el daemon puede tener otro CWD y la ruta relativa no resuelve)
+def iconPath = new File(rootDir, 'app/src/main/resources/images/icon.ico').absolutePath
 def mainClass = 'dev.voxelite.launcher.LauncherApp'
 
 def javaLauncher = javaToolchains.launcherFor {
@@ -84,13 +87,21 @@ tasks.register('jlinkRuntime') {
     doLast {
         def outDir = out.get().asFile
         outDir.deleteDir()
-        def modulePath = ([jar.archiveFile.get().asFile] +
-            configurations.runtimeClasspath.files.toList()).join(File.pathSeparator)
+        // Batch 3 #36: SOLO jars modulares (JavaFX) en el module-path.
+        // core/app/gson/jna/jna-platform son automatic modules (sin
+        // module-info): jlink 21.0.11+ los rechaza ("automatic module cannot
+        // be used with jlink") y NO hacen falta en la imagen — viajan en el
+        // --input de jpackage (classpath de la app; el unnamed module lee los
+        // módulos JavaFX del runtime image).
+        def modulePath = configurations.runtimeClasspath.files
+            .findAll { it.name.startsWith('javafx-') }
+            .collect { it.absolutePath }
+            .join(File.pathSeparator)
         execTool([
             javaLauncher.get().executablePath.asFile.absolutePath,
             '-m', 'jdk.jlink/jdk.tools.jlink.internal.Main',
             '--module-path', modulePath,
-            '--add-modules', 'javafx.controls,javafx.fxml,javafx.graphics,java.net.http,java.xml,java.logging,java.prefs,java.desktop,com.sun.jna,com.sun.jna.platform,jdk.management',
+            '--add-modules', 'javafx.controls,javafx.fxml,javafx.graphics,java.net.http,java.xml,java.logging,java.prefs,java.desktop,jdk.management',
             '--strip-debug',
             '--no-man-pages',
             '--no-header-files',
@@ -99,10 +110,38 @@ tasks.register('jlinkRuntime') {
     }
 }
 
+// jpackage marca el .exe del app-image como READ-ONLY; en Windows
+// File.delete() falla sobre read-only → deleteDir() dejaba el dir con el exe
+// huérfano y jpackage re-chocaba con "destination already exists".
+// (método, no closure: la autoreferencia recursiva de una closure `def` no
+// resuelve dentro del closure anidado de `each`.)
+void forceDelete(File f) {
+    if (!f.exists()) {
+        return
+    }
+    if (f.isDirectory()) {
+        f.listFiles()?.each { forceDelete(it) }
+    }
+    f.setReadable(true, false)
+    f.setWritable(true, false)
+    if (!f.delete()) {
+        throw new GradleException("No se pudo borrar " + f)
+    }
+}
+
 def runJpackage = { String type ->
     def outDir = jpackageOutDir.get().asFile
     def inDir = jpackageInputDir.get().asFile
     outDir.mkdirs()
+    // Batch 3 #36: jpackage NO sobreescribe destino existente → borrar el
+    // artefacto previo del mismo tipo (app-image dir / .msi / .exe) para que
+    // la tarea sea idempotente (re-runs locales y CI limpio).
+    if (type == 'app-image') {
+        forceDelete(new File(outDir, appName))
+    } else {
+        outDir.listFiles()?.findAll { it.name ==~ /${appName}-.*\.${type == 'msi' ? 'msi' : 'exe'}/ }
+            ?.each { forceDelete(it) }
+    }
     execTool([
         jpackageExe(),
         '--type', type,
