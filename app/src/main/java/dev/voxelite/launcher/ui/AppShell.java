@@ -10,6 +10,8 @@ import java.util.Random;
 import java.util.function.BiConsumer;
 
 import javafx.beans.binding.Bindings;
+import javafx.geometry.Insets;
+import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.scene.canvas.Canvas;
@@ -319,22 +321,46 @@ public final class AppShell {
     // ---------------------------------------------------------------- panels
 
     private void createPanels() {
-        loginPanel = new LoginPanel();
-        homePanel = new HomePanel();
-        settingsPanel = new SettingsPanel();
-        Panel[] panels = { loginPanel, homePanel, settingsPanel };
-        String[] names = { "login", "home", "settings" };
-        for (int i = 0; i < panels.length; i++) {
-            Panel panel = panels[i];
-            StackPane panelRoot = panel.build();
-            panelRoot.getStyleClass().addAll("panel", names[i]);
-            panelRoot.setVisible(false);
-            panelRoot.setPrefSize(1280, 690);
-            panelsContainer.getChildren().add(panelRoot);
-            panelList.add(panel);
-            panelRoots.add(panelRoot);
-            panel.attach(ctx, this);
+        try {
+            loginPanel = new LoginPanel();
+            homePanel = new HomePanel();
+            settingsPanel = new SettingsPanel();
+            Panel[] panels = { loginPanel, homePanel, settingsPanel };
+            String[] names = { "login", "home", "settings" };
+            for (int i = 0; i < panels.length; i++) {
+                Panel panel = panels[i];
+                StackPane panelRoot = panel.build();
+                panelRoot.getStyleClass().addAll("panel", names[i]);
+                panelRoot.setVisible(false);
+                panelRoot.setPrefSize(1280, 690);
+                panelsContainer.getChildren().add(panelRoot);
+                panelList.add(panel);
+                panelRoots.add(panelRoot);
+                panel.attach(ctx, this);
+            }
+        } catch (Throwable t) {
+            // M2: si un build() de panel lanzaba, el fallo moría en el FX
+            // thread (solo stderr) y panelRoots quedaba vacío/parcial →
+            // ventana EN BLANCO sin error visible. Ahora el error se
+            // muestra en la propia ventana y queda en el log.
+            ctx.launcherLog.error("createPanels: " + t);
+            showPanelsError(t);
         }
+    }
+
+    /** M2: error visible en la ventana cuando falla la construcción de paneles. */
+    private void showPanelsError(Throwable t) {
+        Label title = new Label("Error al construir la interfaz");
+        title.getStyleClass().add("popup-title");
+        Label detail = new Label(String.valueOf(t));
+        detail.setWrapText(true);
+        detail.getStyleClass().add("popup-content");
+        Label hint = new Label("Revisá los logs (Ctrl+Shift+I) para más detalle.");
+        hint.getStyleClass().add("popup-content");
+        VBox box = new VBox(10, title, detail, hint);
+        box.setAlignment(Pos.CENTER);
+        box.setPadding(new Insets(24));
+        panelsContainer.getChildren().add(box);
     }
 
     /** `changePanel(id)`: toggle `.active` + `presence.setPage`. */
@@ -1219,8 +1245,13 @@ public final class AppShell {
         java.util.concurrent.atomic.AtomicReference<T> ref = new java.util.concurrent.atomic.AtomicReference<>();
         java.util.concurrent.CountDownLatch latch = new java.util.concurrent.CountDownLatch(1);
         ctx.runLater(() -> {
-            ref.set(s.get());
-            latch.countDown();
+            try {
+                ref.set(s.get());
+            } finally {
+                // M2: si s.get() lanzaba, el latch nunca contaba → el
+                // caller esperaba 15 s y recibía null sin señal del error.
+                latch.countDown();
+            }
         });
         try {
             latch.await(15, java.util.concurrent.TimeUnit.SECONDS);
