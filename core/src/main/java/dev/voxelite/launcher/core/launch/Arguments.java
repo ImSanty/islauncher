@@ -381,11 +381,18 @@ public final class Arguments {
             librariesList.add(options.path + "/versions/" + versionJson.id + "/" + versionJson.id + ".jar");
         }
 
+        // L9: el original (Minecraft-Arguments.js:345-352) checaba el basename
+        // (`fileName`) contra un array de rutas COMPLETAS (`uniquePaths`) →
+        // el `includes` nunca matchea → el dedupe era un no-op. Se conserva la
+        // intención ("filter out duplicates") con la comparación corregida a
+        // rutas COMPLETAS: solo se descartan paths idénticos (misma lib dos
+        // veces) y los de basename vacío; dos libs con mismo basename de
+        // distintos grupos (rutas distintas) sobreviven ambas en el classpath.
         List<String> unique = new ArrayList<>();
-        Set<String> fileNames = new HashSet<>();
+        Set<String> seen = new HashSet<>();
         for (String libPath : librariesList) {
             String fileName = libPath.substring(libPath.lastIndexOf('/') + 1);
-            if (!fileName.isEmpty() && fileNames.add(fileName)) {
+            if (!fileName.isEmpty() && seen.add(libPath)) {
                 unique.add(libPath);
             }
         }

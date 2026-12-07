@@ -213,14 +213,33 @@ class ArgumentsTest {
     }
 
     @Test
-    void classpathDedupePorFileName() {
+    void classpathMismoBasenameDeDistintosGruposSobreviven() {
+        // L9 verify del plan: el dedupe del original comparaba el basename
+        // contra rutas COMPLETAS → no-op; el port lo "arregló" deduplicando
+        // por basename y perdía libs legítimas. Dos libs con mismo basename
+        // de distintos grupos (rutas distintas) deben sobrevivir ambas.
         VersionJson json = json("""
             {"id":"1.20.5","type":"release","assets":"1.13",
              "libraries":[{"name":"a.b:c:1"},{"name":"d.e:c:1"}]}
             """);
         LaunchOptions o = base();
         Arguments.Result r = new Arguments(o).getArguments(json, null);
-        // ambos producen c-1.jar → gana el primero
+        assertEquals(List.of("-cp",
+            "C:/fakepath/libraries/a/b/c/1/c-1.jar;"
+                + "C:/fakepath/libraries/d/e/c/1/c-1.jar;"
+                + "C:/fakepath/versions/1.20.5/1.20.5.jar"),
+            r.classpath());
+    }
+
+    @Test
+    void classpathDedupeRutaIdentica() {
+        // la misma lib dos veces (misma ruta COMPLETA) → una sola entrada
+        VersionJson json = json("""
+            {"id":"1.20.5","type":"release","assets":"1.13",
+             "libraries":[{"name":"a.b:c:1"},{"name":"a.b:c:1","rules":[]}]}
+            """);
+        LaunchOptions o = base();
+        Arguments.Result r = new Arguments(o).getArguments(json, null);
         assertEquals(List.of("-cp",
             "C:/fakepath/libraries/a/b/c/1/c-1.jar;C:/fakepath/versions/1.20.5/1.20.5.jar"),
             r.classpath());
