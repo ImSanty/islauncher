@@ -37,6 +37,12 @@ import dev.voxelite.launcher.state.LauncherContext;
 import dev.voxelite.launcher.ui.AppShell;
 import dev.voxelite.launcher.ui.ImageUtil;
 
+import static dev.voxelite.launcher.ui.panels.JsonUtil.doubleOrNull;
+import static dev.voxelite.launcher.ui.panels.JsonUtil.intOrNull;
+import static dev.voxelite.launcher.ui.panels.JsonUtil.longOrNull;
+import static dev.voxelite.launcher.ui.panels.JsonUtil.obj;
+import static dev.voxelite.launcher.ui.panels.JsonUtil.str;
+
 /**
  * Panel home (T4.6, `panels/home.js`): status del server con poll, novedades
  * (poll 60 s con signature), selector de instancias + popup, JUGAR con
@@ -687,12 +693,7 @@ public final class HomePanel implements Panel {
                 String accountName = str(authenticatorData, "name");
                 meta.put("account", accountName != null && !accountName.isEmpty() ? accountName : "Sin sesión");
 
-                downloadLogKeys.clear();
-                speedSamples.clear();
-                lastDownloadEntry = null;
-                lastPercent = 0;
-                lastSpeedBps = 0;
-                currentPhase = "preparing";
+                resetDownloadProgress();
 
                 if (consoleOn) {
                     ctx.consoleWindow.open(false, meta);
@@ -704,211 +705,242 @@ public final class HomePanel implements Panel {
                 long requestedTimeout = longOrNull(launcherConfig, "download_timeout_ms");
                 long downloadTimeoutMs = requestedTimeout >= 60000 ? requestedTimeout : 5 * 60 * 1000L;
 
-                LaunchOptions opt = new LaunchOptions();
-                opt.url = options.url();
-                opt.authenticator = authenticatorData != null ? LauncherContext.toUser(authenticatorData) : null;
-                opt.timeout = downloadTimeoutMs;
-                opt.path = ctx.gamePath();
-                opt.instance = options.name();
-                opt.version = options.loadder() != null ? options.loadder().minecraftVersion() : null;
-                opt.detached = !"close-all".equals(closeLauncher);
-                opt.downloadFileMultiple = intOrNull(launcherConfig, "download_multi") != null
-                    ? intOrNull(launcherConfig, "download_multi") : 5;
-                opt.intelEnabledMac = launcherConfig != null && launcherConfig.has("intelEnabledMac")
-                    && launcherConfig.get("intelEnabledMac").getAsBoolean();
-                String loaderType = options.loadder() != null ? options.loadder().loadderType() : null;
-                opt.loader = new LaunchOptions.LoaderConfig("./loader", loaderType,
-                    options.loadder() != null ? options.loadder().loadderVersion() : null,
-                    loaderType != null && !"none".equals(loaderType));
-                opt.verify = options.verify() != null && options.verify();
-                opt.ignored = options.ignored() != null ? new ArrayList<>(options.ignored()) : new ArrayList<>();
-                JsonObject javaConfig = obj(configClient, "java_config");
-                String javaPath = str(javaConfig, "java_path");
-                opt.java = new LaunchOptions.JavaOptions(javaPath, null, "jre");
-                JsonObject screenSize = obj(obj(configClient, "game_config"), "screen_size");
-                opt.screen = new LaunchOptions.ScreenOptions(
-                    intOrNull(screenSize, "width"), intOrNull(screenSize, "height"), false);
-                JsonObject javaMemory = obj(javaConfig, "java_memory");
-                double minMem = doubleOrNull(javaMemory, "min", 1);
-                double maxMem = doubleOrNull(javaMemory, "max", 2);
-                opt.memory = new LaunchOptions.MemoryOptions((int) (minMem * 1024) + "M", (int) (maxMem * 1024) + "M");
+                LaunchOptions opt = buildLaunchOptions(configClient, launcherConfig, options,
+                    authenticatorData, downloadTimeoutMs, closeLauncher);
 
-                ctx.runLater(() -> {
-                    playInstance.setVisible(false);
-                    playInstance.setManaged(false);
-                    infoStartingBox.setVisible(true);
-                    infoStartingBox.setManaged(true);
-                    progressBar.setVisible(true);
-                    progressBar.getStyleClass().add("progress-bar-active");
-                });
-                shell.taskbarLoad();
-
-                ensurePreparingTicker();
-                updateLabel();
+                showStartingUi();
 
                 baseGamePath = opt.path;
                 // el getter del launch usa el timeout del launch (5 min por default);
                 // los fetch de manifests/JavaResolver no deben morir en los 15 s de Http
                 new Launch(url -> dev.voxelite.launcher.core.net.Http.get(url,
-                    java.time.Duration.ofMillis(opt.timeout)), new LaunchListener() {
-
-                    @Override
-                    public void download(String status, DownloadFile file) {
-                        String key = normalizeDownloadKey(file);
-                        String label = formatDownloadLabel(file);
-                        if ("start".equals(status)) {
-                            if (key != null) {
-                                if (downloadLogKeys.contains(key)) {
-                                    return;
-                                }
-                                downloadLogKeys.add(key);
-                            }
-                            lastDownloadEntry = new DownloadEntry(file, label);
-                            if (label == null) {
-                                return;
-                            }
-                            consoleLog("[Descarga] " + label, "info", "launcher");
-                        }
-                    }
-
-                    @Override
-                    public void extract(String element) {
-                        shell.taskbarLoad();
-                        consoleState("preparing", "Extrayendo librerías...");
-                        consoleLog("[Extract] " + element, "info", "launcher");
-                    }
-
-                    @Override
-                    public void progress(long progress, long size, String element) {
-                        stopPreparingTicker();
-                        currentPhase = "download";
-                        double percent = size > 0 ? (progress / (double) size) * 100 : 0;
-                        long now = System.currentTimeMillis();
-                        double deltaBytes = progress - tickValue;
-                        double deltaTime = (now - tickTime) / 1000.0;
-                        double derivedSpeed = lastSpeedBps;
-                        if (deltaTime > 0.2 && deltaBytes >= 0) {
-                            derivedSpeed = deltaBytes / deltaTime;
-                        }
-                        tickTime = now;
-                        tickValue = progress;
-                        lastPercent = percent;
-                        if (Double.isFinite(derivedSpeed) && derivedSpeed > 0) {
-                            recordSpeedSample(derivedSpeed);
-                            lastSpeedBps = derivedSpeed;
-                        }
-                        String label = updateLabel();
-                        consoleState("download", label);
-                        shell.taskbarProgress(progress, size);
-                        ctx.runLater(() -> progressBar.setProgress(percent / 100.0));
-                    }
-
-                    @Override
-                    public void check(long progress, long size, String element) {
-                        stopPreparingTicker();
-                        currentPhase = "verify";
-                        double percent = size > 0 ? (progress / (double) size) * 100 : 0;
-                        lastPercent = percent;
-                        String label = updateLabel();
-                        consoleState("verifying", label);
-                        shell.taskbarProgress(progress, size);
-                        ctx.runLater(() -> progressBar.setProgress(percent / 100.0));
-                    }
-
-                    @Override
-                    public void estimated(double seconds) {
-                        // devtrace-only en el original
-                    }
-
-                    @Override
-                    public void speed(double bytesPerSecond) {
-                        if (Double.isFinite(bytesPerSecond) && bytesPerSecond > 0) {
-                            recordSpeedSample(bytesPerSecond);
-                            lastSpeedBps = bytesPerSecond;
-                            if ("download".equals(currentPhase)) {
-                                String label = updateLabel();
-                                consoleState("download", label);
-                            }
-                        }
-                    }
-
-                    @Override
-                    public void patch(String patchData) {
-                        currentPhase = "preparing";
-                        ensurePreparingTicker();
-                        shell.taskbarLoad();
-                        ctx.runLater(() -> infoStartingText.setText("Parche en proceso..."));
-                        consoleState("preparing", "Aplicando parches...");
-                        consoleLog("[Patch] " + patchData, "info", "launcher");
-                    }
-
-                    @Override
-                    public void data(String line) {
-                        stopPreparingTicker();
-                        ctx.runLater(() -> {
-                            progressBar.setVisible(false);
-                            progressBar.getStyleClass().remove("progress-bar-active");
-                        });
-                        if (!keepLauncherVisible) {
-                            shell.mainWindowHide();
-                            ctx.presence.setSuspended(true);
-                        }
-                        shell.taskbarReset();
-                        ctx.runLater(() -> infoStartingText.setText(keepLauncherVisible ? "Jugando..." : "Iniciando..."));
-                        consoleState("running", "Minecraft en ejecución");
-                        consoleLog(line, "stdout", "game");
-                    }
-
-                    @Override
-                    public void close(int exitCode) {
-                        stopPreparingTicker();
-                        if ("close-launcher".equals(closeLauncher)) {
-                            shell.mainWindowShow();
-                        }
-                        ctx.presence.setSuspended(false);
-                        shell.taskbarReset();
-                        ctx.runLater(() -> {
-                            infoStartingBox.setVisible(false);
-                            infoStartingBox.setManaged(false);
-                            playInstance.setVisible(true);
-                            playInstance.setManaged(true);
-                            progressBar.getStyleClass().remove("progress-bar-active");
-                            infoStartingText.setText("Verificando");
-                        });
-                        consoleLog("Proceso de juego finalizado con código " + exitCode, "status", "game");
-                        consoleState("closed", exitCode == 0
-                            ? "Juego cerrado correctamente"
-                            : "Juego cerrado con código " + exitCode);
-                    }
-
-                    @Override
-                    public void error(String message) {
-                        stopPreparingTicker();
-                        FormattedError formatted = formatLauncherError(message, lastDownloadEntry);
-                        shell.popupOpen("Error", formatted.html, "red", false, true, false);
-                        if ("close-launcher".equals(closeLauncher)) {
-                            shell.mainWindowShow();
-                        }
-                        ctx.presence.setSuspended(false);
-                        shell.taskbarReset();
-                        ctx.runLater(() -> {
-                            infoStartingBox.setVisible(false);
-                            infoStartingBox.setManaged(false);
-                            playInstance.setVisible(true);
-                            playInstance.setManaged(true);
-                            progressBar.getStyleClass().remove("progress-bar-active");
-                            infoStartingText.setText("Verificando");
-                        });
-                        consoleLog(formatted.debug != null ? formatted.debug : message, "error", "launcher");
-                        consoleState("error", formatted.rawMessage != null && !formatted.rawMessage.isEmpty()
-                            ? formatted.rawMessage : "Error durante el lanzamiento");
-                    }
-                }).launch(opt);
+                    java.time.Duration.ofMillis(opt.timeout)), newLaunchListener(closeLauncher)).launch(opt);
             } catch (Exception e) {
                 ctx.launcherLog.error("startGame: " + e.getMessage());
                 shell.popupOpen("Error", e.getMessage(), "red", true, true, false);
             }
         });
+    }
+
+    /** Reset del estado de progreso del launch (verbatim del startGame original; Batch 3 #38). */
+    private void resetDownloadProgress() {
+        downloadLogKeys.clear();
+        speedSamples.clear();
+        lastDownloadEntry = null;
+        lastPercent = 0;
+        lastSpeedBps = 0;
+        currentPhase = "preparing";
+    }
+
+    /** Construcción del LaunchOptions (verbatim del startGame original; Batch 3 #38). */
+    private LaunchOptions buildLaunchOptions(JsonObject configClient, JsonObject launcherConfig,
+        InstanceEntry options, JsonObject authenticatorData, long downloadTimeoutMs, String closeLauncher) {
+        LaunchOptions opt = new LaunchOptions();
+        opt.url = options.url();
+        opt.authenticator = authenticatorData != null ? LauncherContext.toUser(authenticatorData) : null;
+        opt.timeout = downloadTimeoutMs;
+        opt.path = ctx.gamePath();
+        opt.instance = options.name();
+        opt.version = options.loadder() != null ? options.loadder().minecraftVersion() : null;
+        opt.detached = !"close-all".equals(closeLauncher);
+        opt.downloadFileMultiple = intOrNull(launcherConfig, "download_multi") != null
+            ? intOrNull(launcherConfig, "download_multi") : 5;
+        opt.intelEnabledMac = launcherConfig != null && launcherConfig.has("intelEnabledMac")
+            && launcherConfig.get("intelEnabledMac").getAsBoolean();
+        String loaderType = options.loadder() != null ? options.loadder().loadderType() : null;
+        opt.loader = new LaunchOptions.LoaderConfig("./loader", loaderType,
+            options.loadder() != null ? options.loadder().loadderVersion() : null,
+            loaderType != null && !"none".equals(loaderType));
+        opt.verify = options.verify() != null && options.verify();
+        opt.ignored = options.ignored() != null ? new ArrayList<>(options.ignored()) : new ArrayList<>();
+        JsonObject javaConfig = obj(configClient, "java_config");
+        String javaPath = str(javaConfig, "java_path");
+        opt.java = new LaunchOptions.JavaOptions(javaPath, null, "jre");
+        JsonObject screenSize = obj(obj(configClient, "game_config"), "screen_size");
+        opt.screen = new LaunchOptions.ScreenOptions(
+            intOrNull(screenSize, "width"), intOrNull(screenSize, "height"), false);
+        JsonObject javaMemory = obj(javaConfig, "java_memory");
+        double minMem = doubleOrNull(javaMemory, "min", 1);
+        double maxMem = doubleOrNull(javaMemory, "max", 2);
+        opt.memory = new LaunchOptions.MemoryOptions((int) (minMem * 1024) + "M", (int) (maxMem * 1024) + "M");
+        return opt;
+    }
+
+    /** UI de "starting" (verbatim del startGame original; Batch 3 #38). */
+    private void showStartingUi() {
+        ctx.runLater(() -> {
+            playInstance.setVisible(false);
+            playInstance.setManaged(false);
+            infoStartingBox.setVisible(true);
+            infoStartingBox.setManaged(true);
+            progressBar.setVisible(true);
+            progressBar.getStyleClass().add("progress-bar-active");
+        });
+        shell.taskbarLoad();
+
+        ensurePreparingTicker();
+        updateLabel();
+    }
+
+    /**
+     * Listener del Launch engine (verbatim del startGame original; Batch 3 #38).
+     * `closeLauncher` via parámetro: lo leen close()/error().
+     */
+    private LaunchListener newLaunchListener(String closeLauncher) {
+        return new LaunchListener() {
+
+            @Override
+            public void download(String status, DownloadFile file) {
+                String key = normalizeDownloadKey(file);
+                String label = formatDownloadLabel(file);
+                if ("start".equals(status)) {
+                    if (key != null) {
+                        if (downloadLogKeys.contains(key)) {
+                            return;
+                        }
+                        downloadLogKeys.add(key);
+                    }
+                    lastDownloadEntry = new DownloadEntry(file, label);
+                    if (label == null) {
+                        return;
+                    }
+                    consoleLog("[Descarga] " + label, "info", "launcher");
+                }
+            }
+
+            @Override
+            public void extract(String element) {
+                shell.taskbarLoad();
+                consoleState("preparing", "Extrayendo librerías...");
+                consoleLog("[Extract] " + element, "info", "launcher");
+            }
+
+            @Override
+            public void progress(long progress, long size, String element) {
+                stopPreparingTicker();
+                currentPhase = "download";
+                double percent = size > 0 ? (progress / (double) size) * 100 : 0;
+                long now = System.currentTimeMillis();
+                double deltaBytes = progress - tickValue;
+                double deltaTime = (now - tickTime) / 1000.0;
+                double derivedSpeed = lastSpeedBps;
+                if (deltaTime > 0.2 && deltaBytes >= 0) {
+                    derivedSpeed = deltaBytes / deltaTime;
+                }
+                tickTime = now;
+                tickValue = progress;
+                lastPercent = percent;
+                if (Double.isFinite(derivedSpeed) && derivedSpeed > 0) {
+                    recordSpeedSample(derivedSpeed);
+                    lastSpeedBps = derivedSpeed;
+                }
+                String label = updateLabel();
+                consoleState("download", label);
+                shell.taskbarProgress(progress, size);
+                ctx.runLater(() -> progressBar.setProgress(percent / 100.0));
+            }
+
+            @Override
+            public void check(long progress, long size, String element) {
+                stopPreparingTicker();
+                currentPhase = "verify";
+                double percent = size > 0 ? (progress / (double) size) * 100 : 0;
+                lastPercent = percent;
+                String label = updateLabel();
+                consoleState("verifying", label);
+                shell.taskbarProgress(progress, size);
+                ctx.runLater(() -> progressBar.setProgress(percent / 100.0));
+            }
+
+            @Override
+            public void estimated(double seconds) {
+                // devtrace-only en el original
+            }
+
+            @Override
+            public void speed(double bytesPerSecond) {
+                if (Double.isFinite(bytesPerSecond) && bytesPerSecond > 0) {
+                    recordSpeedSample(bytesPerSecond);
+                    lastSpeedBps = bytesPerSecond;
+                    if ("download".equals(currentPhase)) {
+                        String label = updateLabel();
+                        consoleState("download", label);
+                    }
+                }
+            }
+
+            @Override
+            public void patch(String patchData) {
+                currentPhase = "preparing";
+                ensurePreparingTicker();
+                shell.taskbarLoad();
+                ctx.runLater(() -> infoStartingText.setText("Parche en proceso..."));
+                consoleState("preparing", "Aplicando parches...");
+                consoleLog("[Patch] " + patchData, "info", "launcher");
+            }
+
+            @Override
+            public void data(String line) {
+                stopPreparingTicker();
+                ctx.runLater(() -> {
+                    progressBar.setVisible(false);
+                    progressBar.getStyleClass().remove("progress-bar-active");
+                });
+                if (!keepLauncherVisible) {
+                    shell.mainWindowHide();
+                    ctx.presence.setSuspended(true);
+                }
+                shell.taskbarReset();
+                ctx.runLater(() -> infoStartingText.setText(keepLauncherVisible ? "Jugando..." : "Iniciando..."));
+                consoleState("running", "Minecraft en ejecución");
+                consoleLog(line, "stdout", "game");
+            }
+
+            @Override
+            public void close(int exitCode) {
+                stopPreparingTicker();
+                if ("close-launcher".equals(closeLauncher)) {
+                    shell.mainWindowShow();
+                }
+                ctx.presence.setSuspended(false);
+                shell.taskbarReset();
+                ctx.runLater(() -> {
+                    infoStartingBox.setVisible(false);
+                    infoStartingBox.setManaged(false);
+                    playInstance.setVisible(true);
+                    playInstance.setManaged(true);
+                    progressBar.getStyleClass().remove("progress-bar-active");
+                    infoStartingText.setText("Verificando");
+                });
+                consoleLog("Proceso de juego finalizado con código " + exitCode, "status", "game");
+                consoleState("closed", exitCode == 0
+                    ? "Juego cerrado correctamente"
+                    : "Juego cerrado con código " + exitCode);
+            }
+
+            @Override
+            public void error(String message) {
+                stopPreparingTicker();
+                FormattedError formatted = formatLauncherError(message, lastDownloadEntry);
+                shell.popupOpen("Error", formatted.html, "red", false, true, false);
+                if ("close-launcher".equals(closeLauncher)) {
+                    shell.mainWindowShow();
+                }
+                ctx.presence.setSuspended(false);
+                shell.taskbarReset();
+                ctx.runLater(() -> {
+                    infoStartingBox.setVisible(false);
+                    infoStartingBox.setManaged(false);
+                    playInstance.setVisible(true);
+                    playInstance.setManaged(true);
+                    progressBar.getStyleClass().remove("progress-bar-active");
+                    infoStartingText.setText("Verificando");
+                });
+                consoleLog(formatted.debug != null ? formatted.debug : message, "error", "launcher");
+                consoleState("error", formatted.rawMessage != null && !formatted.rawMessage.isEmpty()
+                    ? formatted.rawMessage : "Error durante el lanzamiento");
+            }
+        };
     }
 
     private String baseGamePath;
@@ -1123,41 +1155,4 @@ public final class HomePanel implements Panel {
         return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
     }
 
-    // ---------------------------------------------------------------- utils
-
-    private static JsonObject obj(JsonObject parent, String key) {
-        return parent != null && parent.has(key) && parent.get(key).isJsonObject()
-            ? parent.getAsJsonObject(key) : null;
-    }
-
-    private static String str(JsonObject obj, String key) {
-        return obj != null && obj.has(key) && !obj.get(key).isJsonNull() ? obj.get(key).getAsString() : null;
-    }
-
-    private static Integer intOrNull(JsonObject obj, String key) {
-        if (obj == null || !obj.has(key) || obj.get(key).isJsonNull()) {
-            return null;
-        }
-        try {
-            return obj.get(key).getAsInt();
-        } catch (Exception e) {
-            return null;
-        }
-    }
-
-    private static long longOrNull(JsonObject obj, String key) {
-        Integer v = intOrNull(obj, key);
-        return v != null ? v : 0;
-    }
-
-    private static double doubleOrNull(JsonObject obj, String key, double fallback) {
-        if (obj == null || !obj.has(key) || obj.get(key).isJsonNull()) {
-            return fallback;
-        }
-        try {
-            return obj.get(key).getAsDouble();
-        } catch (Exception e) {
-            return fallback;
-        }
-    }
 }

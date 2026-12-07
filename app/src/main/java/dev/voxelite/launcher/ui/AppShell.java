@@ -4,7 +4,6 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.net.URL;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 import java.util.Random;
 import java.util.function.BiConsumer;
@@ -59,6 +58,9 @@ import dev.voxelite.launcher.ui.panels.LoginPanel;
 import dev.voxelite.launcher.ui.panels.Panel;
 import dev.voxelite.launcher.ui.panels.SettingsPanel;
 
+import static dev.voxelite.launcher.ui.panels.JsonUtil.intOrNull;
+import static dev.voxelite.launcher.ui.panels.JsonUtil.str;
+
 /**
  * Ventana principal + shell de UI (T4.1/T4.3/T4.4/T4.10/T4.12): stage
  * `VoxeliteLauncher` 1280x720 min 980x552 con barra de título nativa de
@@ -73,6 +75,7 @@ public final class AppShell {
 
     private final Stage stage;
     final LauncherContext ctx;
+    private final StatusPoller statusPoller;
     private final Popup popup = Popup.create();
 
     private final List<Panel> panelList = new ArrayList<>();
@@ -85,55 +88,14 @@ public final class AppShell {
     SettingsPanel settingsPanel;
 
     // elementos compartidos registrados por los paneles
-    private Label serverStatusName;
-    private Label serverStatusText;
-    private Region statusPlayerContainer;
-    private Label playerCountLabel;
-    private ImageView serverStatusIcon;
     private ImageView playerHeadImage;
     private Label playerHeadName;
     private VBox accountsList;
 
-    // estado del poll de status (cierre por token, como statusPollToken)
-    // M1: setStatus se llama desde FX y workers, e isCurrent se lee en los
-    // workers del poll — sin volatile/atómico, un lost-update de ++token
-    // dejaba dos sesiones "current" con el MISMO token (doble poll cada 3 s
-    // + fights de UI) y el worker podía no ver el statusGuard nuevo
-    // (status de la instancia vieja pisaba al nuevo).
-    private volatile String statusGuard;
-    private final java.util.concurrent.atomic.AtomicInteger statusToken = new java.util.concurrent.atomic.AtomicInteger();
-    private StatusSession currentSession;
-
-    /** Snapshot de `setStatus` (`lastGoodSnapshot`). */
-    private record Snapshot(int ping, int players, String icon) {
-    }
-
-    /** Sesión de poll de una instancia (`consecutiveFailures`, `lastGoodSnapshot`, `isFirstPoll`). */
-    private final class StatusSession {
-        int token;
-        String ip;
-        int port;
-        String displayLabel;
-        String normalized;
-        int failures;
-        Snapshot lastGood;
-        String resolvedExternalIcon;
-        boolean isFirstPoll = true;
-        String lastAppliedIcon;
-        ServerStatus external;
-        boolean uiUpdated;
-        // C4: muestras SLP del ciclo ACTUAL (el original las crea locales por
-        // pollStatus, utils.js:340-341). Se limpian al inicio de cada pollCycle
-        // y las leen refreshUI (mediana de ping, players locales, fallback de
-        // ícono). Thread-safe: el fetch externo (worker) y el loop SLP corren
-        // en paralelo, igual que el .then() del original sobre el event loop.
-        final List<Integer> pingSamples = new java.util.concurrent.CopyOnWriteArrayList<>();
-        final List<ServerStatus> successfulSamples = new java.util.concurrent.CopyOnWriteArrayList<>();
-    }
-
     public AppShell(Stage stage, LauncherContext ctx) {
         this.stage = stage;
         this.ctx = ctx;
+        this.statusPoller = new StatusPoller(ctx);
     }
 
     public Stage stage() {
@@ -653,332 +615,21 @@ public final class AppShell {
         return ImageUtil.defaultHead();
     }
 
-    private static String str(JsonObject obj, String key) {
-        return obj != null && obj.has(key) && !obj.get(key).isJsonNull() ? obj.get(key).getAsString() : null;
-    }
-
     // ---------------------------------------------------------------- status
 
-    /** `setStatusTarget(instanceName)` (guard). */
+    /** `setStatusTarget(instanceName)` (guard) — delegate a StatusPoller (Batch 3 #38). */
     public void setStatusTarget(String instanceName) {
-        if (instanceName != null && !instanceName.trim().isEmpty()) {
-            statusGuard = instanceName.trim();
-        } else {
-            statusGuard = null;
-        }
+        statusPoller.setStatusTarget(instanceName);
     }
 
-    /** `setStatus(opt, displayNameOverride)` con poll de 3 s. */
+    /** `setStatus(opt, displayNameOverride)` con poll de 3 s — delegate a StatusPoller (Batch 3 #38). */
     public void setStatus(JsonObject opt, String displayNameOverride) {
-        String normalized = displayNameOverride == null ? null : displayNameOverride.trim();
-        if (statusGuard != null && normalized != null && !statusGuard.equals(normalized)) {
-            return;
-        }
-
-        int token = statusToken.incrementAndGet(); // M1: atómico
-        String displayLabel = displayNameOverride != null ? displayNameOverride
-            : (opt != null && opt.has("nameServer") ? opt.get("nameServer").getAsString() : "Server");
-        String ip = opt != null && opt.has("ip") ? opt.get("ip").getAsString() : null;
-        int port = opt != null && opt.has("port") && !opt.get("port").isJsonNull()
-            ? opt.get("port").getAsInt() : 25565;
-
-        ctx.runLater(() -> {
-            if (serverStatusName != null && displayLabel != null && !displayLabel.isEmpty()) {
-                serverStatusName.setText(displayLabel);
-            }
-        });
-
-        StatusSession session = new StatusSession();
-        session.token = token;
-        session.ip = ip;
-        session.port = port;
-        session.displayLabel = displayLabel;
-        session.normalized = normalized;
-        currentSession = session;
-
-        if (ip == null || ip.isEmpty()) {
-            ctx.runLater(() -> applyOffline(session));
-            return;
-        }
-
-        ctx.exec(() -> pollCycle(session));
-    }
-
-    private boolean isCurrent(StatusSession s) {
-        // M1: statusToken es AtomicInteger (incremento atómico) y statusGuard
-        // volatile — ambos se leen desde los workers del poll.
-        return s.token == statusToken.get()
-            && (statusGuard == null || s.normalized == null || statusGuard.equals(s.normalized));
-    }
-
-    private void pollCycle(StatusSession s) {
-        if (!isCurrent(s)) {
-            return;
-        }
-        int attempts = s.isFirstPoll ? 1 : 2;
-        // C4: las muestras son por ciclo (original: locales en pollStatus) —
-        // limpiar los campos de sesión que lee refreshUI, no crear locales
-        // (antes nunca se asignaban → mediana/players/ícono locales vacíos
-        // siempre, y el SLP directo no sostenía el estado online).
-        s.pingSamples.clear();
-        s.successfulSamples.clear();
-
-        ctx.exec(() -> {
-            try {
-                ServerStatus ext = ExternalStatus.fetch(s.ip, s.port);
-                if (ext != null && ext.icon() != null) {
-                    s.resolvedExternalIcon = ext.icon();
-                }
-                if (isCurrent(s)) {
-                    s.external = ext;
-                    refreshUI(s);
-                }
-            } catch (Exception e) {
-                s.external = null;
-            }
-        });
-
-        for (int attempt = 0; attempt < attempts; attempt++) {
-            if (!isCurrent(s)) {
-                break;
-            }
-            try {
-                ServerStatus sample = new StatusServer(s.ip, s.port).getStatus();
-                s.successfulSamples.add(sample);
-                if (sample.ping() != null && sample.ping() >= 0) {
-                    s.pingSamples.add(sample.ping());
-                }
-                if (isCurrent(s)) {
-                    refreshUI(s);
-                }
-            } catch (Exception e) {
-                // sample falló, igual que .catch(() => ({error}))
-            }
-            if (attempt < attempts - 1) {
-                try {
-                    Thread.sleep(s.isFirstPoll ? 50 : 120);
-                } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                    return;
-                }
-            }
-        }
-
-        s.isFirstPoll = false;
-
-        if (!s.uiUpdated && isCurrent(s)) {
-            s.failures += 1;
-            if (s.lastGood != null && s.failures <= 2) {
-                ctx.runLater(() -> applyOnline(s, s.lastGood));
-            } else {
-                ctx.runLater(() -> applyOffline(s));
-            }
-        }
-
-        if (isCurrent(s)) {
-            ctx.schedule(() -> pollCycle(s), 3000);
-        }
-    }
-
-    private void refreshUI(StatusSession s) {
-        Integer currentLocalPing = null;
-        List<Integer> sorted = new ArrayList<>(s.pingSamples);
-        if (!sorted.isEmpty()) {
-            Collections.sort(sorted);
-            currentLocalPing = sorted.get(sorted.size() / 2);
-        }
-        Integer currentLocalPlayers = s.successfulSamples.isEmpty()
-            ? null : normalizePlayerCount(s.successfulSamples.get(s.successfulSamples.size() - 1));
-
-        Integer externalPing = s.external != null ? s.external.ping() : null;
-        Integer externalPlayers = s.external != null ? s.external.players() : null;
-
-        int finalPing = choosePing(s, currentLocalPing, externalPing);
-        int finalPlayers = choosePlayers(s, currentLocalPlayers, externalPlayers);
-
-        String iconCandidate = s.external != null && s.external.icon() != null ? s.external.icon() : null;
-        if (iconCandidate == null) {
-            for (ServerStatus sample : s.successfulSamples) {
-                if (sample.icon() != null) {
-                    iconCandidate = sample.icon();
-                    break;
-                }
-            }
-        }
-        if (iconCandidate == null) {
-            iconCandidate = s.resolvedExternalIcon;
-        }
-        if (iconCandidate == null && s.lastGood != null) {
-            iconCandidate = s.lastGood.icon();
-        }
-        if (iconCandidate != null) {
-            s.resolvedExternalIcon = iconCandidate;
-        }
-
-        boolean hasEvidenceOfLife = (currentLocalPing != null && currentLocalPing >= 0)
-            || (s.external != null && s.external.online())
-            || (currentLocalPlayers != null && currentLocalPlayers > 0)
-            || (s.external != null && s.external.players() != null && s.external.players() > 0);
-
-        if (hasEvidenceOfLife) {
-            s.failures = 0;
-            Snapshot snapshot = new Snapshot((int) Math.max(0, Math.round(finalPing * 0.35)),
-                finalPlayers, s.resolvedExternalIcon);
-            s.lastGood = snapshot;
-            s.uiUpdated = true;
-            ctx.runLater(() -> applyOnline(s, snapshot));
-            return;
-        }
-        s.uiUpdated = false;
-    }
-
-
-    private int choosePing(StatusSession s, Integer localPing, Integer externalPing) {
-        Integer previous = s.lastGood != null ? s.lastGood.ping() : null;
-        List<String> sources = new ArrayList<>();
-        List<Integer> values = new ArrayList<>();
-        if (localPing != null && localPing >= 0) {
-            sources.add("local");
-            values.add(localPing);
-        }
-        if (externalPing != null && externalPing >= 0) {
-            sources.add("external");
-            values.add(externalPing);
-        }
-        if (sources.isEmpty()) {
-            return previous != null ? previous : 0;
-        }
-        if (sources.size() == 1) {
-            return Math.max(0, Math.round(values.get(0)));
-        }
-        if (previous != null) {
-            int bestIdx = 0;
-            double bestDelta = Integer.MAX_VALUE;
-            for (int i = 0; i < sources.size(); i++) {
-                double delta = Math.abs(values.get(i) - previous);
-                if (delta < bestDelta) {
-                    bestDelta = delta;
-                    bestIdx = i;
-                }
-            }
-            if (!"external".equals(sources.get(bestIdx))) {
-                for (int i = 0; i < sources.size(); i++) {
-                    if ("external".equals(sources.get(i)) && values.get(i) <= values.get(bestIdx) * 0.8) {
-                        int bestExt = Integer.MAX_VALUE;
-                        for (int j = 0; j < sources.size(); j++) {
-                            if ("external".equals(sources.get(j))) {
-                                bestExt = Math.min(bestExt, values.get(j));
-                            }
-                        }
-                        return Math.max(0, Math.round(bestExt));
-                    }
-                }
-            }
-            return Math.max(0, Math.round(values.get(bestIdx)));
-        }
-        // sin prev: external primero, luego menor valor
-        int ext = Integer.MAX_VALUE;
-        int local = Integer.MAX_VALUE;
-        for (int i = 0; i < sources.size(); i++) {
-            if ("external".equals(sources.get(i))) {
-                ext = Math.min(ext, values.get(i));
-            } else {
-                local = Math.min(local, values.get(i));
-            }
-        }
-        int chosen = ext != Integer.MAX_VALUE ? ext : local;
-        return Math.max(0, Math.round(chosen));
-    }
-
-    private int choosePlayers(StatusSession s, Integer localPlayers, Integer externalPlayers) {
-        Integer previous = s.lastGood != null ? s.lastGood.players() : null;
-        boolean validLocal = localPlayers != null && localPlayers >= 0;
-        boolean validExternal = externalPlayers != null && externalPlayers >= 0;
-        if (validLocal && validExternal) {
-            if (previous == null) {
-                return Math.max(0, Math.round(Math.max(localPlayers, externalPlayers)));
-            }
-            double localDelta = Math.abs(localPlayers - previous);
-            double externalDelta = Math.abs(externalPlayers - previous);
-            if (externalDelta <= localDelta * 1.5) {
-                return Math.max(0, Math.round(externalPlayers));
-            }
-            return Math.max(0, Math.round(localPlayers));
-        }
-        if (validLocal) {
-            return Math.max(0, Math.round(localPlayers));
-        }
-        if (validExternal) {
-            return Math.max(0, Math.round(externalPlayers));
-        }
-        return previous != null ? Math.max(0, Math.round(previous)) : 0;
-    }
-
-    private int normalizePlayerCount(ServerStatus sample) {
-        return sample.players() != null ? Math.max(0, Math.round(sample.players())) : 0;
-    }
-
-    private void applyOnline(StatusSession s, Snapshot snapshot) {
-        if (!isCurrent(s)) {
-            return;
-        }
-        if (serverStatusText != null) {
-            serverStatusText.setText("Online - " + snapshot.ping() + " ms");
-            serverStatusText.getStyleClass().remove("offline");
-        }
-        if (playerCountLabel != null) {
-            playerCountLabel.setText(String.valueOf(snapshot.players()));
-        }
-        if (statusPlayerContainer != null) {
-            statusPlayerContainer.getStyleClass().remove("offline");
-        }
-        applyServerIcon(s, snapshot.icon() != null ? snapshot.icon() : s.resolvedExternalIcon);
-    }
-
-    private void applyOffline(StatusSession s) {
-        if (!isCurrent(s)) {
-            return;
-        }
-        if (serverStatusText != null) {
-            serverStatusText.getStyleClass().add("offline");
-            serverStatusText.setText("Server - 0 ms");
-        }
-        if (playerCountLabel != null) {
-            playerCountLabel.setText("0");
-        }
-        if (statusPlayerContainer != null) {
-            statusPlayerContainer.getStyleClass().add("offline");
-        }
-        applyServerIcon(s, null);
-    }
-
-    private void applyServerIcon(StatusSession s, String src) {
-        if (serverStatusIcon == null) {
-            return;
-        }
-        String next = src != null ? src : "default";
-        if (next.equals(s.lastAppliedIcon)) {
-            return;
-        }
-        s.lastAppliedIcon = next;
-        ctx.runLater(() -> {
-            if (src == null) {
-                serverStatusIcon.setImage(ImageUtil.defaultIcon());
-            } else {
-                serverStatusIcon.setImage(ImageUtil.fromDataUri(src));
-            }
-        });
+        statusPoller.setStatus(opt, displayNameOverride);
     }
 
     public void registerHomeStatusElements(Label name, Label text, Region container, Label players,
         ImageView icon) {
-        ctx.runLater(() -> {
-            serverStatusName = name;
-            serverStatusText = text;
-            statusPlayerContainer = container;
-            playerCountLabel = players;
-            serverStatusIcon = icon;
-        });
+        statusPoller.registerHomeStatusElements(name, text, container, players, icon);
     }
 
     public void registerPlayerHead(ImageView image, Label name) {
@@ -1176,17 +827,6 @@ public final class AppShell {
         } else {
             popupClose();
             changePanel("login");
-        }
-    }
-
-    private static Integer intOrNull(JsonObject obj, String key) {
-        if (obj == null || !obj.has(key) || obj.get(key).isJsonNull()) {
-            return null;
-        }
-        try {
-            return obj.get(key).getAsInt();
-        } catch (Exception e) {
-            return null;
         }
     }
 

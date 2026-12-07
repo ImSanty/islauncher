@@ -28,6 +28,12 @@ import dev.voxelite.launcher.core.config.RemoteConfig.InstanceEntry;
 import dev.voxelite.launcher.state.LauncherContext;
 import dev.voxelite.launcher.ui.AppShell;
 
+import static dev.voxelite.launcher.ui.panels.JsonUtil.doubleOrNull;
+import static dev.voxelite.launcher.ui.panels.JsonUtil.ensureObj;
+import static dev.voxelite.launcher.ui.panels.JsonUtil.intOrNull;
+import static dev.voxelite.launcher.ui.panels.JsonUtil.obj;
+import static dev.voxelite.launcher.ui.panels.JsonUtil.str;
+
 /**
  * Panel settings (T4.7/T4.8, `panels/settings.js`): nav Cuentas/Launcher/Java/
  * Créditos/Guardar, cuentas (add row + select + delete con re-check de
@@ -328,7 +334,6 @@ public final class SettingsPanel implements Panel {
                 JsonObject configClient = ctx.readConfigClient();
                 initRam(configClient);
                 initJavaPath(configClient);
-                initResolution(configClient);
                 initLauncherSettings(configClient);
             } catch (Exception e) {
                 ctx.launcherLog.error("settings init: " + e.getMessage());
@@ -877,10 +882,6 @@ public final class SettingsPanel implements Panel {
         });
     }
 
-    private void initResolution(JsonObject configClient) {
-        // ya cubierto por initLauncherSettings
-    }
-
     /** JS imprime `16` y `15.9` sin decimales sobrantes. */
     private static String fmtGb(double value) {
         return BigDecimal.valueOf(value).stripTrailingZeros().toPlainString();
@@ -941,45 +942,4 @@ public final class SettingsPanel implements Panel {
         return box;
     }
 
-    // ---------------------------------------------------------------- utils
-
-    private static JsonObject obj(JsonObject parent, String key) {
-        return parent != null && parent.has(key) && parent.get(key).isJsonObject()
-            ? parent.getAsJsonObject(key) : null;
-    }
-
-    private static JsonObject ensureObj(JsonObject parent, String key) {
-        JsonObject child = obj(parent, key);
-        if (child == null) {
-            child = new JsonObject();
-            parent.add(key, child);
-        }
-        return child;
-    }
-
-    private static String str(JsonObject obj, String key) {
-        return obj != null && obj.has(key) && !obj.get(key).isJsonNull() ? obj.get(key).getAsString() : null;
-    }
-
-    private static Integer intOrNull(JsonObject obj, String key) {
-        if (obj == null || !obj.has(key) || obj.get(key).isJsonNull()) {
-            return null;
-        }
-        try {
-            return obj.get(key).getAsInt();
-        } catch (Exception e) {
-            return null;
-        }
-    }
-
-    private static Double doubleOrNull(JsonObject obj, String key) {
-        if (obj == null || !obj.has(key) || obj.get(key).isJsonNull()) {
-            return null;
-        }
-        try {
-            return obj.get(key).getAsDouble();
-        } catch (Exception e) {
-            return null;
-        }
-    }
 }

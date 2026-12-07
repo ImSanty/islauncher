@@ -22,6 +22,8 @@ import dev.voxelite.launcher.core.config.RemoteConfig.InstanceEntry;
 import dev.voxelite.launcher.state.LauncherContext;
 import dev.voxelite.launcher.ui.AppShell;
 
+import static dev.voxelite.launcher.ui.panels.JsonUtil.str;
+
 /**
  * Panel de login (T4.5, `panels/login.js`): Microsoft (device flow con popup
  * `Iniciando sesion`), Offline (validaciones de nombre), AZauth (+A2F con
@@ -381,10 +383,6 @@ public final class LoginPanel implements Panel {
             }
         }
         return null;
-    }
-
-    private static String str(JsonObject obj, String key) {
-        return obj != null && obj.has(key) && !obj.get(key).isJsonNull() ? obj.get(key).getAsString() : null;
     }
 
     private static void show(StackPane tab) {
