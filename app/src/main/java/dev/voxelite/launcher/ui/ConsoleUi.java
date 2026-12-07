@@ -3,9 +3,9 @@ package dev.voxelite.launcher.ui;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
@@ -13,6 +13,12 @@ import java.util.concurrent.CopyOnWriteArrayList;
  * attacha con hooks; los eventos de `startGame()` alimentan el buffer
  * independiente de si la ventana está abierta, y la ventana restaura al
  * abrir (log, meta y estado persisten).
+ *
+ * C6: `state()` lo llaman workers y `metaValue()` se lee desde FX — `meta`
+ * pasa a ConcurrentHashMap (antes LinkedHashMap mutado/leído sin
+ * sincronización: entradas perdidas/corruptas) y los hooks a volatile con
+ * snapshot local (el check-then-act contra clearHooks() podía leer null en
+ * la segunda lectura → NPE).
  */
 public final class ConsoleUi {
 
@@ -30,20 +36,26 @@ public final class ConsoleUi {
         "error", "#ff7b7b");
 
     private final List<LogEntry> entries = new CopyOnWriteArrayList<>();
-    private final Map<String, String> meta = new LinkedHashMap<>();
+    // C6: mutado desde workers vía state(), leído desde FX — los consumers
+    // usan claves fijas (instance/version/account), el orden no importa.
+    private final Map<String, String> meta = new ConcurrentHashMap<>();
     private volatile String phase = "idle";
     private volatile String label = "Sin actividad";
-    private Runnable logHook;
-    private Runnable stateHook;
-    private Runnable clearHook;
+    // C6: volatile + snapshot local en el uso — seteados desde FX
+    // (hooks()/clearHooks()) mientras workers hacen check-then-act.
+    private volatile Runnable logHook;
+    private volatile Runnable stateHook;
+    private volatile Runnable clearHook;
 
     public void log(String message, String level, String source) {
         if (message == null || message.isEmpty()) {
             return;
         }
         entries.add(new LogEntry(System.currentTimeMillis(), level, source, message));
-        if (logHook != null) {
-            logHook.run();
+        // C6: snapshot local — clearHooks() entre las dos lecturas daba NPE.
+        Runnable hook = logHook;
+        if (hook != null) {
+            hook.run();
         }
     }
 
@@ -61,15 +73,17 @@ public final class ConsoleUi {
                 }
             }
         }
-        if (stateHook != null) {
-            stateHook.run();
+        Runnable hook = stateHook; // C6: snapshot local
+        if (hook != null) {
+            hook.run();
         }
     }
 
     public void clear() {
         entries.clear();
-        if (clearHook != null) {
-            clearHook.run();
+        Runnable hook = clearHook; // C6: snapshot local
+        if (hook != null) {
+            hook.run();
         }
     }
 
