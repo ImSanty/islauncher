@@ -315,6 +315,16 @@ public final class LoginPanel implements Panel {
                 shell.popupClose();
                 ctx.runLater(() -> hide(loginA2fTab));
                 saveData(LauncherContext.toJson(success.user()));
+            } else if (outcome instanceof AuthOutcome.A2F) {
+                // V7: el server re-challengea 2FA durante el envío del código;
+                // antes el cast a Failure tiraba ClassCastException en el
+                // worker. Como startAzauth: cerramos el popup y quedamos en la
+                // tab A2F para reintentar con un código nuevo. El literal
+                // "Erreur" del error de abajo es del original (login.js:195).
+                ctx.runLater(() -> {
+                    shell.popupClose();
+                    show(loginA2fTab);
+                });
             } else {
                 String message = ((AuthOutcome.Failure) outcome).error().message();
                 shell.popupOpen("Erreur", message, "red", true, true, false);
