@@ -144,17 +144,22 @@ public final class Downloader {
         long[] speedStart = { System.currentTimeMillis() };
         long[] speedBefore = { 0 };
         timer.scheduleAtFixedRate(() -> {
-            double elapsed = (System.currentTimeMillis() - speedStart[0]) / 1000.0;
-            double chunk = downloaded.get() - speedBefore[0];
-            if (speeds.size() >= 5) {
-                speeds.remove(0);
+            // L6: el original (JS single-thread) serializaba speed/estimated
+            // con el resto de eventos del listener; el tick entero va bajo el
+            // mismo lock que los emit* para que no se intercalen.
+            synchronized (Downloader.this) {
+                double elapsed = (System.currentTimeMillis() - speedStart[0]) / 1000.0;
+                double chunk = downloaded.get() - speedBefore[0];
+                if (speeds.size() >= 5) {
+                    speeds.remove(0);
+                }
+                speeds.add(chunk / elapsed);
+                double avg = speeds.stream().mapToDouble(Double::doubleValue).sum() / speeds.size();
+                listener.speed(avg);
+                listener.estimated((size - downloaded.get()) / avg);
+                speedStart[0] = System.currentTimeMillis();
+                speedBefore[0] = downloaded.get();
             }
-            speeds.add(chunk / elapsed);
-            double avg = speeds.stream().mapToDouble(Double::doubleValue).sum() / speeds.size();
-            listener.speed(avg);
-            listener.estimated((size - downloaded.get()) / avg);
-            speedStart[0] = System.currentTimeMillis();
-            speedBefore[0] = downloaded.get();
         }, 500, 500, java.util.concurrent.TimeUnit.MILLISECONDS);
 
         Runnable worker = () -> {
@@ -210,7 +215,18 @@ public final class Downloader {
         for (Thread t : workers) {
             t.join();
         }
-        timer.shutdownNow();
+        // L6: shutdown()+awaitTermination en vez de shutdownNow() — este no
+        // espera el tick en curso y un speed/estimated tardío podía emitirse
+        // después del progress final forzado de abajo.
+        timer.shutdown();
+        try {
+            if (!timer.awaitTermination(2, java.util.concurrent.TimeUnit.SECONDS)) {
+                timer.shutdownNow();
+            }
+        } catch (InterruptedException e) {
+            timer.shutdownNow();
+            Thread.currentThread().interrupt();
+        }
         emitProgress(null, size, true);
     }
 

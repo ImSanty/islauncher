@@ -5,7 +5,11 @@ import java.net.InetSocketAddress;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterEach;
@@ -204,6 +208,81 @@ class DownloaderTest {
 
         assertEquals(SMALL_LEN, Files.size(root.resolve("solo.bin")));
         assertEquals(SMALL_LEN, rec.progress.get(rec.progress.size() - 1)[0]);
+    }
+
+    @Test
+    void tickDeSpeedSeSerializaConProgressYLlegaAntesDelFinal(@TempDir Path root) throws Exception {
+        // L6 verify del plan: el tick del timer invocaba speed/estimated
+        // fuera del lock de los emit* y shutdownNow() no esperaba el tick en
+        // curso (el original JS single-thread serializaba todo). Con el primer
+        // progress bloqueado en un latch, el tick de 500 ms corre en medio
+        // antes del fix (solapamiento determinista); después el lock lo
+        // serializa y el tick termina antes del progress final forzado.
+        CountDownLatch firstProgress = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        List<String> events = Collections.synchronizedList(new ArrayList<>());
+        AtomicInteger overlap = new AtomicInteger();
+
+        Downloader d = new Downloader();
+        d.setListener(new Downloader.Listener() {
+            @Override
+            public void progress(long downloaded, long size, String element) {
+                events.add("progress:" + element);
+                if (element != null && firstProgress.getCount() > 0) {
+                    firstProgress.countDown();
+                    try {
+                        release.await(); // sostiene el progress mientras salta el tick
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                    }
+                }
+            }
+
+            @Override
+            public void speed(double bytesPerSecond) {
+                if (release.getCount() > 0) {
+                    overlap.incrementAndGet(); // el progress sigue en vuelo
+                }
+                events.add("speed");
+            }
+
+            @Override
+            public void estimated(double seconds) {
+                if (release.getCount() > 0) {
+                    overlap.incrementAndGet();
+                }
+                events.add("estimated");
+            }
+
+            @Override
+            public void error(String message) {
+                events.add("error:" + message);
+            }
+        });
+
+        String folder = fwd(root);
+        List<DownloadFile> files = List.of(file(base + "/large", folder, "l.bin", (long) LARGE_LEN));
+
+        Thread dl = new Thread(() -> {
+            try {
+                d.downloadFileMultiple(files, LARGE_LEN, 1, 5000);
+            } catch (Exception e) {
+                events.add("exception:" + e.getMessage());
+            }
+        });
+        dl.start();
+        assertTrue(firstProgress.await(3, TimeUnit.SECONDS), "el primer progress llega");
+        Thread.sleep(700); // deja saltar al menos un tick de 500 ms
+        release.countDown();
+        dl.join(10_000);
+        assertFalse(dl.isAlive(), "downloadFileMultiple termina");
+
+        assertEquals(0, overlap.get(),
+            "speed/estimated nunca se emiten mientras hay un progress en vuelo");
+        assertEquals("progress:null", events.get(events.size() - 1),
+            "el progress final forzado es el último evento (ningún tick tardío)");
+        assertTrue(events.stream().noneMatch(e -> e.startsWith("error:")),
+            "sin errores: " + events);
     }
 
     @Test
