@@ -10,10 +10,12 @@ import java.util.function.Supplier;
 
 import com.google.gson.JsonObject;
 
+import javafx.event.ActionEvent;
 import javafx.geometry.Bounds;
 import javafx.geometry.Point3D;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
+import javafx.scene.control.TextField;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.input.MouseButton;
 import javafx.scene.input.PickResult;
@@ -203,7 +205,18 @@ public final class E2eHarness {
             e2eMarker("FAIL console-stored");
             return;
         }
-        ui(() -> settingsPanel.maxFilesInput().setText("7"));
+        // V5: el campo commitea con Enter (setOnAction) o blur (focusedProperty)
+        // — setText a secas no dispara ningún evento (FAIL maxfiles-stored el
+        // 2026-12-08; también 5 en el run2 del 2026-11-29). Se invoca el handler
+        // real que enganchó SettingsPanel.commitOnEdit, mismo criterio que
+        // clickFX con onMouseClicked.
+        ui(() -> {
+            TextField f = settingsPanel.maxFilesInput();
+            f.setText("7");
+            if (f.getOnAction() != null) {
+                f.getOnAction().handle(new ActionEvent(f, f));
+            }
+        });
         if (waitFor(() -> storedLauncher("download_multi", "7"), 8000)) {
             e2eMarker("maxfiles-stored " + storedAcc());
         } else {

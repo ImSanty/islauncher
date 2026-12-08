@@ -178,16 +178,16 @@ El original comparte datos/protocolos con servidores externos y usuarios existen
 
 **Verificación Fase 4 (E2E, sin pulido visual):**
 
-> Orquestador listo: `tools/e2e.sh` (seed → run1 UI+robot → run2 persistencia; screenshots solo por ventana del proceso). Pendiente de correr — lanza la app, a pedido del usuario.
+> Corrido 2026-12-08: run1+run2 con todos los markers verdes (Minecraft real: phase=running -> `finalizado` -> ui-reset; persistencia `config "7"|"window"|"Vanilla"|3` = `r2-maxfiles 7`/`r2-config`). El 1er intento abortó en `maxfiles-stored`: el harness hacía `setText` y SettingsPanel V5 solo commitea con Enter/blur — fix en E2eHarness (invocar el `getOnAction()` real). Desviaciones de tooling, no del launcher: los shots 02-04/11 capturaron el frame de fase de lanzamiento (el harness corre más rápido que la latencia de PowerShell de shotwin.ps1); 06-15 no se guardaron (shotwin no halló ventana en esos instantes); `closemc` no encontró ventana 'Minecraft' en ese instante (MC ya había cerrado o aún no mostraba ventana — `game-closed`/`ui-reset` verdes de todos modos). Datos del usuario restaurados desde `voxelite-launcher.bak-20261208`.
 
-- [ ] Escenario completo: splash→config→login Microsoft→Home con news renderizadas→seleccionar instancia→JUGAR→descargas+progress visibles→MC abre→consola en window mode muestra stream→MC cierra→launcher vuelve→settings persisten.
-- [ ] `close-launcher` oculta ventana al arrancar MC y la devuelve al cerrar; `close-all` cierra MC al cerrar launcher; `close-none` mantiene ambas.
-- [ ] Consola: estado cambia por fase, copy/clear/close funcionan, meta chips correctos.
-- [ ] Settings: cada setting persiste en `.vdb` y se lee al reiniciar.
-- [ ] Multi-cuenta: add 2 cuentas, borrar la seleccionada → auto-select siguiente.
-- [ ] Discord: actividad visible en perfil Discord real (si D-4 elegido); reconexión al cerrar Discord.
-- [ ] Sin cuentas al arrancar → Login; con cuentas → Home con cuenta seleccionada.
-- [ ] Offline: sin internet, splash muestra gate de mantenimiento/error de conexión (popup con exit).
+- [x] (2026-12-08) Escenario completo: splash→config→login Microsoft→Home con news renderizadas→seleccionar instancia→JUGAR→descargas+progress visibles→MC abre→consola en window mode muestra stream→MC cierra→launcher vuelve→settings persisten.  *(E2E run1/run2 verdes: news 14 renderizadas, instancia Vanilla elegida, JUGAR -> phase=running, consola window mode (`consoleMode=window` + 05-console con stream), `finalizado` -> ui-reset, persistencia run2. Matiz: el login Microsoft no viaja en E2E (seed offline E2EPlayer; el login real con WebView embebida se verificó EN VIVO 2026-12-07), y la ventana de MC no se capturó — shotwin no la halló en ese instante — pero el proceso sí llegó a running y cerró limpio)*
+- [ ] `close-launcher` oculta ventana al arrancar MC y la devuelve al cerrar; `close-all` cierra MC al cerrar launcher; `close-none` mantiene ambas.  *(pendiente: las 3 opciones no se ejercitaron en E2E; solo se observó el reset de UI al cerrar el juego. Lógica auditada T4.7 (:883-919))*
+- [ ] Consola: estado cambia por fase, copy/clear/close funcionan, meta chips correctos.  *(parcial: chips correctos (05-console: Instancia—Vanilla, Versión—latest_release, Cuenta—E2EPlayer) y estados por fase vía markers; copy/clear/close no clickeó el harness. Auditados T4.9)*
+- [x] (2026-12-08) Settings: cada setting persiste en `.vdb` y se lee al reiniciar.  *(E2E: download_multi=7, consoleMode=window, instance_selct=Vanilla, account_selected=3 persisten y se releen al reiniciar — run1 `config` marker == run2 `r2-config`; el resto auditado T4.8)*
+- [ ] Multi-cuenta: add 2 cuentas, borrar la seleccionada → auto-select siguiente.  *(pendiente: el flujo add solo se ejercitó hasta cancel (addrow-login-visible -> addrow-cancelled); delete+auto-select no se ejercitó. CRUD auditado T4.8)*
+- [ ] Discord: actividad visible en perfil Discord real (si D-4 elegido); reconexión al cerrar Discord.  *(parcial: actividad verificada EN VIVO contra el Discord real 2026-12-06/07 (T4.11 X1/X5) y el IPC conecta en ambos runs E2E (`Conectado a Discord IPC` + writes de frame); la reconexión al cerrar Discord no se ejercitó)*
+- [ ] Sin cuentas al arrancar → Login; con cuentas → Home con cuenta seleccionada.  *(parcial: con cuentas -> Home con E2EPlayer seleccionado en run1 y run2 (r2-home/r2-player); sin cuentas -> Login no se ejercitó (el seed siempre deja cuentas). Lógica auditada T4.10 (:811-830))*
+- [ ] Offline: sin internet, splash muestra gate de mantenimiento/error de conexión (popup con exit).  *(pendiente: no se ejercitó — el E2E requiere red para news/status)*
 
 ## Fase 5 — Port visual 1:1
 

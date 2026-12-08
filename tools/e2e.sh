@@ -54,7 +54,7 @@ if waitmark settings-launcher-tab 15 "$LOG1"; then show settings-launcher-tab "$
 
 # consola: título 'Voxelite Launcher' (con espacio) = solo la ventana de consola
 if waitmark console-open 15 "$LOG1"; then show console-open "$LOG1"; shot 'Voxelite Launcher' 05-console.png; fi
-if waitmark maxfiles-set 15 "$LOG1"; then show maxfiles-set "$LOG1"; fi
+if waitmark maxfiles-stored 15 "$LOG1"; then show maxfiles-stored "$LOG1"; fi
 if waitmark accounts-rows 20 "$LOG1"; then show accounts-rows "$LOG1"; shot 'VoxeliteLauncher' 06-accounts.png; fi
 
 if waitmark addrow-login-visible 20 "$LOG1"; then show addrow-login-visible "$LOG1"; shot 'VoxeliteLauncher' 07-login.png; fi
