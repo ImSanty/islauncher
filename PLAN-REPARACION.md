@@ -40,7 +40,9 @@
    "⬜ Pendiente" pero sus secciones tienen tareas `[x]` con fechas (Fase 2: 4/6 tareas
    + 2/5 verificaciones; Fase 3: 12/12 tareas + 6/8 verificaciones). Fase 0 también
    "En progreso" por T0.8 (CI). → Corregir la tabla a "🔄 En progreso" cuando se
-   retome el trabajo de fases (no bloquea esta reparación).
+   retome el trabajo de fases (no bloquea esta reparación). *(HECHO 2026-12-08: tabla
+   corregida al retomar el trabajo de fases — Fase 3 y Fase 4 a "🔄 En progreso";
+   Fase 2 ya estaba "🔄".)*
 3. **Módulo `app` sin ningún test**: 0 archivos de test; toda la validación de UI es
    E2E manual/harness. (T7.2 TestFX lo cubre a posteriori; anotar como deuda.)
 4. **Coverage gaps en `core`**: sin tests de `StatusServer` (SLP), `ExternalStatus`,
@@ -48,7 +50,12 @@
    placeholder trivial (1 assert de Gson).
 5. **Estructura de fases vs reality**: Fase 4 (shell UI) está implementada en el
    árbol de trabajo pero PLAN.md la tiene toda `[ ]` — el usuario pausó el cierre de
-   Fase 4 para esta revisión; no marcar nada aún.
+   Fase 4 para esta revisión; no marcar nada aún. *(REANUDADO 2026-12-08: revisión
+   completada — Fase 4 auditada tarea por tarea (10/12 implementadas, 3 parciales por
+   desviaciones documentadas: barra nativa DECORATED, WebView en vez de device flow,
+   paneles Java sin .fxml) y marcada en PLAN.md con notas; quedan pendientes las
+   verificaciones E2E (tools/e2e.sh listo) y la decisión de frame custom vs barra
+   nativa para Fase 5 T5.3.)*
 
 ## Hallazgos de los agentes de revisión
 
