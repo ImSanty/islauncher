@@ -1,5 +1,6 @@
 package dev.voxelite.launcher.core.auth;
 
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.annotations.SerializedName;
 
@@ -18,8 +19,21 @@ public record AuthError(
 
     public static AuthError of(String error, String errorType, JsonObject raw, String refreshToken) {
         String message = null;
-        if (raw != null && raw.has("error_description")) {
-            message = raw.get("error_description").getAsString();
+        if (raw != null) {
+            // error_description (AAD/oauth2) -> errorMessage (minecraftservices) ->
+            // message (varios). Sin el fallback el popup de la UI quedaba EN BLANCO
+            // con los errores XBL/XSTS o sintéticos (NO_MINECRAFT_*) que no traen
+            // error_description (login real 2026-12-07: popup vacío tras el signin).
+            for (String key : new String[] { "error_description", "errorMessage", "message" }) {
+                JsonElement el = raw.get(key);
+                if (el != null && el.isJsonPrimitive()) {
+                    message = el.getAsString();
+                    break;
+                }
+            }
+        }
+        if (message == null) {
+            message = error; // el popup nunca en blanco
         }
         return new AuthError(error, errorType, message, refreshToken, raw);
     }

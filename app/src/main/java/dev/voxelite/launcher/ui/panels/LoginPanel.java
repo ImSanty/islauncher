@@ -13,6 +13,7 @@ import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 
+import dev.voxelite.launcher.core.auth.AuthError;
 import dev.voxelite.launcher.core.auth.AuthOutcome;
 import dev.voxelite.launcher.core.auth.AZauth;
 import dev.voxelite.launcher.core.auth.Microsoft;
@@ -238,6 +239,14 @@ public final class LoginPanel implements Panel {
             shell.popupClose();
             saveData(LauncherContext.toJson(success.user()));
         } else {
+            if (outcome instanceof AuthOutcome.Failure failure) {
+                // diagnóstico en consola: el popup muestra el mensaje, pero el raw
+                // completo (XBL/XSTS/mcLogin) solo tiene sentido aquí (2026-12-07)
+                AuthError err = failure.error();
+                ctx.launcherLog.log("auth failure: error=" + err.error()
+                    + " type=" + err.errorType()
+                    + (err.raw() != null ? " raw=" + err.raw() : ""));
+            }
             String message = outcome instanceof AuthOutcome.Failure failure
                 ? failure.error().message()
                 : "Unknown Error";
