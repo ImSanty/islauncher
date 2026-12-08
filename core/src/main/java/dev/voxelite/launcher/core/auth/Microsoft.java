@@ -19,9 +19,11 @@ import com.google.gson.annotations.SerializedName;
 /**
  * Authenticator Microsoft (T2.1, T2.2, T2.7), cadena OAuth2 → Xbox Live → XSTS →
  * Minecraft Services idéntica a `Microsoft.js` del original: endpoints, bodies,
- * headers, aritmética del gate de refresh y códigos de error. El plan (D-2.1)
- * reemplaza la ventana Electron por **device code flow**; los parámetros del
- * original (client_id, scope, cobrandid) se conservan en `authorizationUrl()`.
+ * headers, aritmética del gate de refresh y códigos de error. La UI usa el
+ * flujo MSA del original (ventana Electron → navegador + pegar código, D-2.1);
+ * el device code flow queda en core, sin uso por la UI desde 2026-12-07
+ * (allowlist de AppIDs de Mojang, ver abajo). Los parámetros del original
+ * (client_id, scope, cobrandid) se conservan en `authorizationUrl()`.
  *
  * <p><b>Dos client_ids (desde 2026-12-07, T2.7):</b>
  * <ul>
@@ -35,8 +37,11 @@ import com.google.gson.annotations.SerializedName;
  * es solo polling, authorize.srf responde HTML/vacío). Prerrequisito:
  * "Allow public client flows" habilitado en la app Azure (Authentication);
  * sin eso el endpoint devicecode responde AADSTS70002 (verificado 2026-12-07
- * con curl). Si el device flow falla, la UI cae al flujo MSA
- * (LoginPanel: navegador + pegar código).</li>
+ * con curl). Desde 2026-12-07 la UI no lo usa: el token AAD se emite y
+ * XBL/XSTS responden, pero `login_with_xbox` corta con 403 "Invalid app
+ * registration" (aka.ms/AppRegInfo) porque el AppID no está en la allowlist
+ * de Mojang (revisión por email en batches semanales; device flow y flujo de
+ * navegador comparten AppID, así que ningún flow lo evita).</li>
  * </ul>
  * El `client_id` del config remoto (`config.clientId`) sobrescribe ambos; sin
  * él cada flujo usa su default. {@link #refresh(AuthUser)} detecta el origen de

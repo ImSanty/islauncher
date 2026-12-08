@@ -26,18 +26,19 @@ import dev.voxelite.launcher.ui.AppShell;
 import static dev.voxelite.launcher.ui.panels.JsonUtil.str;
 
 /**
- * Panel de login (T4.5, `panels/login.js`): Microsoft (device flow con popup
- * `Iniciando sesion`), Offline (validaciones de nombre), AZauth (+A2F con
+ * Panel de login (T4.5, `panels/login.js`): Microsoft (flow MSA del original:
+ * navegador + pegar código), Offline (validaciones de nombre), AZauth (+A2F con
  * `Erreur`), y `saveData` con re-check de whitelist de instancias. UI en código
  * Java puro (sin FXML).
  *
  * Desviación de port documentada (2026-11-28): el original abre una
- * BrowserWindow in-process y captura `oauth20_desktop.srf?code=`; con el client
- * oficial `00000000402b5328` el device flow está bloqueado, así que el flow es:
- * `requestDeviceCode` → si falla, abrir `authorizationUrl()` en el navegador y
- * pegar el código de redirección en la pestaña `login-code` →
- * `exchangeCodeForToken`. Si el device flow responde, se muestra el `user_code`
- * en el popup y se abre `verification_uri`.
+ * BrowserWindow in-process y captura `oauth20_desktop.srf?code=`; en JavaFX no
+ * hay ventana embebida, así que se abre el navegador con `authorizationUrl()`
+ * y el usuario pega el código (pestaña `login-code`; acepta el valor pelado o
+ * la URL completa) → `exchangeCodeForToken`. El device flow con la app Azure
+ * del usuario (T2.7) vive en core pero la UI no lo usa: Mojang rechaza AppIDs
+ * no aprobados en `login_with_xbox` (403 "Invalid app registration",
+ * aka.ms/AppRegInfo) hasta revisión semanal (ver PLAN T2.7, 2026-12-07).
  */
 public final class LoginPanel implements Panel {
 
@@ -69,7 +70,6 @@ public final class LoginPanel implements Panel {
     private LauncherContext ctx;
     private AppShell shell;
     private LauncherConfig config;
-    private volatile boolean deviceCancelled;
 
     @Override
     public String id() {
@@ -171,7 +171,6 @@ public final class LoginPanel implements Panel {
         cancelHome.setOnAction(e -> {
             cancelHome.setVisible(false);
             cancelHome.setManaged(false);
-            deviceCancelled = true;
             shell.changePanel("settings");
         });
 
@@ -197,40 +196,44 @@ public final class LoginPanel implements Panel {
     // -------------------------------------------------------------- microsoft
 
     private void startMicrosoft() {
-        shell.popupOpen("Iniciando sesion", "Por favor sea paciente...", "var(--color)", false, false, false);
-        deviceCancelled = false;
-        ctx.exec(() -> {
-            Microsoft ms = new Microsoft(config.clientId(), Microsoft.DEFAULT_REDIRECT_URI);
-            Microsoft.DeviceOutcome d = ms.requestDeviceCode();
-            if (d.error() != null) {
-                ctx.runLater(() -> {
-                    shell.popupOpen("Iniciando sesion",
-                        "Por favor sea paciente...<br/>Pega el codigo de la pagina aqui.",
-                        "var(--color)", false, false, false);
-                    show(loginCodeTab);
-                });
-                shell.openExternal(ms.authorizationUrl());
-                return;
-            }
-            Microsoft.DeviceCode code = d.code();
-            ctx.runLater(() -> shell.popupOpen("Iniciando sesion",
-                "Por favor sea paciente...<br/>Codigo: " + code.userCode(),
-                "var(--color)", false, false, false));
-            shell.openExternal(code.verificationUri());
-            finish(ms.pollDeviceCode(code, () -> deviceCancelled));
-        });
+        // Flow MSA del original (client oficial + navegador + codigo pegado). El
+        // device flow con la app Azure no es la via primaria: llega a McLogin y
+        // muere con 403 "Invalid app registration" (allowlist de AppIDs de
+        // Mojang, aka.ms/AppRegInfo) — ver class javadoc y PLAN T2.7.
+        Microsoft ms = new Microsoft(config.clientId(), Microsoft.DEFAULT_REDIRECT_URI);
+        shell.popupOpen("Iniciando sesion",
+            "Por favor sea paciente...<br/>Inicia sesion en el navegador y pega aqui el codigo de la URL (code=).",
+            "var(--color)", false, false, false);
+        show(loginCodeTab);
+        shell.openExternal(ms.authorizationUrl());
     }
 
     private void startCode() {
-        String code = msCodeInput.getText();
-        if (code == null || code.trim().isEmpty()) {
+        String pasted = msCodeInput.getText();
+        if (pasted == null || pasted.trim().isEmpty()) {
             shell.popupOpen("Error", "Por favor complete todos los datos.", "red", true, true, false);
+            return;
+        }
+        String code = extractCode(pasted.trim());
+        if (code.isEmpty()) {
+            shell.popupOpen("Error", "No se encontro el codigo en lo pegado.", "red", true, true, false);
             return;
         }
         ctx.exec(() -> {
             Microsoft ms = new Microsoft(config.clientId(), Microsoft.DEFAULT_REDIRECT_URI);
-            finish(ms.exchangeCodeForToken(code.trim()));
+            finish(ms.exchangeCodeForToken(code));
         });
+    }
+
+    /** Acepta el code pelado o la URL de redireccion completa (`...?code=...`). */
+    static String extractCode(String pasted) {
+        int idx = pasted.indexOf("code=");
+        if (idx < 0) {
+            return pasted;
+        }
+        String rest = pasted.substring(idx + "code=".length());
+        int amp = rest.indexOf('&');
+        return amp >= 0 ? rest.substring(0, amp) : rest;
     }
 
     private void finish(AuthOutcome outcome) {
