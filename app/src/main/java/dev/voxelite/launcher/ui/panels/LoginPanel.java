@@ -1,5 +1,6 @@
 package dev.voxelite.launcher.ui.panels;
 
+import java.net.CookieHandler;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -27,8 +28,10 @@ import dev.voxelite.launcher.core.auth.Microsoft;
 import dev.voxelite.launcher.core.auth.Mojang;
 import dev.voxelite.launcher.core.config.LauncherConfig;
 import dev.voxelite.launcher.core.config.RemoteConfig.InstanceEntry;
+import dev.voxelite.launcher.core.db.VdbDatabase;
 import dev.voxelite.launcher.state.LauncherContext;
 import dev.voxelite.launcher.ui.AppShell;
+import dev.voxelite.launcher.ui.WebCookieStore;
 
 import static dev.voxelite.launcher.ui.panels.JsonUtil.str;
 
@@ -204,19 +207,37 @@ public final class LoginPanel implements Panel {
 
     // -------------------------------------------------------------- microsoft
 
+    // UA Chromium real: el default del WebEngine ("...JavaFX/21 Safari/617.1")
+    // es una señal de riesgo para Microsoft — el Electron manda el UA de su
+    // Chromium y por eso pasa el filtro de 2FA sin fricción (parity 2026-12-07).
+    private static final String WEBVIEW_USER_AGENT =
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36";
+
     private void startMicrosoft() {
         // Ventana embebida como el BrowserWindow del original: el redirect
         // `oauth20_desktop.srf?code=` se captura in-process y el intercambio
         // corre solo — click → pagina de la cuenta → listo, sin pegar nada. El
         // device flow con la app Azure no se usa: Mojang lo corta con 403
         // "Invalid app registration" (allowlist de AppIDs, aka.ms/AppRegInfo).
+        //
+        // Paridad con Electron.js: 1000x650 no-resizable centrada (defaultProperties),
+        // UA Chromium y cookies de dispositivo persistidas (WebCookieStore; el
+        // original solo borra live.com antes de cada login). Sin cookies, cada
+        // login es un dispositivo nuevo → Microsoft exige 2FA push y el push
+        // falla en el WebView ("We couldn't send a request to your mobile device").
         Microsoft ms = new Microsoft(config.clientId(), Microsoft.DEFAULT_REDIRECT_URI);
         shell.popupOpen("Iniciando sesion", "Por favor sea paciente...", "var(--color)", false, false, false);
         WebView view = new WebView();
         WebEngine engine = view.getEngine();
+        engine.setUserAgent(WEBVIEW_USER_AGENT);
+        CookieHandler prevCookies = CookieHandler.getDefault();
+        CookieHandler.setDefault(new WebCookieStore(
+            VdbDatabase.defaultUserData().resolve("webview_cookies.txt")));
         Stage win = new Stage();
         win.setTitle("Iniciar sesion");
-        win.setScene(new Scene(view, 980, 720));
+        win.setScene(new Scene(view, 1000, 650));
+        win.setResizable(false);
+        win.centerOnScreen();
         AtomicBoolean done = new AtomicBoolean();
         engine.locationProperty().addListener((obs, oldUrl, url) -> {
             if (url != null && url.startsWith(Microsoft.DEFAULT_REDIRECT_URI)
@@ -232,6 +253,7 @@ public final class LoginPanel implements Panel {
             }
         });
         win.setOnHidden(e -> {
+            CookieHandler.setDefault(prevCookies); // el store solo vive con la ventana
             if (done.compareAndSet(false, true)) {
                 shell.popupClose(); // lo cerro el usuario sin terminar
             }
@@ -240,7 +262,11 @@ public final class LoginPanel implements Panel {
         win.show();
     }
 
-    /** Redirect capturado: `?code=` → intercambio; `?error=` → Failure. */
+    /**
+     * Redirect capturado: `?code=` → intercambio; `?error=` → Failure; sin
+     * code ni error → cancelación silenciosa (paridad: Electron.js resuelve
+     * "cancel" sin popup cuando el redirect no trae code).
+     */
     private void onRedirect(String url, Microsoft ms) {
         if (url.contains("code=")) {
             String code = extractCode(url);
@@ -248,14 +274,17 @@ public final class LoginPanel implements Panel {
             return;
         }
         String error = queryParam(url, "error");
+        if (error == null) {
+            ctx.runLater(shell::popupClose);
+            return;
+        }
         String desc = queryParam(url, "error_description");
         JsonObject raw = new JsonObject();
-        String errCode = error != null ? error : "access_denied";
-        raw.addProperty("error", errCode);
+        raw.addProperty("error", error);
         if (desc != null) {
             raw.addProperty("error_description", desc);
         }
-        finish(new AuthOutcome.Failure(AuthError.of(errCode, "oauth2", raw, null)));
+        finish(new AuthOutcome.Failure(AuthError.of(error, "oauth2", raw, null)));
     }
 
     /** WebEngine caido (WebKit bloqueado por Microsoft?): navegador + pegar. */
