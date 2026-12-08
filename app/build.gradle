@@ -28,7 +28,7 @@ tasks.named('check') {
 
 javafx {
     version = '21.0.4'
-    modules = ['javafx.controls', 'javafx.fxml', 'javafx.graphics']
+    modules = ['javafx.controls', 'javafx.fxml', 'javafx.graphics', 'javafx.web']
 }
 
 application {
@@ -78,7 +78,8 @@ def execTool = { List args ->
     }
 }
 
-// T0.4: runtime jlink auto-contenido (JavaFX + módulos usados; sin web/swt)
+// T0.4: runtime jlink auto-contenido (JavaFX + módulos usados; javafx.web
+// desde 2026-12-07: la ventana de login embebida necesita javafx.web)
 tasks.register('jlinkRuntime') {
     dependsOn 'jar'
     def out = runtimeDir
@@ -101,7 +102,7 @@ tasks.register('jlinkRuntime') {
             javaLauncher.get().executablePath.asFile.absolutePath,
             '-m', 'jdk.jlink/jdk.tools.jlink.internal.Main',
             '--module-path', modulePath,
-            '--add-modules', 'javafx.controls,javafx.fxml,javafx.graphics,java.net.http,java.xml,java.logging,java.prefs,java.desktop,jdk.management',
+            '--add-modules', 'javafx.controls,javafx.fxml,javafx.graphics,javafx.web,java.net.http,java.xml,java.logging,java.prefs,java.desktop,jdk.management',
             '--strip-debug',
             '--no-man-pages',
             '--no-header-files',

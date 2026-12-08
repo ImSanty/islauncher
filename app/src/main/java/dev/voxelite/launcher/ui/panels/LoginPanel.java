@@ -1,9 +1,13 @@
 package dev.voxelite.launcher.ui.panels;
 
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import com.google.gson.JsonObject;
 
+import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.PasswordField;
@@ -12,6 +16,9 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
+import javafx.scene.web.WebEngine;
+import javafx.scene.web.WebView;
+import javafx.stage.Stage;
 
 import dev.voxelite.launcher.core.auth.AuthError;
 import dev.voxelite.launcher.core.auth.AuthOutcome;
@@ -26,19 +33,21 @@ import dev.voxelite.launcher.ui.AppShell;
 import static dev.voxelite.launcher.ui.panels.JsonUtil.str;
 
 /**
- * Panel de login (T4.5, `panels/login.js`): Microsoft (flow MSA del original:
- * navegador + pegar código), Offline (validaciones de nombre), AZauth (+A2F con
- * `Erreur`), y `saveData` con re-check de whitelist de instancias. UI en código
- * Java puro (sin FXML).
+ * Panel de login (T4.5, `panels/login.js`): Microsoft (ventana embebida que
+ * captura el redirect, como el original), Offline (validaciones de nombre),
+ * AZauth (+A2F con `Erreur`), y `saveData` con re-check de whitelist de
+ * instancias. UI en código Java puro (sin FXML).
  *
- * Desviación de port documentada (2026-11-28): el original abre una
- * BrowserWindow in-process y captura `oauth20_desktop.srf?code=`; en JavaFX no
- * hay ventana embebida, así que se abre el navegador con `authorizationUrl()`
- * y el usuario pega el código (pestaña `login-code`; acepta el valor pelado o
- * la URL completa) → `exchangeCodeForToken`. El device flow con la app Azure
- * del usuario (T2.7) vive en core pero la UI no lo usa: Mojang rechaza AppIDs
- * no aprobados en `login_with_xbox` (403 "Invalid app registration",
- * aka.ms/AppRegInfo) hasta revisión semanal (ver PLAN T2.7, 2026-12-07).
+ * Flow Microsoft (2026-12-07, UX del original por pedido del usuario): una
+ * ventana embebida (WebView) carga `authorizationUrl()` y captura el redirect
+ * `oauth20_desktop.srf?code=` in-process — equivalente al BrowserWindow de
+ * Electron — → `exchangeCodeForToken` solo. Click → pagina de la cuenta →
+ * listo. Fallback si el WebEngine no carga: navegador externo + pestaña
+ * `login-code` (pega el código pelado o la URL completa). El device flow con
+ * la app Azure del usuario (T2.7) vive en core pero la UI no lo usa: Mojang
+ * rechaza AppIDs no aprobados en `login_with_xbox` (403 "Invalid app
+ * registration", aka.ms/AppRegInfo) hasta revisión semanal (ver PLAN T2.7,
+ * 2026-12-07).
  */
 public final class LoginPanel implements Panel {
 
@@ -196,16 +205,82 @@ public final class LoginPanel implements Panel {
     // -------------------------------------------------------------- microsoft
 
     private void startMicrosoft() {
-        // Flow MSA del original (client oficial + navegador + codigo pegado). El
-        // device flow con la app Azure no es la via primaria: llega a McLogin y
-        // muere con 403 "Invalid app registration" (allowlist de AppIDs de
-        // Mojang, aka.ms/AppRegInfo) — ver class javadoc y PLAN T2.7.
+        // Ventana embebida como el BrowserWindow del original: el redirect
+        // `oauth20_desktop.srf?code=` se captura in-process y el intercambio
+        // corre solo — click → pagina de la cuenta → listo, sin pegar nada. El
+        // device flow con la app Azure no se usa: Mojang lo corta con 403
+        // "Invalid app registration" (allowlist de AppIDs, aka.ms/AppRegInfo).
         Microsoft ms = new Microsoft(config.clientId(), Microsoft.DEFAULT_REDIRECT_URI);
+        shell.popupOpen("Iniciando sesion", "Por favor sea paciente...", "var(--color)", false, false, false);
+        WebView view = new WebView();
+        WebEngine engine = view.getEngine();
+        Stage win = new Stage();
+        win.setTitle("Iniciar sesion");
+        win.setScene(new Scene(view, 980, 720));
+        AtomicBoolean done = new AtomicBoolean();
+        engine.locationProperty().addListener((obs, oldUrl, url) -> {
+            if (url != null && url.startsWith(Microsoft.DEFAULT_REDIRECT_URI)
+                && done.compareAndSet(false, true)) {
+                win.close();
+                onRedirect(url, ms);
+            }
+        });
+        engine.getLoadWorker().exceptionProperty().addListener((obs, oldEx, ex) -> {
+            if (ex != null && done.compareAndSet(false, true)) {
+                win.close();
+                fallbackBrowserLogin(ms);
+            }
+        });
+        win.setOnHidden(e -> {
+            if (done.compareAndSet(false, true)) {
+                shell.popupClose(); // lo cerro el usuario sin terminar
+            }
+        });
+        engine.load(ms.authorizationUrl());
+        win.show();
+    }
+
+    /** Redirect capturado: `?code=` → intercambio; `?error=` → Failure. */
+    private void onRedirect(String url, Microsoft ms) {
+        if (url.contains("code=")) {
+            String code = extractCode(url);
+            ctx.exec(() -> finish(ms.exchangeCodeForToken(code)));
+            return;
+        }
+        String error = queryParam(url, "error");
+        String desc = queryParam(url, "error_description");
+        JsonObject raw = new JsonObject();
+        String errCode = error != null ? error : "access_denied";
+        raw.addProperty("error", errCode);
+        if (desc != null) {
+            raw.addProperty("error_description", desc);
+        }
+        finish(new AuthOutcome.Failure(AuthError.of(errCode, "oauth2", raw, null)));
+    }
+
+    /** WebEngine caido (WebKit bloqueado por Microsoft?): navegador + pegar. */
+    private void fallbackBrowserLogin(Microsoft ms) {
+        ctx.launcherLog.error("login embebido: el WebEngine no cargo; fallback a navegador externo");
         shell.popupOpen("Iniciando sesion",
             "Por favor sea paciente...<br/>Inicia sesion en el navegador y pega aqui el codigo de la URL (code=).",
             "var(--color)", false, false, false);
         show(loginCodeTab);
         shell.openExternal(ms.authorizationUrl());
+    }
+
+    private static String queryParam(String url, String key) {
+        int idx = url.indexOf(key + "=");
+        if (idx < 0) {
+            return null;
+        }
+        String rest = url.substring(idx + key.length() + 1);
+        int amp = rest.indexOf('&');
+        String value = amp >= 0 ? rest.substring(0, amp) : rest;
+        try {
+            return URLDecoder.decode(value, StandardCharsets.UTF_8);
+        } catch (IllegalArgumentException e) {
+            return value;
+        }
     }
 
     private void startCode() {
