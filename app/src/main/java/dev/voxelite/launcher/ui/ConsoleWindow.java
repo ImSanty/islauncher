@@ -21,12 +21,12 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 import javafx.stage.Stage;
-import javafx.stage.StageStyle;
 
 /**
- * Ventana de consola de juego (T4.9, T4.15): 880x560 min 540x360 frameless;
+ * Ventana de consola de juego (T4.9, T4.15): 880x560 min 540x360 con barra
+ * de título nativa de Windows (minimizar/maximizar/cerrar) y escalable;
  * estados preparing/download/verifying/running/closed/error con color e
- * indicador, meta chips, append + auto-scroll, copy/clear/close; al abrir
+ * indicador, meta chips, append + auto-scroll, copy/clear; al abrir
  * restaura el estado del buffer (`ConsoleUi`).
  *
  * T4.15: UI al estilo de la consola "game output" del launcher oficial de
@@ -99,7 +99,6 @@ public final class ConsoleWindow {
 
     private Stage build() {
         Stage window = new Stage();
-        window.initStyle(StageStyle.UNDECORATED);
         window.setTitle("Voxelite Launcher");
 
         Label pill = new Label("Voxelite");
@@ -132,8 +131,6 @@ public final class ConsoleWindow {
         copyBtn.getStyleClass().add("console-btn");
         Button clearBtn = new Button("Limpiar");
         clearBtn.getStyleClass().add("console-btn");
-        Button closeBtn = new Button("Cerrar");
-        closeBtn.getStyleClass().add("console-btn");
 
         copyBtn.setOnAction(e -> {
             Clipboard clipboard = Clipboard.getSystemClipboard();
@@ -143,12 +140,11 @@ public final class ConsoleWindow {
                 () -> statusText.setText("Esperando lanzamiento...")), 1500);
         });
         clearBtn.setOnAction(e -> shim.ctx.consoleUi.clear());
-        closeBtn.setOnAction(e -> closeWindow());
 
         VBox filterCol = new VBox(4, colHead("FILTRO"), filter);
         VBox levelsCol = new VBox(4, colHead("NIVELES"), levelsRow);
         VBox actionsCol = new VBox(4, colHead("ACCIONES"),
-            new HBox(8, copyBtn, clearBtn, closeBtn));
+            new HBox(8, copyBtn, clearBtn));
         HBox.setHgrow(filterCol, Priority.ALWAYS);
         HBox cols = new HBox(24, filterCol, levelsCol, actionsCol);
         cols.getStyleClass().add("console-cols");
@@ -173,6 +169,8 @@ public final class ConsoleWindow {
         scroll.setFitToWidth(true);
         scroll.setPrefHeight(460);
         scroll.getStyleClass().add("console-scroll");
+        // Ventana escalable: el log ocupa el espacio extra al agrandarla.
+        VBox.setVgrow(scroll, Priority.ALWAYS);
 
         VBox headerRow = new VBox(2, pill, header, statusText);
         headerRow.getStyleClass().add("console-head");
@@ -187,6 +185,10 @@ public final class ConsoleWindow {
         window.setScene(scene);
         window.setMinWidth(540);
         window.setMinHeight(360);
+        // La X de la barra de título nativa oculta la ventana: se limpian
+        // los hooks igual que en closeWindow() para que los logs no sigan
+        // encolando runLater contra una ventana oculta.
+        window.setOnHidden(e -> shim.ctx.consoleUi.clearHooks());
         return window;
     }
 
