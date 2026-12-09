@@ -40,7 +40,6 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
 
-import dev.voxelite.launcher.core.auth.AZauth;
 import dev.voxelite.launcher.core.auth.AuthOutcome;
 import dev.voxelite.launcher.core.auth.AuthUser;
 import dev.voxelite.launcher.core.auth.Microsoft;
@@ -721,9 +720,6 @@ public final class AppShell {
                     if ("Xbox".equals(type)) {
                         ctx.launcherLog.log("Tipo de cuenta: " + type + " | Username: " + name);
                         outcome = new Microsoft(config.clientId(), Microsoft.DEFAULT_REDIRECT_URI).refresh(user);
-                    } else if ("AZauth".equals(type)) {
-                        ctx.launcherLog.log("Tipo de cuenta: " + type + " | Username: " + name);
-                        outcome = new AZauth(config.azauthUrl()).verify(user);
                     } else if ("Mojang".equals(type)) {
                         ctx.launcherLog.log("Account Type: " + type + " | Username: " + name);
                         if (online != null && !online) {

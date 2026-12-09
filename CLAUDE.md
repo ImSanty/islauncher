@@ -12,7 +12,7 @@ Port de VoxeliteLauncher (Electron, `C:\Cosas\Dev\VoxeliteLauncher` — repo de 
 
 ## Arquitectura
 
-- **`core`** (java-library, sin JavaFX): RemoteConfig, Database (.vdb: AES-256-CBC, key SHA256("VoxeliteLauncher"), `iv_hex:cipher_hex`), News+RSS, StatusServer (SLP + mcstatus.io + mcsrvstat), SkinHead, Logger, auth (Microsoft device-code, AZauth, Mojang), Launch engine (downloader paralelo, libs/rules, assets, Java resolver, Forge/NeoForge/Fabric/Quilt, args, ProcessBuilder).
+- **`core`** (java-library, sin JavaFX): RemoteConfig, Database (.vdb: AES-256-CBC, key SHA256("VoxeliteLauncher"), `iv_hex:cipher_hex`), News+RSS, StatusServer (SLP + mcstatus.io + mcsrvstat), SkinHead, Logger, auth (Microsoft device-code, Mojang), Launch engine (downloader paralelo, libs/rules, assets, Java resolver, Forge/NeoForge/Fabric/Quilt, args, ProcessBuilder).
 - **`app`** (JavaFX): 3 stages (splash 400x500, main 1280x720 min 980x552, console 880x560 min 540x360), paneles FXML (login/home/settings), popup, consola, Discord IPC, taskbar progress (JNA).
 - **No hay IPC**: UI y core viven en el mismo proceso JVM → event bus interno; los canales `ipcMain/ipcRenderer` del original desaparecen.
 - El `Launch engine` emite eventos con la misma semántica que `minecraft-core`: `download{start/end}`, `extract`, `progress(progress,size,element)`, `check`, `estimated`, `speed`, `patch`, `data(stdout)`, `close(exitCode)`, `error`.

@@ -66,8 +66,8 @@ Label {
 .login-tabs { -fx-padding: 24; -fx-alignment: center; }
 .login-text { -fx-font-size: 15px; -fx-text-fill: #f5f5f5; }
 
-.email, .password, .A2F, .code,
-.email-offline, .email-AZauth, .password-AZauth, .A2F-AZauth, .code-page {
+.email, .code,
+.email-offline, .code-page {
     -fx-pref-width: 320;
 }
 
@@ -83,8 +83,7 @@ TextField:focused, PasswordField:focused {
     -fx-background-color: #0dd166, #424242;
 }
 
-.connect, .connect-home, .connect-offline, .connect-AZauth,
-.connect-AZauth-A2F, .connect-code-page {
+.connect, .connect-home, .connect-offline, .connect-code-page {
     -fx-background-color: #424242;
     -fx-text-fill: #f5f5f5;
     -fx-background-radius: 6;
@@ -92,13 +91,12 @@ TextField:focused, PasswordField:focused {
     -fx-font-size: 14px;
     -fx-cursor: hand;
 }
-.connect:hover, .connect-home:hover, .connect-offline:hover,
-.connect-AZauth:hover, .connect-AZauth-A2F:hover, .connect-code-page:hover {
+.connect:hover, .connect-home:hover, .connect-offline:hover, .connect-code-page:hover {
     -fx-background-color: #0dd166;
     -fx-text-fill: #161616;
 }
 
-.cancel, .cancel-home, .cancel-AZauth, .cancel-AZauth-A2F {
+.cancel, .cancel-home {
     -fx-background-color: #424242;
     -fx-text-fill: #f5f5f5;
     -fx-background-radius: 6;
@@ -106,7 +104,7 @@ TextField:focused, PasswordField:focused {
     -fx-font-size: 14px;
     -fx-cursor: hand;
 }
-.cancel:hover, .cancel-home:hover, .cancel-AZauth:hover, .cancel-AZauth-A2F:hover {
+.cancel:hover, .cancel-home:hover {
     -fx-background-color: #e21212;
     -fx-text-fill: #f5f5f5;
 }

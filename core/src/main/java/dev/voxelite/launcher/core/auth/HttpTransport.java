@@ -6,7 +6,7 @@ import java.util.Map;
 /**
  * Transporte inyectable para los autenticadores (Fase 2). El original usa
  * `fetch` de node, que NO lanza en no-200: parsea el body igual (device flow
- * devuelve 400 con {error}, AZauth skin 404, Mojang validate 204). Por eso
+ * devuelve 400 con {error}, Mojang validate 204). Por eso
  * la respuesta expone status+body, y solo se lanza IOException en fallo de red.
  */
 public interface HttpTransport {

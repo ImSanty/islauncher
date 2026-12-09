@@ -11,7 +11,6 @@ import com.google.gson.JsonObject;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
-import javafx.scene.control.PasswordField;
 import javafx.scene.control.TextField;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Region;
@@ -23,7 +22,6 @@ import javafx.stage.Stage;
 
 import dev.voxelite.launcher.core.auth.AuthError;
 import dev.voxelite.launcher.core.auth.AuthOutcome;
-import dev.voxelite.launcher.core.auth.AZauth;
 import dev.voxelite.launcher.core.auth.Microsoft;
 import dev.voxelite.launcher.core.auth.Mojang;
 import dev.voxelite.launcher.core.config.LauncherConfig;
@@ -38,8 +36,9 @@ import static dev.voxelite.launcher.ui.panels.JsonUtil.str;
 /**
  * Panel de login (T4.5, `panels/login.js`): Microsoft (ventana embebida que
  * captura el redirect, como el original), Offline (validaciones de nombre),
- * AZauth (+A2F con `Erreur`), y `saveData` con re-check de whitelist de
- * instancias. UI en código Java puro (sin FXML).
+ * y `saveData` con re-check de whitelist de instancias. UI en código Java
+ * puro (sin FXML). AZauth se eliminó del alcance (2026-12-08, T4.13): el
+ * launcher solo tendrá offline (Mojang) y premium oficial (Microsoft).
  *
  * Flow Microsoft (2026-12-07, UX del original por pedido del usuario): una
  * ventana embebida (WebView) carga `authorizationUrl()` y captura el redirect
@@ -56,22 +55,14 @@ public final class LoginPanel implements Panel {
 
     private StackPane loginHomeTab;
     private StackPane loginOfflineTab;
-    private StackPane loginAzauthTab;
-    private StackPane loginA2fTab;
     private StackPane loginCodeTab;
 
     private Button connectHome;
     private Button cancelHome;
     private Button connectOffline;
-    private Button connectAzauth;
-    private Button connectA2f;
-    private Button cancelA2f;
     private Button connectCode;
 
     private TextField emailOffline;
-    private TextField emailAzauth;
-    private PasswordField passwordAzauth;
-    private TextField a2fAzauth;
     private TextField msCodeInput;
 
     /** Accesorios para el harness E2E (Verificación Fase 4). */
@@ -114,34 +105,6 @@ public final class LoginPanel implements Panel {
         offlineBox.getStyleClass().add("login-tabs");
         loginOfflineTab.getChildren().add(offlineBox);
 
-        loginAzauthTab = new StackPane();
-        emailAzauth = input("email", "email-AZauth", "E-mail");
-        passwordAzauth = new PasswordField();
-        passwordAzauth.setPromptText("Password");
-        passwordAzauth.getStyleClass().add("password");
-        passwordAzauth.getStyleClass().add("password-AZauth");
-        connectAzauth = button("connect", "connect-AZauth", "Log in");
-        Button cancelAzauth = button("cancel", "cancel-AZauth", "Cancelar");
-        cancelAzauth.setVisible(false);
-        cancelAzauth.setManaged(false);
-        VBox azauthBox = new VBox(12,
-            text("Inicia sesión para jugar :)", "login-text"),
-            inputs(emailAzauth, passwordAzauth),
-            options(connectAzauth, cancelAzauth));
-        azauthBox.getStyleClass().add("login-tabs");
-        loginAzauthTab.getChildren().add(azauthBox);
-
-        loginA2fTab = new StackPane();
-        a2fAzauth = input("A2F", "A2F-AZauth", "Código");
-        connectA2f = button("connect", "connect-AZauth-A2F", "Confirmar");
-        cancelA2f = button("cancel", "cancel-AZauth-A2F", "Cancelar");
-        VBox a2fBox = new VBox(12,
-            text("Ingresa el codigo de seguridad", "login-text"),
-            inputs(a2fAzauth),
-            options(connectA2f, cancelA2f));
-        a2fBox.getStyleClass().add("login-tabs");
-        loginA2fTab.getChildren().add(a2fBox);
-
         // pestaña extra del port: pegar el código de redirección (ver javadoc)
         loginCodeTab = new StackPane();
         msCodeInput = input("code", "code-page", "Codigo");
@@ -153,8 +116,7 @@ public final class LoginPanel implements Panel {
         codeBox.getStyleClass().add("login-tabs");
         loginCodeTab.getChildren().add(codeBox);
 
-        root.getChildren().addAll(loginHomeTab, loginOfflineTab, loginAzauthTab,
-            loginA2fTab, loginCodeTab);
+        root.getChildren().addAll(loginHomeTab, loginOfflineTab, loginCodeTab);
         return root;
     }
 
@@ -166,16 +128,12 @@ public final class LoginPanel implements Panel {
 
         hide(loginHomeTab);
         hide(loginOfflineTab);
-        hide(loginAzauthTab);
-        hide(loginA2fTab);
         hide(loginCodeTab);
         cancelHome.setVisible(false);
         cancelHome.setManaged(false);
 
         if (config != null && config.isMicrosoft()) {
             show(loginHomeTab);
-        } else if (config != null && config.isAzauth()) {
-            show(loginAzauthTab);
         } else {
             show(loginOfflineTab);
         }
@@ -188,13 +146,7 @@ public final class LoginPanel implements Panel {
 
         connectHome.setOnAction(e -> startMicrosoft());
         connectOffline.setOnAction(e -> startOffline());
-        connectAzauth.setOnAction(e -> startAzauth());
-        connectA2f.setOnAction(e -> startA2f());
         connectCode.setOnAction(e -> startCode());
-        cancelA2f.setOnAction(e -> {
-            hide(loginA2fTab);
-            show(loginAzauthTab);
-        });
     }
 
     /** Add row de Settings: `showLoginCancel()` muestra `Cancelar`. */
@@ -383,69 +335,6 @@ public final class LoginPanel implements Panel {
                     ? failure.error().message()
                     : "Unknown Error";
                 shell.popupOpen("Error", message, "red", true, true, false);
-            }
-        });
-    }
-
-    // -------------------------------------------------------------- azauth
-
-    private void startAzauth() {
-        String email = emailAzauth.getText();
-        String password = passwordAzauth.getText();
-        shell.popupOpen("Iniciando sesion", "Por favor sea paciente...", "var(--color)", false, false, false);
-
-        if (email == null || email.isEmpty() || password == null || password.isEmpty()) {
-            shell.popupOpen("Error", "Por favor complete todos los datos.", "red", true, true, false);
-            return;
-        }
-
-        ctx.exec(() -> {
-            AuthOutcome outcome = new AZauth(config.azauthUrl()).login(email, password, null);
-            if (outcome instanceof AuthOutcome.Success success) {
-                shell.popupClose();
-                saveData(LauncherContext.toJson(success.user()));
-            } else if (outcome instanceof AuthOutcome.A2F) {
-                ctx.runLater(() -> {
-                    shell.popupClose();
-                    hide(loginAzauthTab);
-                    show(loginA2fTab);
-                });
-            } else {
-                String message = ((AuthOutcome.Failure) outcome).error().message();
-                shell.popupOpen("Error", message, "red", true, true, false);
-            }
-        });
-    }
-
-    private void startA2f() {
-        String code = a2fAzauth.getText();
-        shell.popupOpen("Iniciando sesion", "Por favor sea paciente...", "var(--color)", false, false, false);
-
-        if (code == null || code.isEmpty()) {
-            shell.popupOpen("Error", "Ingrese el codigo A2F.", "red", true, true, false);
-            return;
-        }
-
-        ctx.exec(() -> {
-            AuthOutcome outcome = new AZauth(config.azauthUrl())
-                .login(emailAzauth.getText(), passwordAzauth.getText(), code);
-            if (outcome instanceof AuthOutcome.Success success) {
-                shell.popupClose();
-                ctx.runLater(() -> hide(loginA2fTab));
-                saveData(LauncherContext.toJson(success.user()));
-            } else if (outcome instanceof AuthOutcome.A2F) {
-                // V7: el server re-challengea 2FA durante el envío del código;
-                // antes el cast a Failure tiraba ClassCastException en el
-                // worker. Como startAzauth: cerramos el popup y quedamos en la
-                // tab A2F para reintentar con un código nuevo. El literal
-                // "Erreur" del error de abajo es del original (login.js:195).
-                ctx.runLater(() -> {
-                    shell.popupClose();
-                    show(loginA2fTab);
-                });
-            } else {
-                String message = ((AuthOutcome.Failure) outcome).error().message();
-                shell.popupOpen("Erreur", message, "red", true, true, false);
             }
         });
     }

@@ -5,7 +5,6 @@ import java.util.Base64;
 
 import com.google.gson.JsonObject;
 
-import dev.voxelite.launcher.core.auth.AZauth;
 import dev.voxelite.launcher.core.auth.AuthOutcome;
 import dev.voxelite.launcher.core.auth.AuthUser;
 import dev.voxelite.launcher.core.auth.Mojang;
@@ -37,7 +36,7 @@ public final class CoreDemo {
 
         RemoteConfig config = new RemoteConfig();
         LauncherConfig cfg = config.getConfig();
-        System.out.println("config: online=" + (cfg.isMicrosoft() ? "Microsoft" : cfg.isAzauth() ? "AZauth" : "offline")
+        System.out.println("config: online=" + (cfg.isMicrosoft() ? "Microsoft" : "offline")
             + " maintenance=" + cfg.maintenance());
         if (cfg.maintenance()) {
             System.out.println("  mensaje: " + cfg.maintenanceMessage());
@@ -88,11 +87,6 @@ public final class CoreDemo {
         System.out.println("mojang offline: uuid=" + off.uuid() + " (32 hex, aleatorio)"
             + " access_token=" + off.accessToken() + " client_token=" + off.clientToken()
             + " meta.online=" + off.meta().online() + " meta.type=" + off.meta().type());
-
-        // AZauth (T2.3): URLs resueltas como new URL() de Node; skin sin servidor → solo url
-        AZauth az = new AZauth("https://azauth.example/base/");
-        System.out.println("azauth: authUrl=" + az.authUrl() + " skinAPI=" + az.skinAPI());
-        System.out.println("  skin fallback (red/404): " + az.skin("0f1e2d3c4b5a6978"));
 
         // DB round-trip en la carpeta de datos real del launcher (solo lectura de configClient)
         VdbDatabase db = VdbDatabase.forUserData();
