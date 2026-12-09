@@ -1,24 +1,44 @@
 package dev.voxelite.launcher.ui;
 
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
-import javafx.scene.input.DataFormat;
+import javafx.scene.control.CheckBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
+import javafx.scene.control.TextField;
+import javafx.scene.input.Clipboard;
+import javafx.scene.input.DataFormat;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 import javafx.stage.Stage;
 import javafx.stage.StageStyle;
 
 /**
- * Ventana de consola (T4.9): 880x560 min 540x360 frameless; estados
- * preparing/download/verifying/running/closed/error con color e indicador,
- * meta chips, append + auto-scroll, copy/clear/close; al abrir restaura el
- * estado del buffer (`ConsoleUi`).
+ * Ventana de consola de juego (T4.9, T4.15): 880x560 min 540x360 frameless;
+ * estados preparing/download/verifying/running/closed/error con color e
+ * indicador, meta chips, append + auto-scroll, copy/clear/close; al abrir
+ * restaura el estado del buffer (`ConsoleUi`).
+ *
+ * T4.15: UI al estilo de la consola "game output" del launcher oficial de
+ * MC — columnas FILTRO (filtro de texto), NIVELES (checkboxes con contador
+ * vivo por nivel) y ACCIONES — y líneas `hh:mm:ss.SSS (fuente) mensaje`
+ * con color por nivel. El filtro y los checkboxes reconstruyen la vista
+ * desde el buffer de `ConsoleUi` sin perder estado/meta.
  */
 public final class ConsoleWindow {
+
+    /** Niveles que emite la consola de juego (HomePanel.consoleLog). */
+    private static final String[] LEVEL_KEYS = { "status", "info", "stdout", "error" };
 
     private final LauncherContextShim shim;
     private Stage stage;
@@ -30,6 +50,14 @@ public final class ConsoleWindow {
     private Label metaAccount;
     private VBox logBox;
     private ScrollPane scroll;
+
+    // T4.15: toolbar estilo oficial. counts/levelChecks/lastSeen solo se
+    // tocan desde el hilo FX (hooks, listeners y botones); filterText lo
+    // escribe el listener del TextField.
+    private final Map<String, CheckBox> levelChecks = new HashMap<>();
+    private final Map<String, Integer> counts = new HashMap<>();
+    private volatile String filterText = "";
+    private int lastSeen = 0;
 
     public ConsoleWindow(dev.voxelite.launcher.state.LauncherContext ctx) {
         this.shim = new LauncherContextShim(ctx);
@@ -81,6 +109,25 @@ public final class ConsoleWindow {
         statusText = new Label("Esperando lanzamiento...");
         statusText.getStyleClass().add("console-status-text");
 
+        // T4.15: toolbar al estilo de la consola "game output" del oficial.
+        TextField filter = new TextField();
+        filter.setPromptText("Filtrar por texto...");
+        filter.getStyleClass().add("console-filter");
+        filter.textProperty().addListener((o, oldV, newV) -> {
+            filterText = newV == null ? "" : newV.toLowerCase(Locale.ROOT);
+            rebuildLog();
+        });
+
+        HBox levelsRow = new HBox(10);
+        for (String key : LEVEL_KEYS) {
+            CheckBox cb = new CheckBox(key + "(0)");
+            cb.setSelected(true);
+            cb.getStyleClass().add("console-level");
+            cb.selectedProperty().addListener((o, was, now) -> rebuildLog());
+            levelChecks.put(key, cb);
+            levelsRow.getChildren().add(cb);
+        }
+
         Button copyBtn = new Button("Copiar todo");
         copyBtn.getStyleClass().add("console-btn");
         Button clearBtn = new Button("Limpiar");
@@ -89,17 +136,22 @@ public final class ConsoleWindow {
         closeBtn.getStyleClass().add("console-btn");
 
         copyBtn.setOnAction(e -> {
-            javafx.scene.input.Clipboard clipboard = javafx.scene.input.Clipboard.getSystemClipboard();
+            Clipboard clipboard = Clipboard.getSystemClipboard();
             clipboard.setContent(Map.of(DataFormat.PLAIN_TEXT, shim.ctx.consoleUi.copyText()));
             statusText.setText("Logs copiados al portapapeles");
             shim.ctx.schedule(() -> shim.ctx.runLater(
                 () -> statusText.setText("Esperando lanzamiento...")), 1500);
         });
-        clearBtn.setOnAction(e -> {
-            shim.ctx.consoleUi.clear();
-            logBox.getChildren().clear();
-        });
+        clearBtn.setOnAction(e -> shim.ctx.consoleUi.clear());
         closeBtn.setOnAction(e -> closeWindow());
+
+        VBox filterCol = new VBox(4, colHead("FILTRO"), filter);
+        VBox levelsCol = new VBox(4, colHead("NIVELES"), levelsRow);
+        VBox actionsCol = new VBox(4, colHead("ACCIONES"),
+            new HBox(8, copyBtn, clearBtn, closeBtn));
+        HBox.setHgrow(filterCol, Priority.ALWAYS);
+        HBox cols = new HBox(24, filterCol, levelsCol, actionsCol);
+        cols.getStyleClass().add("console-cols");
 
         indicator = new Region();
         indicator.setMinSize(12, 12);
@@ -124,12 +176,10 @@ public final class ConsoleWindow {
 
         VBox headerRow = new VBox(2, pill, header, statusText);
         headerRow.getStyleClass().add("console-head");
-        javafx.scene.layout.HBox toolbar = new javafx.scene.layout.HBox(8, copyBtn, clearBtn, closeBtn);
-        toolbar.getStyleClass().add("console-toolbar");
-        javafx.scene.layout.HBox statusRow = new javafx.scene.layout.HBox(6, indicator, statusLabel);
-        javafx.scene.layout.HBox chipsRow = new javafx.scene.layout.HBox(12, metaInstance, metaVersion, metaAccount);
+        HBox statusRow = new HBox(6, indicator, statusLabel);
+        HBox chipsRow = new HBox(12, metaInstance, metaVersion, metaAccount);
 
-        VBox root = new VBox(8, headerRow, toolbar, statusRow, chipsRow, scroll);
+        VBox root = new VBox(8, headerRow, cols, statusRow, chipsRow, scroll);
         root.getStyleClass().add("console-root");
 
         Scene scene = new Scene(root, 880, 560);
@@ -140,26 +190,70 @@ public final class ConsoleWindow {
         return window;
     }
 
-    private void rebuildLog() {
-        logBox.getChildren().clear();
-        for (ConsoleUi.LogEntry entry : shim.ctx.consoleUi.entries()) {
-            addLine(entry);
+    private static Label colHead(String text) {
+        Label head = new Label(text);
+        head.getStyleClass().add("console-col-head");
+        return head;
+    }
+
+    /** es-AR 2 dígitos + milisegundos, como la consola oficial (`01:17:49.203`). */
+    private static String formatTimeMs(long timestamp) {
+        LocalDateTime t = LocalDateTime.ofInstant(Instant.ofEpochMilli(timestamp),
+            ZoneId.systemDefault());
+        return String.format("%02d:%02d:%02d.%03d", t.getHour(), t.getMinute(), t.getSecond(),
+            t.getNano() / 1_000_000);
+    }
+
+    /** Filtro activo = nivel encendido + texto presente en mensaje/fuente. */
+    private boolean passes(ConsoleUi.LogEntry entry) {
+        CheckBox cb = levelChecks.get(entry.level());
+        if (cb != null && !cb.isSelected()) {
+            return false;
         }
+        String filter = filterText;
+        if (filter.isEmpty()) {
+            return true;
+        }
+        return entry.message().toLowerCase(Locale.ROOT).contains(filter)
+            || entry.source().toLowerCase(Locale.ROOT).contains(filter);
+    }
+
+    private void rebuildLog() {
+        if (logBox == null) {
+            return;
+        }
+        counts.clear();
+        List<ConsoleUi.LogEntry> entries = shim.ctx.consoleUi.entries();
+        logBox.getChildren().clear();
+        for (ConsoleUi.LogEntry entry : entries) {
+            counts.merge(entry.level(), 1, Integer::sum);
+            if (passes(entry)) {
+                addLine(entry);
+            }
+        }
+        lastSeen = entries.size();
+        updateCounts();
+        scroll.setVvalue(1.0);
     }
 
     private void syncLog() {
         shim.ctx.runLater(() -> {
-            int size = logBox.getChildren().size();
-            var entries = shim.ctx.consoleUi.entries();
-            for (int i = size; i < entries.size(); i++) {
-                addLine(entries.get(i));
+            List<ConsoleUi.LogEntry> entries = shim.ctx.consoleUi.entries();
+            for (int i = lastSeen; i < entries.size(); i++) {
+                ConsoleUi.LogEntry entry = entries.get(i);
+                counts.merge(entry.level(), 1, Integer::sum);
+                if (passes(entry)) {
+                    addLine(entry);
+                }
             }
+            lastSeen = entries.size();
+            updateCounts();
             scroll.setVvalue(1.0);
         });
     }
 
     private void addLine(ConsoleUi.LogEntry entry) {
-        Label line = new Label(ConsoleUi.formatTime(entry.timestamp()) + " (" + entry.source() + ") "
+        Label line = new Label(formatTimeMs(entry.timestamp()) + " (" + entry.source() + ") "
             + entry.message());
         line.getStyleClass().add("console-line");
         line.getStyleClass().add("console-line-" + entry.level());
@@ -169,7 +263,22 @@ public final class ConsoleWindow {
     }
 
     private void syncClear() {
-        shim.ctx.runLater(() -> logBox.getChildren().clear());
+        shim.ctx.runLater(() -> {
+            logBox.getChildren().clear();
+            counts.clear();
+            lastSeen = 0;
+            updateCounts();
+        });
+    }
+
+    /** Contadores `nivel(cantidad)` de los checkbox, como la consola oficial. */
+    private void updateCounts() {
+        for (String key : LEVEL_KEYS) {
+            CheckBox cb = levelChecks.get(key);
+            if (cb != null) {
+                cb.setText(key + "(" + counts.getOrDefault(key, 0) + ")");
+            }
+        }
     }
 
     private void syncState() {
