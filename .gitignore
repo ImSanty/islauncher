@@ -24,7 +24,9 @@ tests/
 # Salida compilada de IDE (app/bin, core/bin)
 bin/
 
-# Logs de verificación E2E en la raíz (e2e-*.log, run-manual.log)
+# Logs de verificación/manual en la raíz: todo se genera en logs/ (e2e-*.log, run-manual.log, ...)
+# El patrón *.log queda como red de seguridad para cualquier log suelto fuera de logs/
+logs/
 *.log
 
 # Screenshots del orquestador E2E (tools/e2e.sh → tools/shotwin.ps1)

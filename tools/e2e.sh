@@ -8,9 +8,12 @@ export GRADLE_USER_HOME=C:/gradle_home
 
 SHOTS=e2e-shots
 mkdir -p "$SHOTS"
-LOG1=e2e-run1.log
-LOG2=e2e-run2.log
-SEEDLOG=e2e-seed.log
+# Orden: los logs que genera el orquestador van a logs/ (raíz sin .log sueltos)
+LOGDIR=logs
+mkdir -p "$LOGDIR"
+LOG1="$LOGDIR/e2e-run1.log"
+LOG2="$LOGDIR/e2e-run2.log"
+SEEDLOG="$LOGDIR/e2e-seed.log"
 
 PWS="powershell -NoProfile -ExecutionPolicy Bypass"
 
