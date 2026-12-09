@@ -139,6 +139,9 @@ public final class AppShell {
         root.getChildren().addAll(bg, panelsContainer, popup.root());
 
         Scene scene = new Scene(root, 1280, 720);
+        // T5.1: base.css (GENERADO desde theme.json) va antes que app.css:
+        // los tokens quedan disponibles y app.css gana en conflictos.
+        scene.getStylesheets().add(AppShell.class.getResource("/css/base.css").toExternalForm());
         scene.getStylesheets().add(AppShell.class.getResource("/css/app.css").toExternalForm());
         scene.setFill(javafx.scene.paint.Color.TRANSPARENT);
         stage.setScene(scene);

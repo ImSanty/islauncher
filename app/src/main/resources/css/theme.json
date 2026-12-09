@@ -1,0 +1,22 @@
+{
+    "_comment": "Fuente de verdad de los design tokens (T5.1, Fase 5): espejo verbatim de theme.css del launcher original (src/assets/css/theme.css, repo de solo lectura). El lado CSS se sirve de css/base.css, GENERADO desde este archivo por la tarea Gradle :app:generateBaseCss (looked-up colors en .root; no editar base.css a mano — es artefacto de build). El lado Java consume este mismo archivo vía ui.Theme (colores crudos, familia de fuentes) y ui.Ease (curva de transición). El bloque 'fx' lleva las formas JavaFX-ready: familia de fuentes (JavaFX no entiende system-ui/-apple-system/BlinkMacSystemFont), duración y cubic-bezier de --transition. Los tokens 'transition', 'svg-color' y 'font-family-base' son web-only: no se emiten a CSS (svg-color es un filtro CSS web; la transición vive en ui.Ease; los iconos pasan a fuentes ttf en T5.2).",
+    "element-color": "#0dd166",
+    "dark-color": "#292929",
+    "light-color": "rgb(245, 245, 245)",
+    "color": "#f5f5f5",
+    "background": "#292929",
+    "background-element": "#424242",
+    "background-transparent": "#2c2c2ccc",
+    "shadow": "rgba(25, 25, 25, 0.7)",
+    "background-overlay-start": "rgba(3, 4, 10, 0.5)",
+    "background-overlay-end": "rgba(2, 3, 6, 0.78)",
+    "background-overlay-sheen": "rgba(255, 255, 255, 0.05)",
+    "font-family-base": "'Segoe UI', 'SegoeUI', system-ui, -apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif",
+    "transition": "all 0.5s cubic-bezier(1, 0.46, 0, 1.29)",
+    "svg-color": "brightness(0) saturate(100%) invert(100%) sepia(55%) saturate(23%) hue-rotate(236deg) brightness(108%) contrast(92%)",
+    "fx": {
+        "font-family": "\"Segoe UI\", \"Helvetica Neue\", sans-serif",
+        "ease-duration-ms": 500,
+        "ease-cubic-bezier": [1, 0.46, 0, 1.29]
+    }
+}

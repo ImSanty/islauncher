@@ -71,6 +71,8 @@ public final class SplashWindow {
         root.getStyleClass().add("splash-root");
 
         Scene scene = new Scene(root, 400, 500);
+        // T5.1: base.css (GENERADO desde theme.json) va antes que app.css.
+        scene.getStylesheets().add(SplashWindow.class.getResource("/css/base.css").toExternalForm());
         scene.getStylesheets().add(SplashWindow.class.getResource("/css/app.css").toExternalForm());
         stage.setScene(scene);
         stage.centerOnScreen();

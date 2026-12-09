@@ -31,7 +31,8 @@ Port de VoxeliteLauncher (Electron, `C:\Cosas\Dev\VoxeliteLauncher` — repo de 
 
 ## Traps
 
-- JavaFX CSS **no soporta `var()`** → tokens de `theme.css` del original se vuelcan a `theme.json` y se genera CSS JavaFX (Fase 5, T5.1).
+- JavaFX CSS **no soporta `var()`** → fuente de verdad `app/.../css/theme.json` (espejo verbatim de `theme.css` del original + bloque `fx`); la tarea Gradle `:app:generateBaseCss` genera `css/base.css` (**GENERADO, no editar a mano**; `processResources` lo corre solo). **`:root` NO matchea el scene root** en JavaFX 21 (verificado con sonda: los tokens ahí nunca resuelven) → los looked-up colors van en `.root` (clase legacy). El hex de 8 dígitos (`#RRGGBBAA`) lo acepta el parser pero se convierte a `rgba()` (sintaxis documentada = upgrade-safe). `base.css` se carga **antes** que `app.css` en las 3 ventanas. Lado Java: `ui.Theme` (loader Gson fail-fast) + `ui.Ease`.
+- **No existe `javafx...Interpolation`** en JavaFX 21 → el tipo público es `javafx.animation.Interpolator` (abstracta, override `curve(t)`); su `SPLINE` integrado rechaza puntos de control fuera de [0,1] → la curva spring `cubic-bezier(1,0.46,0,1.29)` (overshoot ~1.06, efecto del original) exige solver propio: `ui.Ease.cubicBezier` (algoritmo CSS/WebKit, Newton + bisección; la bisección importa porque dx/dt se anula en t=0.5 con x1=1,x2=0). Ojo: `Interpolator.interpolate(int,int,double)` devuelve `int` (cuantiza la curva) — para animar dobles usar el overload `double` (el que usa `KeyValue`/`Timeline`).
 - JavaFX **no carga woff2** → `Icons.woff2` y `social-icons.woff2` se convierten a ttf con fonttools y se mapean codepoints (\e90e close, \e90b minimize, \e90c maximize, \e90d restore, \e901 add, \e902 delete, \e909 settings, \e90a monitor, \e002 arrow).
 - JavaFX no tiene `backdrop-filter` → aproximación translúcida para glass cards.
 - `backdrop`, `linear-gradient` y `box-shadow` CSS del original no mapean 1:1 a JavaFX; aproximar visualmente (Fase 5).

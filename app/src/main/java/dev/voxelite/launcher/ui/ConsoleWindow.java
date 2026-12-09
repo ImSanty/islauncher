@@ -190,6 +190,8 @@ public final class ConsoleWindow {
         root.getStyleClass().add("console-root");
 
         Scene scene = new Scene(root, 880, 560);
+        // T5.1: base.css (GENERADO desde theme.json) va antes que app.css.
+        scene.getStylesheets().add(ConsoleWindow.class.getResource("/css/base.css").toExternalForm());
         scene.getStylesheets().add(ConsoleWindow.class.getResource("/css/app.css").toExternalForm());
         window.setScene(scene);
         window.setMinWidth(540);

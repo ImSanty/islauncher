@@ -26,6 +26,75 @@ tasks.named('check') {
     dependsOn tasks.named('e2eClasses')
 }
 
+// T5.1 (Fase 5): generateBaseCss — theme.json → css/base.css JavaFX.
+// JavaFX CSS no soporta var(): los tokens de theme.css del original se emiten
+// como looked-up colors en `.root` (la clase legacy que matchea el scene root;
+// OJO: `:root` NO matchea en JavaFX 21 — verificado con sonda, los tokens
+// definidos ahí nunca resuelven). base.css es artefacto de build
+// (build/generated/resources): la fuente de verdad es theme.json; NUNCA
+// editar base.css a mano. El hex de 8 dígitos (#RRGGBBAA, p.ej.
+// #2c2c2ccc) lo acepta el parser (verificado) pero la sintaxis documentada es
+// #rgb/#rrggbb/rgb()/rgba() → se convierte a rgba() para no depender de la
+// laxitud. font-family-base/transition/svg-color NO se emiten: la familia
+// JavaFX-ready viene de fx.font-family (JavaFX no entiende system-ui/
+// -apple-system/BlinkMacSystemFont), la transición vive en Java (ui.Ease,
+// T5.10) y svg-color es un filtro CSS web (iconos → ttf, T5.2).
+def generatedResourcesDir = layout.buildDirectory.dir('generated/resources')
+sourceSets.main.resources.srcDir(generatedResourcesDir)
+tasks.register('generateBaseCss') {
+    def themeJson = file('src/main/resources/css/theme.json')
+    inputs.file(themeJson)
+    outputs.dir(generatedResourcesDir)
+    doLast {
+        def tokens = new groovy.json.JsonSlurper().parse(themeJson.newReader('UTF-8'))
+        def colorTokens = ['element-color', 'dark-color', 'light-color', 'color',
+            'background', 'background-element', 'background-transparent', 'shadow',
+            'background-overlay-start', 'background-overlay-end', 'background-overlay-sheen']
+        def lines = [
+            '/* GENERADO — NO EDITAR.',
+            ' * Fuente de verdad: app/src/main/resources/css/theme.json (espejo de theme.css',
+            ' * del launcher original). Regenerar: gradlew :app:generateBaseCss',
+            ' * (processResources lo corre solo). JavaFX CSS no soporta var(): los tokens son',
+            ' * looked-up colors en .root (el scene root matchea esa clase legacy).',
+            ' */',
+            '',
+            '.root {'
+        ]
+        colorTokens.each { name ->
+            def value = tokens[name]
+            if (value == null) {
+                throw new GradleException("theme.json no tiene el token '${name}'")
+            }
+            lines << "    -${name}: ${toFxColor(value.toString())};"
+        }
+        def fontFamily = tokens.fx?.get('font-family')
+        if (fontFamily == null) {
+            throw new GradleException('theme.json no tiene fx.font-family')
+        }
+        lines << "    -fx-font-family: ${fontFamily};"
+        lines << '}'
+        lines << ''
+        def outFile = new File(generatedResourcesDir.get().asFile, 'css/base.css')
+        outFile.parentFile.mkdirs()
+        outFile.setText(lines.join('\n'), 'UTF-8')
+    }
+}
+tasks.named('processResources') {
+    dependsOn 'generateBaseCss'
+}
+
+// #RRGGBBAA → rgba(r, g, b, a) con alfa en 2 decimales; el resto de valores
+// ya son colores JavaFX CSS válidos (#rrggbb, rgb(), rgba()) → verbatim.
+String toFxColor(String value) {
+    def m = value =~ /^#([0-9a-fA-F]{2})([0-9a-fA-F]{2})([0-9a-fA-F]{2})([0-9a-fA-F]{2})$/
+    if (!m.find()) {
+        return value
+    }
+    int alpha = Integer.parseInt(m.group(4), 16)
+    double a = Math.round((alpha / 255d) * 100d) / 100d
+    return "rgba(${Integer.parseInt(m.group(1), 16)}, ${Integer.parseInt(m.group(2), 16)}, ${Integer.parseInt(m.group(3), 16)}, ${a})"
+}
+
 javafx {
     version = '21.0.4'
     modules = ['javafx.controls', 'javafx.fxml', 'javafx.graphics', 'javafx.web']
