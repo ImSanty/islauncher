@@ -1,6 +1,6 @@
 # PLAN.md — Migración de VoxeliteLauncher (Electron) a Java + JavaFX + jpackage
 
-Port funcional del launcher desde `C:\Cosas\Dev\VoxeliteLauncher` (Electron v1.2.0, fork de CraftLaunch/Selvania de Luuxis) hacia un launcher nativo en **Java 21 + JavaFX**, empaquetado con **jpackage** (MSI y/o EXE).
+Port funcional del launcher desde `C:\Cosas\Dev\VoxeliteLauncher` (Electron v1.2.0, fork de CraftLaunch/Selvania) hacia un launcher nativo en **Java 21 + JavaFX**, empaquetado con **jpackage** (MSI y/o EXE).
 
 > **Prioridad declarada:** primero la parte **funcional** (Fases 0–4), luego el **port visual 1:1** (Fase 5), y por último empaquetado/packaging (Fase 6). La implementación interna NO es 1:1 con el original — solo la funcionalidad y el aspecto visual deben ser equivalentes.
 
@@ -42,7 +42,7 @@ El original comparte datos/protocolos con servidores externos y usuarios existen
 
 **No se porta** (excluido a propósito): obfuscación de JS, `src/`→`app/` rewrite, nodemon/DEV_TOOL/devtools, `electron-updater` (se reemplaza), paths mac/linux, `easterEgg` mac `intelEnabledMac` (opcional, ver T5.9).
 
-**Licencia**: el original es CC-BY-NC 4.0 y `minecraft-core` bajo "Luuxis License v1.0". El port hereda esas restricciones. Mantener `LICENSE.md` y los créditos de Luuxis en el repo y en el panel Créditos. Ver D-6.
+**Licencia**: esta versión **no tiene licencia** por ahora (D-6). El launcher porteado es un fork con libertad de uso: no hay atribuciones de autoría de terceros que mantener en el repo ni en el panel Créditos (que apunta a las redes de **SantiAgüero**).
 
 ---
 
@@ -64,7 +64,7 @@ El original comparte datos/protocolos con servidores externos y usuarios existen
 - **D-3 Taskbar progress**: **JNA** (ITaskBar3List, Windows-only).
 - **D-4 Discord RPC**: **cliente IPC propio** sobre named pipe (`java.net.UnixDomainSocketAddress`), sin deps.
 - **D-5 Auto-update**: **como está recomendado**: `msiexec /i "new.msi" /passive /norestart /L*v "update.log"` desde GitHub Releases.
-- **D-6 Licencia**: esta versión **no tiene licencia** por ahora; si se agregan créditos, serían a **SantiAgüero**. El original (CC-BY-NC, Luuxis License v1.0) impone restricciones al port: se respetan los créditos de Luuxis en el panel de Créditos.
+- **D-6 Licencia**: esta versión **no tiene licencia** por ahora; los créditos son de **SantiAgüero** (el panel Créditos ya apunta a sus redes). El launcher porteado es un fork con libertad de uso: no impone atribuciones de terceros. *(2026-12-08: removidas del port las menciones de autoría/licencias de terceros — pedido del usuario, T4.14.)*
 - **D-7 Firmado de código**: **por defecto** (ninguno, sin self-signed).
 
 ---
@@ -176,6 +176,7 @@ El original comparte datos/protocolos con servidores externos y usuarios existen
 - [x] (2026-12-08) **T4.11** **Discord RPC** (D-4): cliente IPC sobre named pipe, `register(appId)`, handshake `IPC_SETPresence`, fields `details/state/largeImageKey=voxelite_launcher/startTimestamp`, `setPage/setPlayerName/setInstanceName/setEnabled/setSuspended`, auto-reconnect 15s, clear al cerrar.  *(auditado 2026-12-08 + verificado EN VIVO contra el Discord real del usuario (X1/X5, 2026-12-06/07): DiscordIpc named pipes Win32 `\\.\pipe\discord-ipc-0..10` vía JNA CreateFile/ReadFile/WriteFile (AF_UNIX del plan descartado: JDK 21 Windows no alcanza pipes Win32 — verificado), handshake {v:1,client_id}, SET_ACTIVITY op 1 con conversión al formato wire, PING→PONG, auto-reconnect 15s, cola writer único (X5), clear al cerrar (stop()); Presence largeImageKey=voxelite_launcher + startTimestamp siempre presente + setters con change-checks + setSuspended→clearActivity)*
 - [x] (2026-12-08) **T4.12** **Easter egg background** funcional (0.5% easterEgg dir, dark dir, overlay gradients — Fase 5 lo hace 1:1) y `setStatus` display.  *(auditado 2026-12-08: easterEgg con Math.random() >= 0.005 → dark, si no easterEgg (AppShell.java:262-266) + manifest list.txt por carpeta (:280-297); overlay gradients (:238-250); setStatus display → StatusPoller (:621-628); recursos en app/src/main/resources/images/background/{easterEgg,dark}/)*
 - [x] (2026-12-08) **T4.13** **Remoción completa de AZauth** (pedido del usuario): el launcher solo tendrá offline (Mojang) y premium oficial (Microsoft). Borrados `core/.../auth/AZauth.java` + `AZauthTest.java`, la variante `AuthOutcome.A2F` (+factory `a2f()`), `LauncherConfig.isAzauth()/azauthUrl()` (`isOffline()` = `!isMicrosoft()`; el esquema remoto NO cambia: la string URL de `online` pasa a tratarse como offline), el tab AZauth + A2F de LoginPanel (campos, handlers, `startAzauth`/`startA2f`), la rama `verify` de AppShell.startLauncher (cuentas tipo AZauth caen en "Account Type Not Found" como cualquier tipo desconocido), selectores CSS `*-AZauth*`/`.A2F*`, y refs en CoreDemo/package-info/HttpTransport/CLAUDE.md. Verificación: `gradlew build` verde (AZauthTest eliminado; resto de tests intactos).
+- [x] (2026-12-08) **T4.14** **Remoción de atribuciones de terceros** (pedido del usuario): el launcher porteado es un fork con libertad de uso y las atribuciones de autoría/licencia de un tercero no corresponden al proyecto. Verificado con grep case-insensitive (incluyendo archivos ignorados): el código y los recursos NO tenían ninguna mención; el panel Créditos ya apuntaba a las redes de **SantiAgüero**. Reescritas las notas de licencia en PLAN.md (intro, contrato de compatibilidad, D-6) y README.md. El repo no tiene `LICENSE.md` (D-6: sin licencia por ahora).
 
 **Verificación Fase 4 (E2E, sin pulido visual):**
 

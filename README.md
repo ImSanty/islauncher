@@ -36,4 +36,4 @@ Artefactos: `app/build/jpackage/out/`, runtime jlink en `app/build/runtime/`.
 - Base de datos `.vdb` AES-256-CBC, ruta `%APPDATA%\voxelite-launcher` — compartida con el launcher Electron.
 - Esquemas remotos (`config.json`, `news.json`, `instances.json` — incluidos typos como `loadder`).
 - Strings UI en español.
-- Licencia: CC-BY-NC 4.0 (app) + Luuxis License v1.0 (`minecraft-core`); mantener créditos.
+- Licencia: sin licencia por ahora (ver `PLAN.md` D-6); créditos del proyecto: **SantiAgüero**.
