@@ -194,6 +194,9 @@ public final class ConsoleWindow {
         window.setScene(scene);
         window.setMinWidth(540);
         window.setMinHeight(360);
+        // Barra de título nativa con el tema del SO — misma lógica que la
+        // ventana principal (TitleBarTheme); vale para cualquier ventana nueva.
+        TitleBarTheme.applyToStage(window);
         // La X de la barra de título nativa oculta la ventana: se limpian
         // los hooks igual que en closeWindow() para que los logs no sigan
         // encolando runLater contra una ventana oculta.

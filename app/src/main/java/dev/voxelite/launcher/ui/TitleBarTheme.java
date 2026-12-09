@@ -1,5 +1,8 @@
 package dev.voxelite.launcher.ui;
 
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+
 import com.sun.jna.Library;
 import com.sun.jna.Native;
 import com.sun.jna.Pointer;
@@ -18,6 +21,8 @@ import javafx.util.Duration;
 
 /**
  * Barra de título nativa según el tema del SO (dark/light mode de Windows).
+ * Toda ventana con barra nativa pasa por {@link #applyToStage(Stage)}: la
+ * ventana principal, la consola de juego y cualquier ventana que agreguemos.
  *
  * Lee {@code HKCU\SOFTWARE\Microsoft\Windows\CurrentVersion\Themes\Personalize
  * \AppsUseLightTheme} (0 = oscuro, 1 = claro) y aplica
@@ -31,12 +36,14 @@ import javafx.util.Duration;
  * {@code AppShell.init()} corre dentro del {@code runLater} que luego cierra el
  * splash (mismo título "VoxeliteLauncher"), así que al ejecutarse el splash ya
  * está cerrado y el HWND nativo existe. El retry cubre el caso de que el HWND
- * todavía no esté realizado.
+ * todavía no esté realizado y descarta ventanas con el mismo título pero más
+ * angostas que el mínimo del stage (splash 400 vs main min 980).
  *
  * Un watcher ({@code Timeline}) releea el valor cada ~1 s y re-aplica el
- * atributo si el usuario cambió el tema del SO con el launcher abierto: el
- * atributo DWM es one-shot y Windows no lo actualiza solo (sin esto, el color
- * de la barra solo cambia al reiniciar la app).
+ * atributo a TODAS las ventanas registradas si el usuario cambió el tema del
+ * SO con el launcher abierto: el atributo DWM es one-shot y Windows no lo
+ * actualiza solo (sin esto, el color de la barra solo cambia al reiniciar la
+ * app).
  */
 public final class TitleBarTheme {
 
@@ -45,11 +52,18 @@ public final class TitleBarTheme {
     /** Mismo atributo en builds viejos de Win10 (1809/1909). */
     private static final int DWMWA_USE_IMMERSIVE_DARK_MODE_LEGACY = 19;
 
-    /** Ancho mínimo (px) para distinguir la ventana principal del splash (400). */
-    private static final int MIN_MAIN_WIDTH = 900;
     private static final int MAX_RETRY = 30; // ~3 s a 100 ms
     /** Intervalo de relectura del tema del SO para el watcher (ms). */
     private static final long POLL_INTERVAL_MS = 1000;
+
+    /**
+     * Ventanas registradas: título → ancho mínimo del stage. El ancho
+     * desambigua cuando dos stages comparten título (splash y main son ambos
+     * "VoxeliteLauncher"): FindWindow no debe devolver el splash (400px)
+     * cuando se busca la ventana principal (min 980). Cada ventana que pasa
+     * por applyToStage entra acá y el watcher la repinta si cambia el tema.
+     */
+    private static final Map<String, Integer> REGISTERED = new ConcurrentHashMap<>();
 
     /** Watcher que re-aplica el tema al cambiar el SO (null = aún no arrancó). */
     private static Timeline watcher;
@@ -60,22 +74,29 @@ public final class TitleBarTheme {
     }
 
     /**
-     * Aplica el tema del SO a la barra de título del stage. Diferido con retry:
-     * el HWND nativo existe tras {@code show()} y {@code FindWindow} por título
-     * requiere que el splash (mismo título) ya se haya cerrado.
+     * Aplica el tema del SO a la barra de título del stage y lo registra para
+     * el watcher (cualquier ventana con barra nativa: principal, consola,
+     * futuras). Diferido con retry: el HWND nativo existe tras {@code show()}
+     * y {@code FindWindow} por título requiere que el splash (mismo título)
+     * ya se haya cerrado.
      */
     public static void applyToStage(Stage stage) {
         if (!com.sun.jna.Platform.isWindows() || stage == null) {
             return;
         }
-        Platform.runLater(() -> applyWithRetry(stage.getTitle(), 0));
+        String title = stage.getTitle();
+        if (title == null || title.isEmpty()) {
+            return; // sin título no hay HWND que encontrar
+        }
+        REGISTERED.put(title, (int) Math.max(0, stage.getMinWidth()));
+        Platform.runLater(() -> applyWithRetry(title, 0));
     }
 
     private static void applyWithRetry(String title, int attempt) {
-        WinDef.HWND hwnd = findMainWindow(title);
+        WinDef.HWND hwnd = findHwnd(title);
         if (hwnd != null) {
             apply(hwnd);
-            startWatching(title);
+            startWatching();
             return;
         }
         if (attempt < MAX_RETRY) {
@@ -85,16 +106,20 @@ public final class TitleBarTheme {
         }
     }
 
-    /** HWND de la ventana principal por título; descarta el splash por ancho. */
-    private static WinDef.HWND findMainWindow(String title) {
+    /** HWND por título; descarta ventanas más angostas que el mínimo registrado. */
+    private static WinDef.HWND findHwnd(String title) {
         try {
             WinDef.HWND hwnd = User32.INSTANCE.FindWindow(null, title);
             if (hwnd == null) {
                 return null;
             }
-            WinDef.RECT rect = new WinDef.RECT();
-            if (User32.INSTANCE.GetWindowRect(hwnd, rect) && (rect.right - rect.left) < MIN_MAIN_WIDTH) {
-                return null; // splash (400px) todavía visible → reintentar
+            int minWidth = REGISTERED.getOrDefault(title, 0);
+            if (minWidth > 0) {
+                WinDef.RECT rect = new WinDef.RECT();
+                if (User32.INSTANCE.GetWindowRect(hwnd, rect)
+                        && (rect.right - rect.left) < minWidth) {
+                    return null; // otra ventana con el título más angosta → reintentar
+                }
             }
             return hwnd;
         } catch (Throwable t) {
@@ -122,26 +147,28 @@ public final class TitleBarTheme {
     }
 
     /** Arranca (una sola vez) el watcher que re-aplica el tema si el SO cambia. */
-    private static void startWatching(String title) {
+    private static void startWatching() {
         if (watcher != null) {
             return;
         }
-        watcher = new Timeline(new KeyFrame(Duration.millis(POLL_INTERVAL_MS), e -> poll(title)));
+        watcher = new Timeline(new KeyFrame(Duration.millis(POLL_INTERVAL_MS), e -> poll()));
         watcher.setCycleCount(Timeline.INDEFINITE);
         watcher.play();
     }
 
-    /** Releea el tema del SO; si cambió respecto del último aplicado, lo re-aplica. */
-    private static void poll(String title) {
+    /** Releea el tema del SO; si cambió, lo re-aplica a todas las ventanas registradas. */
+    private static void poll() {
         try {
-            WinDef.HWND hwnd = findMainWindow(title);
-            if (hwnd == null) {
-                return; // todavía no hay HWND realized → esperar al próximo tick
-            }
             boolean dark = isSystemDark();
-            if (dark != lastDark) {
-                lastDark = dark;
-                setDwm(hwnd, dark);
+            if (dark == lastDark) {
+                return; // sin cambio de tema → no-op
+            }
+            lastDark = dark;
+            for (String title : REGISTERED.keySet()) {
+                WinDef.HWND hwnd = findHwnd(title);
+                if (hwnd != null) {
+                    setDwm(hwnd, dark);
+                }
             }
         } catch (Throwable ignore) {
             // no-op

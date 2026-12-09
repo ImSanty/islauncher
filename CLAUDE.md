@@ -14,6 +14,7 @@ Port de VoxeliteLauncher (Electron, `C:\Cosas\Dev\VoxeliteLauncher` — repo de 
 
 - **`core`** (java-library, sin JavaFX): RemoteConfig, Database (.vdb: AES-256-CBC, key SHA256("VoxeliteLauncher"), `iv_hex:cipher_hex`), News+RSS, StatusServer (SLP + mcstatus.io + mcsrvstat), SkinHead, Logger, auth (Microsoft device-code, Mojang), Launch engine (downloader paralelo, libs/rules, assets, Java resolver, Forge/NeoForge/Fabric/Quilt, args, ProcessBuilder).
 - **`app`** (JavaFX): 3 stages (splash 400x500, main 1280x720 min 980x552, console 880x560 min 540x360), paneles FXML (login/home/settings), popup, consola, Discord IPC, taskbar progress (JNA).
+- **Barras de título nativas**: toda ventana con barra nativa (main, consola, cualquier ventana que agreguemos) llama a `TitleBarTheme.applyToStage(stage)` — dark/light según el SO vía `DWMWA_USE_IMMERSIVE_DARK_MODE` + watcher que re-aplica a todas las ventanas registradas al cambiar el tema.
 - **No hay IPC**: UI y core viven en el mismo proceso JVM → event bus interno; los canales `ipcMain/ipcRenderer` del original desaparecen.
 - El `Launch engine` emite eventos con la misma semántica que `minecraft-core`: `download{start/end}`, `extract`, `progress(progress,size,element)`, `check`, `estimated`, `speed`, `patch`, `data(stdout)`, `close(exitCode)`, `error`.
 
