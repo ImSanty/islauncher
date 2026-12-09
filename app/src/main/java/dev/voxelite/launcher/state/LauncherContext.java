@@ -25,7 +25,6 @@ import dev.voxelite.launcher.rpc.Presence;
 import dev.voxelite.launcher.ui.AppShell;
 import dev.voxelite.launcher.ui.ConsoleUi;
 import dev.voxelite.launcher.ui.ConsoleWindow;
-import dev.voxelite.launcher.ui.DebugWindow;
 import dev.voxelite.launcher.ui.SplashWindow;
 
 /**
@@ -48,7 +47,6 @@ public final class LauncherContext {
     public SplashWindow splash;
     public AppShell shell;
     public ConsoleWindow consoleWindow;
-    public DebugWindow debugWindow;
 
     private final ExecutorService workers;
     private final ScheduledExecutorService scheduler;
@@ -63,6 +61,24 @@ public final class LauncherContext {
         // y solo se le mejora el nombre.
         workers = Executors.newFixedThreadPool(16, namedDaemonFactory("launcher-worker"));
         scheduler = Executors.newScheduledThreadPool(2, namedDaemonFactory("launcher-scheduler"));
+
+        // T4.16: todo Logger del launcher (backend) entra también al buffer de
+        // la consola de juego — reemplaza a la ventana de devtools (DebugWindow,
+        // Ctrl+Shift+I) que se eliminó. El canal stdout/ANSI se conserva
+        // (addSink) para que el terminal de desarrollo siga viendo los logs.
+        // La fuente es el nombre del Logger ("Voxelite Launcher", "Discord IPC",
+        // "Minecraft") y el nivel se mapea a los checkboxes de la consola.
+        Logger.addSink((level, name, ansi, message) ->
+            consoleUi.log(message, consoleLevel(level), name));
+    }
+
+    /** Logger.Level → nivel de la consola de juego (checkboxes de ConsoleWindow). */
+    private static String consoleLevel(Logger.Level level) {
+        return switch (level) {
+            case WARN -> "warn";
+            case ERROR -> "error";
+            default -> "info"; // LOG, INFO, DEBUG
+        };
     }
 
     private static ThreadFactory namedDaemonFactory(String prefix) {

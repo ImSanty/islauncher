@@ -64,7 +64,7 @@ import static dev.voxelite.launcher.ui.panels.JsonUtil.str;
  * Ventana principal + shell de UI (T4.1/T4.3/T4.4/T4.10/T4.12): stage
  * `VoxeliteLauncher` 1280x720 min 980x552 con barra de título nativa de
  * Windows (DECORATED; minimize/maximize/close/drag/resize los gestiona el SO),
- * atajos Ctrl+W / Ctrl+Shift+I, background (dark + 0.5% easterEgg con
+ * atajo Ctrl+W, background (dark + 0.5% easterEgg con
  * capas de overlay), popup, paneles FXML y lógica compartida del original:
  * `addAccount`, `accountSelect`, `headplayer`, `setStatus`/`setStatusTarget`
  * (poll 3 s con samples locales + externo), `taskbarLoad/Progress/Reset` y
@@ -107,7 +107,6 @@ public final class AppShell {
 
     public void init() {
         ctx.shell = this;
-        ctx.debugWindow = new DebugWindow(ctx);
         ctx.consoleWindow = new ConsoleWindow(ctx);
 
         stage.setTitle("VoxeliteLauncher");
@@ -153,10 +152,7 @@ public final class AppShell {
         TitleBarTheme.applyToStage(stage);
 
         scene.addEventFilter(KeyEvent.KEY_PRESSED, e -> {
-            if (e.isControlDown() && e.isShiftDown() && e.getCode() == KeyCode.I) {
-                ctx.debugWindow.toggle();
-                e.consume();
-            } else if (e.isControlDown() && e.getCode() == KeyCode.W) {
+            if (e.isControlDown() && e.getCode() == KeyCode.W) {
                 System.exit(0);
                 e.consume();
             }
@@ -332,7 +328,7 @@ public final class AppShell {
         Label detail = new Label(String.valueOf(t));
         detail.setWrapText(true);
         detail.getStyleClass().add("popup-content");
-        Label hint = new Label("Revisá los logs (Ctrl+Shift+I) para más detalle.");
+        Label hint = new Label("Revisá la consola de juego para más detalle.");
         hint.getStyleClass().add("popup-content");
         VBox box = new VBox(10, title, detail, hint);
         box.setAlignment(Pos.CENTER);
@@ -861,7 +857,7 @@ public final class AppShell {
         popupOpen("Error",
             "Algunas cuentas no se pudieron cargar y fueron omitidas:\n"
                 + String.join("\n", skipped)
-                + "\n\nRevisá los logs (Ctrl+Shift+I) para más detalle.",
+                + "\n\nRevisá la consola de juego (Ajustes → Mostrar consola) para más detalle.",
             "red", true, true, false);
     }
 

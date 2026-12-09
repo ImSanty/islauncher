@@ -90,7 +90,7 @@ class LoggerTest {
             System.setOut(original);
         }
         assertEquals(List.of("alarma"), received,
-            "la ventana de debug también recibe (espejo del addSink)");
+            "el sink espejo también recibe (addSink)");
         assertEquals(1, buf.toString().lines().count(),
             "la consola sigue imprimiendo una sola vez");
     }

@@ -459,19 +459,18 @@ TextField:focused, PasswordField:focused {
 .console-line { -fx-font-family: "Consolas"; -fx-font-size: 12px; -fx-text-fill: #d6d6d6; }
 .console-line-info { -fx-text-fill: #f5f5f5; }
 .console-line-stdout { -fx-text-fill: #b6b6b6; }
+.console-line-warn { -fx-text-fill: #ffd65f; }
 .console-line-status { -fx-text-fill: #0dd166; }
 .console-line-error { -fx-text-fill: #e21212; }
 
-.console-scroll, .debug-log {}
+.console-scroll {}
 .console-scroll, .content-scroll {
     -fx-background-color: transparent;
     -fx-background: transparent;
 }
-.console-scroll > .viewport, .content-scroll > .viewport,
-.debug-log > .viewport {
+.console-scroll > .viewport, .content-scroll > .viewport {
     -fx-background-color: transparent;
 }
-.debug-log { -fx-padding: 4; }
 
 /* Consola de juego al estilo de la consola "game output" del launcher
    oficial (T4.15): columnas FILTRO / NIVELES / ACCIONES + checkboxes con

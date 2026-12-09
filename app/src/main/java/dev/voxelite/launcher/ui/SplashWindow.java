@@ -140,7 +140,7 @@ public final class SplashWindow {
             } catch (ConfigException e) {
                 // original: `console.error(e)` antes del shutdown — el popup
                 // conserva el literal, pero la causa real (p.ej. HTTP 530 del
-                // servidor) queda visible en el log/consola de debug.
+                // servidor) queda visible en la consola de juego (T4.16).
                 ctx.launcherLog.error("config: fallo al obtener la configuracion remota ("
                     + e.getMessage() + ", codigo: " + e.code() + ")");
                 popupOpen("No se detecto una conexion a internet,<br/>Intente de nuevo mas tarde.",

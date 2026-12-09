@@ -81,7 +81,6 @@ public final class HomePanel implements Panel {
     private LauncherContext ctx;
     private AppShell shell;
 
-    private boolean consoleEnabled;
     private boolean keepLauncherVisible;
     private volatile String currentPhase = "preparing";
     private volatile double lastPercent;
@@ -670,8 +669,9 @@ public final class HomePanel implements Panel {
                 JsonObject launcherConfig = obj(configClient, "launcher_config");
                 String closeLauncher = str(launcherConfig, "closeLauncher");
                 keepLauncherVisible = !"close-launcher".equals(closeLauncher);
-                consoleEnabled = "window".equals(str(launcherConfig, "consoleMode"));
-                boolean consoleOn = consoleEnabled;
+                // T4.16: consoleMode solo decide si la consola se ABRE sola;
+                // los logs siempre acumulan en el buffer de ConsoleUi.
+                boolean consoleOn = "window".equals(str(launcherConfig, "consoleMode"));
 
                 List<InstanceEntry> instances = ctx.remote.getInstanceList();
                 Integer accountSelected = intOrNull(configClient, "account_selected");
@@ -695,12 +695,16 @@ public final class HomePanel implements Panel {
 
                 resetDownloadProgress();
 
+                // T4.16: la meta (instancia/version/cuenta) y el estado van
+                // SIEMPRE al buffer — los chips y el indicador quedan ahí
+                // aunque la ventana se abra después desde Ajustes.
+                ctx.consoleUi.state(null, null, meta);
                 if (consoleOn) {
-                    ctx.consoleWindow.open(false, meta);
-                    consoleLog("Preparando instancia " + meta.get("instance") + " (" + meta.get("version") + ")",
-                        "status", "launcher");
-                    ctx.consoleUi.state("preparing", "Preparando archivos...", meta);
+                    ctx.consoleWindow.open(false, null);
                 }
+                consoleLog("Preparando instancia " + meta.get("instance") + " (" + meta.get("version") + ")",
+                    "status", "launcher");
+                consoleState("preparing", "Preparando archivos...");
 
                 long requestedTimeout = longOrNull(launcherConfig, "download_timeout_ms");
                 long downloadTimeoutMs = requestedTimeout >= 60000 ? requestedTimeout : 5 * 60 * 1000L;
@@ -951,16 +955,13 @@ public final class HomePanel implements Panel {
         if (message == null || message.trim().isEmpty()) {
             return;
         }
-        if (!consoleEnabled) {
-            return;
-        }
+        // T4.16: siempre al buffer — el historial queda completo aunque
+        // consoleMode sea "hidden" (la ventana se abre desde Ajustes y
+        // restaura todo el historial).
         ctx.consoleUi.log(message, level, source);
     }
 
     private void consoleState(String phase, String label) {
-        if (!consoleEnabled) {
-            return;
-        }
         ctx.consoleUi.state(phase, label, null);
     }
 

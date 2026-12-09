@@ -34,11 +34,20 @@ import javafx.stage.Stage;
  * vivo por nivel) y ACCIONES — y líneas `hh:mm:ss.SSS (fuente) mensaje`
  * con color por nivel. El filtro y los checkboxes reconstruyen la vista
  * desde el buffer de `ConsoleUi` sin perder estado/meta.
+ *
+ * T4.16: además de los logs del launch, esta es la única consola del
+ * launcher — los `Logger` del backend (update, config remota, workers,
+ * Discord IPC) llegan acá vía el puente Logger→ConsoleUi registrado en
+ * `LauncherContext`; el historial es ilimitado y sobrevive ocultar/mostrar.
  */
 public final class ConsoleWindow {
 
-    /** Niveles que emite la consola de juego (HomePanel.consoleLog). */
-    private static final String[] LEVEL_KEYS = { "status", "info", "stdout", "error" };
+    /**
+     * Niveles que emite la consola de juego: los del launch
+     * (HomePanel.consoleLog: status/info/stdout) más los del backend
+     * (puente Logger→ConsoleUi en LauncherContext: warn/error/info).
+     */
+    private static final String[] LEVEL_KEYS = { "status", "info", "stdout", "warn", "error" };
 
     private final LauncherContextShim shim;
     private Stage stage;
