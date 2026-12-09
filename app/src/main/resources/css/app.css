@@ -473,6 +473,31 @@ TextField:focused, PasswordField:focused {
 }
 .debug-log { -fx-padding: 4; }
 
+/* Debug al estilo de la consola "game output" del launcher oficial (T4.15):
+   columnas FILTRO / NIVELES / ACCIONES + checkboxes con contador. */
+.console-cols { -fx-padding: 2 0 4 0; }
+.console-col-head { -fx-text-fill: #f5f5f5; -fx-font-weight: bold; -fx-font-size: 11px; }
+.console-filter {
+    -fx-background-color: #1d1d1d;
+    -fx-text-fill: #d6d6d6;
+    -fx-prompt-text-fill: #8a8a8a;
+    -fx-border-color: #0dd166;
+    -fx-border-radius: 4;
+    -fx-background-radius: 4;
+    -fx-padding: 5 8;
+}
+.console-level { -fx-text-fill: #d6d6d6; }
+.console-level .box {
+    -fx-background-color: #1d1d1d;
+    -fx-border-color: #6a6a6a;
+    -fx-background-radius: 3;
+    -fx-border-radius: 3;
+}
+.console-level:selected .box { -fx-background-color: #0dd166; -fx-border-color: #0dd166; }
+.console-level .mark { -fx-background-color: #161616; }
+.console-line-debug { -fx-text-fill: #8a8a8a; }
+.console-line-warn { -fx-text-fill: #ffd65f; }
+
 /* ----------------------------------------------------------------- common */
 
 .scroll-bar:vertical, .scroll-bar:horizontal {
