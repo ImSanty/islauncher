@@ -27,6 +27,7 @@ import javafx.stage.FileChooser;
 import dev.voxelite.launcher.core.config.RemoteConfig.InstanceEntry;
 import dev.voxelite.launcher.state.LauncherContext;
 import dev.voxelite.launcher.ui.AppShell;
+import dev.voxelite.launcher.ui.Fonts;
 
 import static dev.voxelite.launcher.ui.panels.JsonUtil.doubleOrNull;
 import static dev.voxelite.launcher.ui.panels.JsonUtil.ensureObj;
@@ -172,9 +173,8 @@ public final class SettingsPanel implements Panel {
         accountTab.getStyleClass().add("container-settings");
         accountTab.getStyleClass().add("account-tab");
         accountTab.getStyleClass().add("active-container-settings");
-        Label addIcon = new Label("+");
+        Label addIcon = Fonts.iconLabel("icon-account-add");
         addIcon.getStyleClass().add("add-profile");
-        addIcon.getStyleClass().add("icon-account-add");
         Label addText = new Label("Añadir una cuenta");
         addText.getStyleClass().add("add-text-profile");
         addRow = new HBox(10, addIcon, addText);
@@ -933,9 +933,8 @@ public final class SettingsPanel implements Panel {
         descriptionText.getStyleClass().add("description");
         Label handleText = new Label(handle);
         handleText.getStyleClass().add("handle");
-        Label arrow = new Label("→");
+        Label arrow = Fonts.iconLabel("icon-arrow");
         arrow.getStyleClass().add("arrow");
-        arrow.getStyleClass().add("icon-arrow");
         HBox box = new HBox(10, labelText, descriptionText, handleText, arrow);
         box.getStyleClass().add("credit-item");
         box.setUserData(url);

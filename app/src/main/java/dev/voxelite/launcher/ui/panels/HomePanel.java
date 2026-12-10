@@ -35,6 +35,7 @@ import dev.voxelite.launcher.core.launch.LaunchOptions;
 import dev.voxelite.launcher.core.launch.MinecraftModels.DownloadFile;
 import dev.voxelite.launcher.state.LauncherContext;
 import dev.voxelite.launcher.ui.AppShell;
+import dev.voxelite.launcher.ui.Fonts;
 import dev.voxelite.launcher.ui.ImageUtil;
 
 import static dev.voxelite.launcher.ui.panels.JsonUtil.doubleOrNull;
@@ -221,8 +222,7 @@ public final class HomePanel implements Panel {
         playButton.getStyleClass().add("play-btn");
         instanceSelectLabel = new Label("Instancia");
         instanceSelectLabel.getStyleClass().add("instance-select-label");
-        Label arrow = new Label("→");
-        arrow.getStyleClass().add("icon-arrow");
+        Label arrow = Fonts.iconLabel("icon-arrow");
         HBox instanceSelectBox = new HBox(6, instanceSelectLabel, arrow);
         instanceSelectBox.getStyleClass().add("instance-select");
         instanceSelectBox.setAlignment(Pos.CENTER);

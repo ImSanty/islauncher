@@ -41,6 +41,20 @@ Label {
     -fx-background-color: rgba(245, 245, 245, 0.12);
 }
 
+/* ----------------------------------------------------------------- iconos */
+
+/* T5.2: el original (font.css) asignaba las familias con @font-face +
+   :before. JavaFX no tiene ninguna de las dos: ui.Fonts.load() carga los ttf
+   (convertidos de woff2 con fonttools, name table renombrada a las familias
+   literales del original "Icons"/"Social-icons") y el glyph va directo en el
+   texto del Label; acá solo se asigna la familia. Las clases se enumeran
+   porque JavaFX CSS no tiene selectores de prefijo ([class^="icon-"]). */
+.icon-close, .icon-minimize, .icon-maximize, .icon-restore-down,
+.icon-account-add, .icon-account-delete, .icon-settings, .icon-monitor {
+    -fx-font-family: "Icons";
+}
+.icon-arrow { -fx-font-family: "Social-icons"; }
+
 /* ------------------------------------------------------------------ popup */
 
 .popup-tab {

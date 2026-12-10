@@ -6,6 +6,7 @@ import javafx.stage.Stage;
 
 import dev.voxelite.launcher.rpc.Presence;
 import dev.voxelite.launcher.state.LauncherContext;
+import dev.voxelite.launcher.ui.Fonts;
 import dev.voxelite.launcher.ui.SplashWindow;
 
 /**
@@ -29,6 +30,12 @@ public class LauncherApp extends Application {
         // Las salidas explícitas (close ✕, Ctrl+W, popup exit:true) usan
         // System.exit y no se ven afectadas.
         Platform.setImplicitExit(false);
+
+        // T5.2: fuentes de iconos (Icons/Social-icons — woff2 convertido a ttf
+        // con la name table renombrada a las familias del original) antes de
+        // crear cualquier ventana/scene. Fonts.iconLabel() también las carga de
+        // perezosa para paths que no pasan por start (harness e2e).
+        Fonts.load();
 
         LauncherContext ctx = new LauncherContext();
         ctx.presence = new Presence();
