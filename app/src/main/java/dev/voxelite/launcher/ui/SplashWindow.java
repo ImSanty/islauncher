@@ -47,9 +47,11 @@ public final class SplashWindow {
         stage.initStyle(StageStyle.UNDECORATED);
         stage.setTitle("VoxeliteLauncher");
 
-        ImageView logo = new ImageView(new Image(SplashWindow.class.getResource("/images/logo.png").toExternalForm()));
-        logo.setFitWidth(128);
-        logo.setPreserveRatio(true);
+        // logo.png viejo eliminado del repo (decision del usuario 2026-12-19):
+        // el splash usa el icon.png del launcher.
+        ImageView icon = new ImageView(new Image(SplashWindow.class.getResource("/images/icon.png").toExternalForm()));
+        icon.setFitWidth(128);
+        icon.setPreserveRatio(true);
 
         Label message = new Label("Voxelite Launcher");
         message.getStyleClass().add("splash-message");
@@ -66,7 +68,7 @@ public final class SplashWindow {
         bar.setPrefWidth(189); /* .progress del original: 189x10 */
         bar.getStyleClass().add("splash-bar");
 
-        VBox box = new VBox(12, logo, message, author, status, bar);
+        VBox box = new VBox(12, icon, message, author, status, bar);
         box.setAlignment(Pos.CENTER);
         box.getStyleClass().add("splash-box");
 
@@ -81,12 +83,12 @@ public final class SplashWindow {
         stage.centerOnScreen();
         stage.show();
 
-        // T5.10: fade-in del splash (index.js startAnimation): logo opacity
+        // T5.10: fade-in del splash (index.js startAnimation): icon opacity
         // 0→1 en 0.3s a los 100ms; message/author/status 1.5s a los 600ms;
         // barra 0.2s. El .translate (top 180→129) se omite: el port usa layout
         // VBox centrado, no posicionamiento absoluto.
-        logo.setOpacity(0);
-        fade(logo, 300, 100);
+        icon.setOpacity(0);
+        fade(icon, 300, 100);
         for (Node node : new Node[] { message, author, status }) {
             node.setOpacity(0);
             fade(node, 1500, 600);
