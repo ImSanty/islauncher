@@ -5,6 +5,9 @@ on:
     # feat/** (2026-12-07): la rama de trabajo no queda cubierta por los pushes a
     # main; el repo es público (minutos ilimitados) → cada push se verifica en CI
     branches: [main, master, 'feat/**']
+    # T6.8: tag v* → job `release` (MSI+EXE + GitHub Release). Los tags NO
+    # matchean `branches` → el job de build normal no se duplica.
+    tags: ['v*']
   pull_request:
   # ítem 36 (PLAN-REPARACION batch 3): dispara el job opcional de MSI/EXE
   # (WiX) sin esperar un push — el artefacto de release real no se probaba en CI
@@ -69,3 +72,49 @@ jobs:
           path: |
             app/build/jpackage/out/*.msi
             app/build/jpackage/out/*.exe
+
+  # T6.8: CI de release — tag v* → build + tests + jpackage MSI/EXE (WiX) +
+  # GitHub Release con los assets renombrados (convención X4). Tags con
+  # beta/alpha se publican como prerelease (como el original, que creaba el
+  # release desde package.json version y marcaba prerelease si la versión
+  # contenía beta/alpha). El repo es público → el check anónimo del
+  # UpdateChecker (T6.5) funciona contra estos releases. El tag debe ser
+  # v{version} de gradle.properties (procedimiento en CHANGELOG.md).
+  release:
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Gradle cache
+        uses: gradle/actions/setup-gradle@v4
+      - name: Instalar WiX 3.14 (binaries pinneados)
+        shell: pwsh
+        run: |
+          curl -L -o wix.zip https://github.com/wixtoolset/wix3/releases/download/wix3141rtm/wix314-binaries.zip
+          Expand-Archive -Path wix.zip -DestinationPath "$env:RUNNER_TEMP\wix"
+          Add-Content $env:GITHUB_PATH "$env:RUNNER_TEMP\wix\bin"
+          candle.exe -? > $null; if ($LASTEXITCODE -ne 0) { throw "WiX no funcional" }
+      - name: Build + tests
+        run: ./gradlew build
+      - name: jpackage MSI + EXE
+        run: |
+          ./gradlew jpackageMsi
+          ./gradlew jpackageExe
+      - name: GitHub Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          $args = @('release', 'create', $env:TAG,
+            'app/build/jpackage/out/VoxeliteLauncher-win-x64.msi',
+            'app/build/jpackage/out/VoxeliteLauncher-win-x64.exe',
+            '--title', "release $env:TAG")
+          if ($env:TAG -match 'beta' -or $env:TAG -match 'alpha') { $args += '--prerelease' }
+          gh @args
