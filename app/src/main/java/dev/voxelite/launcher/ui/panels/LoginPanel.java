@@ -13,6 +13,7 @@ import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextField;
 import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
@@ -86,7 +87,7 @@ public final class LoginPanel implements Panel {
         loginHomeTab = new StackPane();
         connectHome = button("connect", "connect-home", "Log in");
         cancelHome = button("cancel", "cancel-home", "Cancelar");
-        VBox homeBox = new VBox(12,
+        VBox homeBox = new VBox(20,
             text("Inicia sesión para jugar :)", "login-text"),
             options(connectHome, cancelHome));
         homeBox.getStyleClass().add("login-tabs");
@@ -98,7 +99,7 @@ public final class LoginPanel implements Panel {
         Button cancelOffline = button("cancel", "cancel-offline", "Cancelar");
         cancelOffline.setVisible(false);
         cancelOffline.setManaged(false);
-        VBox offlineBox = new VBox(12,
+        VBox offlineBox = new VBox(20,
             text("Ingresa tu nombre", "login-text"),
             inputs(emailOffline),
             options(connectOffline, cancelOffline));
@@ -109,7 +110,7 @@ public final class LoginPanel implements Panel {
         loginCodeTab = new StackPane();
         msCodeInput = input("code", "code-page", "Codigo");
         connectCode = button("connect", "connect-code-page", "Confirmar");
-        VBox codeBox = new VBox(12,
+        VBox codeBox = new VBox(20,
             text("Pega el codigo de la pagina aqui.", "login-text"),
             inputs(msCodeInput),
             options(connectCode));
@@ -403,7 +404,8 @@ public final class LoginPanel implements Panel {
     // -------------------------------------------------------------- builders
 
     private static Label text(String content, String cls) {
-        Label label = new Label(content);
+        // .login-text del original: text-transform uppercase (JavaFX no lo tiene)
+        Label label = new Label("login-text".equals(cls) ? content.toUpperCase() : content);
         label.getStyleClass().add(cls);
         return label;
     }
@@ -424,15 +426,18 @@ public final class LoginPanel implements Panel {
     }
 
     private static VBox inputs(Region... fields) {
-        VBox box = new VBox(6);
+        VBox box = new VBox(14); /* 0.85rem */
         box.getStyleClass().add("input-login");
         box.getChildren().addAll(fields);
         return box;
     }
 
     private static HBox options(Region... buttons) {
-        HBox box = new HBox(10);
+        HBox box = new HBox(14); /* 0.85rem */
         box.getStyleClass().add("login-options");
+        for (Region b : buttons) {
+            HBox.setHgrow(b, Priority.ALWAYS); /* flex 1 1 45% */
+        }
         box.getChildren().addAll(buttons);
         return box;
     }
