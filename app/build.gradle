@@ -245,7 +245,11 @@ def runJpackage = { String type ->
         '--vendor', 'SantiAgüero',
         '--icon', iconPath,
         ['--runtime-image', runtimeDir.get().asFile.absolutePath] +
-            (type == 'app-image' ? [] : ['--win-upgrade-uuid', upgradeUuid, '--win-per-user-install', '--win-shortcut', '--win-menu'])
+            // --win-menu-group: nombre de la carpeta del menu de inicio; sin
+            // el flag jpackage emite la carpeta "Unknown" (verificado en la
+            // Directory table del MSI: Name=Unknown bajo ProgramMenuFolder).
+            (type == 'app-image' ? [] : ['--win-upgrade-uuid', upgradeUuid, '--win-per-user-install',
+                '--win-shortcut', '--win-menu', '--win-menu-group', appName])
     ].flatten())
     // X4 naming (decisión usuario 2026-12-07): los instaladores de release
     // siguen la convención electron-builder del original
