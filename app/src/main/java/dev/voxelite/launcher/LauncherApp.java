@@ -7,6 +7,7 @@ import javafx.application.Application;
 import javafx.application.Platform;
 import javafx.stage.Stage;
 
+import dev.voxelite.launcher.core.log.FileLog;
 import dev.voxelite.launcher.rpc.Presence;
 import dev.voxelite.launcher.ui.AppShell;
 import dev.voxelite.launcher.state.LauncherContext;
@@ -40,6 +41,9 @@ public class LauncherApp extends Application {
         // crear cualquier ventana/scene. Fonts.iconLabel() también las carga de
         // perezosa para paths que no pasan por start (harness e2e).
         Fonts.load();
+
+        // T7.6: log-file en %APPDATA%/voxelite-launcher/logs (mejora vs original)
+        FileLog.enable();
 
         LauncherContext ctx = new LauncherContext();
         ctx.presence = new Presence();
