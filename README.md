@@ -2,6 +2,21 @@
 
 Port del launcher VoxeliteLauncher (Electron) a **Java 21 + JavaFX 21**, empaquetado con **jpackage** (MSI y EXE).
 
+### Funcionalidades (paridad con el launcher original)
+
+- ✅ Actualizaciones automáticas vía GitHub (MSI).
+- 🔴 Modo mantenimiento (config remoto).
+- 🔒 Autenticación Microsoft (login embebido + fallback a navegador externo).
+- ⛏️ Todas las versiones de Minecraft (1.0 → la más reciente).
+- 📦 Forge, NeoForge, LegacyFabric, Fabric y Quilt.
+- 📰 Feed de noticias integrado (esquema remoto del original).
+- ⚙️ Gestión de parámetros con panel de Java (auto-instalación de Java).
+- 🟢 Estado completo del servidor (online/offline + jugadores conectados).
+- ☕ Instalación automática de Java — no necesitas Java para usar el launcher.
+- 🎮 Consola del launcher, multi-cuenta y Discord Rich Presence (del port).
+
+Guía de usuario: [`docs/wiki.md`](docs/wiki.md).
+
 - Plan completo por fases: `PLAN.md` (source de verdad del progreso; marcar checkboxes al cerrar tareas).
 - Repo original de referencia (solo lectura): `C:\Cosas\Dev\VoxeliteLauncher`.
 - Prioridad: funcional primero (Fases 0–4), port visual 1:1 después (Fase 5), packaging (Fase 6).
