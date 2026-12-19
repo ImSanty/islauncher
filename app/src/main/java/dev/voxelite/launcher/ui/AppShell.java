@@ -128,7 +128,13 @@ public final class AppShell {
         // nativo (y Alt+F4) deben salir explícitamente, igual que hacía el botón
         // close del frame custom (System.exit(0)). mainWindowHide() usa hide(),
         // no close(), así que el flow de juego no se ve afectado.
-        stage.setOnCloseRequest(e -> System.exit(0));
+        // T7.4: cancelar el poll periódico de news antes de salir (sin residuos)
+        stage.setOnCloseRequest(e -> {
+            if (homePanel != null) {
+                homePanel.cancelNewsPoll();
+            }
+            System.exit(0);
+        });
 
         StackPane root = new StackPane();
         root.getStyleClass().add("app-root");

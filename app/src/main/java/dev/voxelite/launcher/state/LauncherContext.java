@@ -191,7 +191,8 @@ public final class LauncherContext {
         scheduler.schedule(r, delayMs, TimeUnit.MILLISECONDS);
     }
 
-    public void scheduleFixed(Runnable r, long periodMs) {
-        scheduler.scheduleAtFixedRate(r, 0, periodMs, TimeUnit.MILLISECONDS);
+    /** T7.4: devuelve el future para poder cancelar el poll periódico. */
+    public java.util.concurrent.ScheduledFuture<?> scheduleFixed(Runnable r, long periodMs) {
+        return scheduler.scheduleAtFixedRate(r, 0, periodMs, TimeUnit.MILLISECONDS);
     }
 }

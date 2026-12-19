@@ -330,7 +330,7 @@ public final class HomePanel implements Panel {
         });
 
         news();
-        ctx.scheduleFixed(this::news, 60000);
+        newsPoll = ctx.scheduleFixed(this::news, 60000);
         instancesSelect();
 
         settingsBtn.setOnMouseClicked(e -> shell.changePanel("settings"));
@@ -350,6 +350,14 @@ public final class HomePanel implements Panel {
 
     private volatile String lastNewsSignature;
     private volatile boolean newsLoading;
+    /** T7.4: el poll de news queda cancelable (se cancela al cerrar la ventana main). */
+    private java.util.concurrent.ScheduledFuture<?> newsPoll;
+
+    public void cancelNewsPoll() {
+        if (newsPoll != null) {
+            newsPoll.cancel(false);
+        }
+    }
 
     private void news() {
         if (newsLoading) {
