@@ -1,10 +1,14 @@
 package dev.voxelite.launcher;
 
+import java.io.PrintWriter;
+import java.io.StringWriter;
+
 import javafx.application.Application;
 import javafx.application.Platform;
 import javafx.stage.Stage;
 
 import dev.voxelite.launcher.rpc.Presence;
+import dev.voxelite.launcher.ui.AppShell;
 import dev.voxelite.launcher.state.LauncherContext;
 import dev.voxelite.launcher.ui.Fonts;
 import dev.voxelite.launcher.ui.SplashWindow;
@@ -39,6 +43,27 @@ public class LauncherApp extends Application {
 
         LauncherContext ctx = new LauncherContext();
         ctx.presence = new Presence();
+
+        // T7.3: equivalente del `uncaughtException` del original. Los workers ya
+        // los cubre el catch de LauncherContext.exec (log+popup); faltaban los
+        // hillos FX (runLater/event handlers) y los sueltos (IPC, scheduler):
+        // en jpackage mueren en silencio (sin consola) → handler default de la
+        // JVM: log con stack completo + popup si el shell ya existe.
+        Thread.setDefaultUncaughtExceptionHandler((thread, error) -> {
+            String msg = error.getMessage() != null && !error.getMessage().isBlank()
+                ? error.getMessage()
+                : error.getClass().getName();
+            StringWriter sw = new StringWriter();
+            error.printStackTrace(new PrintWriter(sw));
+            ctx.launcherLog.error("Excepcion no capturada en hilo " + thread.getName()
+                + ": " + msg + "\n" + sw);
+            AppShell shell = ctx.shell;
+            if (shell != null) {
+                ctx.runLater(() -> shell.popupOpen("Error",
+                    "Ocurrio un error inesperado:\n" + msg, "red", true, true, false));
+            }
+        });
+
         new SplashWindow(stage, ctx).start();
     }
 
