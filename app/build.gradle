@@ -8,6 +8,20 @@ dependencies {
     // T4.3: taskbar progress (ITaskbarList3 via COM/vtable, Windows-only)
     implementation 'net.java.dev.jna:jna:5.14.0'
     implementation 'net.java.dev.jna:jna-platform:5.14.0'
+    // T7.2 (Fase 7): smoke tests de UI (TestFX + Monocle headless); solo test,
+    // no empaquetan (sourceSets.main no los incluye)
+    testImplementation 'org.testfx:testfx-junit5:4.0.18'
+    testImplementation 'org.testfx:openjfx-monocle:21.0.2'
+    testImplementation 'org.hamcrest:hamcrest:2.2' /* FxRobot firma con Matcher */
+}
+
+// T7.2: TestFX headless — Monocle sw; los runners de CI no tienen display
+tasks.named('test') {
+    systemProperty 'testfx.robot', 'glass'
+    systemProperty 'glass.platform', 'Monocle'
+    systemProperty 'monocle.platform', 'Headless'
+    systemProperty 'prism.order', 'sw'
+    systemProperty 'java.awt.headless', 'true'
 }
 
 // M6 (PLAN-REPARACION batch 3): sourceset `e2e` — harness E2E + tools de

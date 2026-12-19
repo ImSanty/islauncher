@@ -36,7 +36,7 @@ public final class LauncherContext {
 
     private static final Gson GSON = new Gson();
 
-    public final VdbDatabase db = VdbDatabase.forUserData();
+    public final VdbDatabase db;
     public final RemoteConfig remote = new RemoteConfig();
     public final Logger launcherLog = new Logger("Voxelite Launcher", "#7289da");
     public final Logger gameLog = new Logger("Minecraft", "#36b030");
@@ -52,6 +52,12 @@ public final class LauncherContext {
     private final ScheduledExecutorService scheduler;
 
     public LauncherContext() {
+        this(VdbDatabase.forUserData());
+    }
+
+    /** Test seam (T7.2): db en un directorio aislado — los tests de UI no tocan el userData real. */
+    public LauncherContext(VdbDatabase database) {
+        this.db = database;
         // Batch 3 #37: pool acotado nombrado — newCachedThreadPool creaba un
         // thread ilimitado por ráfaga de tareas (poll de status + news +
         // skins + writes .vdb podían disparar decenas a la vez). Ahora fixed

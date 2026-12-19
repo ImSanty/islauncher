@@ -76,6 +76,15 @@ public final class Popup {
         return okButton;
     }
 
+    /** Accessores para los smoke tests de UI (T7.2). */
+    public Label titleLabel() {
+        return titleLabel;
+    }
+
+    public Label contentLabel() {
+        return contentLabel;
+    }
+
     /** `openPopup(titulo, contenido, color, background, options, exit)`. */
     public void open(String title, String content, String color, boolean background,
         boolean options, boolean exit) {

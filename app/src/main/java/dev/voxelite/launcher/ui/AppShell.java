@@ -78,7 +78,7 @@ public final class AppShell {
     private final StatusPoller statusPoller;
     private final Popup popup = Popup.create();
 
-    private final List<Panel> panelList = new ArrayList<>();
+    final List<Panel> panelList = new ArrayList<>(); /* package-private: test seam T7.2 */
     final List<StackPane> panelRoots = new ArrayList<>();
     private StackPane panelsContainer;
     String activePanel;
