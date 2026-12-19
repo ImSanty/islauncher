@@ -97,7 +97,11 @@ String toFxColor(String value) {
 
 javafx {
     version = '21.0.4'
-    modules = ['javafx.controls', 'javafx.fxml', 'javafx.graphics', 'javafx.web']
+    // T6.2: javafx.fxml fuera — los paneles viven en Java code (T4.5/T5.6),
+    // ningun import javafx.fxml ni .fxml en el repo (verificado por grep).
+    // javafx.web SI se queda: LoginPanel usa WebView/WebEngine (login
+    // embebido de Microsoft, T4.x).
+    modules = ['javafx.controls', 'javafx.graphics', 'javafx.web']
 }
 
 application {
@@ -167,11 +171,15 @@ tasks.register('jlinkRuntime') {
             .findAll { it.name.startsWith('javafx-') }
             .collect { it.absolutePath }
             .join(File.pathSeparator)
+        // T6.2 (audit 2026-12-19, grep de uso real): javafx.fxml y java.prefs
+        // fuera (sin uso); javafx.web se queda (LoginPanel WebView), java.desktop
+        // (Desktop.browse fallback en AppShell/Microsoft + AWT del harness e2e),
+        // jdk.management (SettingsPanel: java.lang.management para RAM info).
         execTool([
             javaLauncher.get().executablePath.asFile.absolutePath,
             '-m', 'jdk.jlink/jdk.tools.jlink.internal.Main',
             '--module-path', modulePath,
-            '--add-modules', 'javafx.controls,javafx.fxml,javafx.graphics,javafx.web,java.net.http,java.xml,java.logging,java.prefs,java.desktop,jdk.management',
+            '--add-modules', 'javafx.controls,javafx.graphics,javafx.web,java.net.http,java.xml,java.logging,java.desktop,jdk.management',
             '--strip-debug',
             '--no-man-pages',
             '--no-header-files',
