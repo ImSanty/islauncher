@@ -245,7 +245,7 @@ El original comparte datos/protocolos con servidores externos y usuarios existen
 
 ## Fase 7 — Hardening, tests y performance
 
-- [ ] **T7.1** Suite `core` ≥60 tests (config, db, launch args, loaders, downloader, auth fixtures).
+- [x] (2026-12-19) **T7.1** Suite `core` ≥60 tests (config, db, launch args, loaders, downloader, auth fixtures). **Hecho**: audit 2026-12-19 — la suite core ya cumple y excede el objetivo: **137 `@Test` en 25 archivos**, `gradlew :core:test` VERDE; cobertura exacta de las áreas pedidas: config (LauncherConfigTest), db (VdbCryptoTest + VdbDatabaseTest), launch args (Arguments/Libraries/Bundle/Assets/Utils/MinecraftModels/Launch/VersionResolver), loaders (Fabric/Forge/NeoForge/JavaResolver), downloader (DownloaderTest), auth fixtures (MicrosoftAuth/Mojang con transport stub), más news/skins/status/log/instances. Sin tests nuevos necesarios; el job CI corre la suite en cada push (`gradlew build`), checkbox "Suite verde en CI" queda en la verificación de Fase 7.
 - [ ] **T7.2** Tests de UI smoke (TestFX): popup, changePanel, settings toggles persisten.
 - [ ] **T7.3** Manejo de errores: cada red/failure → popup con exit o retry, sin crashes; `uncaughtException` → log+popup (equivalente).
 - [ ] **T7.4** Residencias de polling: news 60s, status 3s — cancelables, sin leaks al cerrar panel/ventana.
