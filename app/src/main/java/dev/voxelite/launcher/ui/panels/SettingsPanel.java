@@ -13,7 +13,11 @@ import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
 import com.sun.management.OperatingSystemMXBean;
 
+import javafx.geometry.Insets;
+import javafx.geometry.Pos;
 import javafx.scene.Node;
+import javafx.scene.image.Image;
+import javafx.scene.image.ImageView;
 import javafx.scene.control.Label;
 import javafx.scene.control.Slider;
 import javafx.scene.control.TextField;
@@ -155,8 +159,10 @@ public final class SettingsPanel implements Panel {
     public StackPane build() {
         StackPane root = new StackPane();
 
-        Label title = new Label("Configuración");
-        title.getStyleClass().add("settings-title");
+        // nav vertical 22% a la izquierda (original .nav-settings): título +
+        // 5 botones; Guardar con margin 3rem
+        Label title = new Label("Configuración".toUpperCase());
+        title.getStyleClass().add("nav-settings-title");
 
         account = navLabel("account", "Cuentas");
         launcher = navLabel("launcher", "Launcher");
@@ -164,8 +170,9 @@ public final class SettingsPanel implements Panel {
         credits = navLabel("credits", "Créditos");
         save = navLabel("save", "Guardar");
         account.getStyleClass().add("active-settings-BTN");
-        HBox navBox = new HBox(10, account, launcher, java, credits, save);
+        VBox navBox = new VBox(8, account, launcher, java, credits, save);
         navBox.getStyleClass().add("nav-box");
+        VBox.setMargin(save, new Insets(48, 0, 0, 0)); /* margin 3rem */
 
         // tab cuentas
         accountTab = new VBox(10);
@@ -195,6 +202,7 @@ public final class SettingsPanel implements Panel {
 
         maxFilesInput = new TextField();
         maxFilesInput.getStyleClass().add("max-files");
+        maxFilesInput.getStyleClass().add("input-max-files");
         maxFilesReset = new Label("Por defecto");
         maxFilesReset.getStyleClass().add("max-files-btn");
         maxFilesReset.getStyleClass().add("reset");
@@ -207,9 +215,9 @@ public final class SettingsPanel implements Panel {
         rpcOffBtn = new Label("Desactivar");
         rpcOffBtn.getStyleClass().add("rpc-btn");
         widthSize = new TextField();
-        widthSize.getStyleClass().add("size-btn");
+        widthSize.getStyleClass().add("input-resolution");
         heightSize = new TextField();
-        heightSize.getStyleClass().add("size-btn");
+        heightSize.getStyleClass().add("input-resolution");
         sizeReset = new Label("Por defecto");
         sizeReset.getStyleClass().add("size-btn");
         sizeReset.getStyleClass().add("reset");
@@ -223,22 +231,31 @@ public final class SettingsPanel implements Panel {
         closeAllBtn.getStyleClass().add("close-btn");
         closeAllBtn.getStyleClass().add("close-all");
 
+        // filas de opción estiradas (original flex 1 1 0)
+        for (Label b : new Label[] { consoleHiddenBtn, consoleWindowBtn, rpcOnBtn, rpcOffBtn,
+            closeLauncherBtn, closeNoneBtn, closeAllBtn }) {
+            HBox.setHgrow(b, Priority.ALWAYS);
+        }
+        // size-cross del original: glyph close (Icons E90E) entre ambos inputs
+        Label cross = Fonts.iconLabel("icon-close");
+        cross.getStyleClass().add("size-cross");
+
         launcherTab.getChildren().addAll(
             sectionTitle("Descargas simultáneas"),
-            settingText("Indicá cuántos archivos querés descargar al mismo tiempo durante una actualización o instalación.\n\nValores muy altos pueden saturar tu conexión, así que subilo solo si necesitás acelerar descargas grandes."),
-            row(maxFilesInput, maxFilesReset),
+            settingsBox(settingText("Indicá cuántos archivos querés descargar al mismo tiempo durante una actualización o instalación.\n\nValores muy altos pueden saturar tu conexión, así que subilo solo si necesitás acelerar descargas grandes."),
+                row(maxFilesInput, maxFilesReset)),
             sectionTitle("Consola del juego"),
-            settingText("Elegí si preferís ocultar la consola o verla en una ventana aparte cuando el juego arranca. Verla ayuda a seguir el progreso y revisar logs si algo falla."),
-            row(consoleHiddenBtn, consoleWindowBtn),
+            settingsBox(settingText("Elegí si preferís ocultar la consola o verla en una ventana aparte cuando el juego arranca. Verla ayuda a seguir el progreso y revisar logs si algo falla."),
+                row(consoleHiddenBtn, consoleWindowBtn)),
             sectionTitle("Discord Rich Presence"),
-            settingText("Mostrá tu estado en Discord mientras usás el launcher. Podés apagarlo si preferís mantenerlo oculto."),
-            row(rpcOnBtn, rpcOffBtn),
+            settingsBox(settingText("Mostrá tu estado en Discord mientras usás el launcher. Podés apagarlo si preferís mantenerlo oculto."),
+                row(rpcOnBtn, rpcOffBtn)),
             sectionTitle("Resolución del juego"),
-            settingText("Ajustá la resolución si la predeterminada no te resulta cómoda.\nPodés elegir la que quieras; 1280 x 720 suele funcionar bien en la mayoría de las pantallas."),
-            row(widthSize, heightSize, sizeReset),
+            settingsBox(settingText("Ajustá la resolución si la predeterminada no te resulta cómoda.\nPodés elegir la que quieras; 1280 x 720 suele funcionar bien en la mayoría de las pantallas."),
+                row(widthSize, cross, heightSize, sizeReset)),
             sectionTitle("Launcher durante el juego"),
-            settingText("Definí qué pasa con el launcher una vez que el juego está en marcha."),
-            row(closeLauncherBtn, closeNoneBtn, closeAllBtn));
+            settingsBox(settingText("Definí qué pasa con el launcher una vez que el juego está en marcha."),
+                row(closeLauncherBtn, closeNoneBtn, closeAllBtn)));
 
         // tab java
         javaTab = new VBox(10);
@@ -268,18 +285,21 @@ public final class SettingsPanel implements Panel {
         javaPathReset.getStyleClass().add("java-path-btn");
         javaPathReset.getStyleClass().add("reset");
 
+        // .ram-info-block del original: bloque con las dos líneas de RAM
+        VBox ramInfo = new VBox(2,
+            new HBox(4, new Label("Tenés un total de"), totalRamLabel, new Label("GB de RAM.")),
+            new HBox(4, new Label("Tenés"), freeRamLabel, new Label("GB de RAM disponible.")));
+        ramInfo.getStyleClass().add("ram-info-block");
         javaTab.getChildren().addAll(
             sectionTitle("Configuración de Java"),
-            settingText("Asigná la RAM que querés destinar al juego. Para ModPacks grandes tal vez necesites un poco más.\n\nMové el control para definir la memoria total. Evitá superar el 65% de la RAM disponible para mantener la estabilidad."),
-            row(memorySlider, sliderMaxLabel),
-            new HBox(4, new Label("Tenés un total de"), totalRamLabel, new Label("GB de RAM.")),
-            new HBox(4, new Label("Tenés"), freeRamLabel, new Label("GB de RAM disponible.")),
+            settingsBox(settingText("Asigná la RAM que querés destinar al juego. Para ModPacks grandes tal vez necesites un poco más.\n\nMové el control para definir la memoria total. Evitá superar el 65% de la RAM disponible para mantener la estabilidad."),
+                row(memorySlider, sliderMaxLabel), ramInfo),
             sectionTitle("Java runtime"),
-            new Label("El launcher instala y actualiza Java por vos."),
-            javaPathTxt,
-            new Label("Si preferís usar otra versión, seleccionala manualmente."),
-            javaPathInput,
-            row(javaPathSet, javaPathReset));
+            settingsBox(settingText("El launcher instala y actualiza Java por vos."),
+                javaPathTxt,
+                settingText("Si preferís usar otra versión, seleccionala manualmente."),
+                javaPathInput,
+                row(javaPathSet, javaPathReset)));
 
         // tab créditos
         creditsTab = new VBox(10);
@@ -289,23 +309,27 @@ public final class SettingsPanel implements Panel {
         creditsTab.setVisible(false);
         creditsTab.setManaged(false);
 
-        creditsList = new VBox(8);
+        creditsList = new VBox(16); /* gap 1rem */
         creditsList.getStyleClass().add("credits-list");
         creditsList.getChildren().addAll(
-            creditRow("GitHub", "https://github.com/ImSanty", "Código fuente y aportes", "@ImSanty"),
-            creditRow("YouTube", "https://www.youtube.com/ImSanty", "Videos y guías del launcher", "@ImSanty"),
-            creditRow("Discord", "", "Soporte y comunidad", "Próximamente"));
+            creditRow("github", "GitHub", "https://github.com/ImSanty", "Código fuente y aportes", "@ImSanty"),
+            creditRow("youtube", "YouTube", "https://www.youtube.com/ImSanty", "Videos y guías del launcher", "@ImSanty"),
+            creditRow("discord", "Discord", "", "Soporte y comunidad", "Próximamente"));
         creditsTab.getChildren().addAll(
             sectionTitle("Créditos y redes"),
-            settingText("Seguí las novedades del proyecto en estas redes oficiales."),
-            creditsList);
+            settingsBox(settingText("Seguí las novedades del proyecto en estas redes oficiales."),
+                creditsList));
 
         VBox tabsContainer = new VBox(12, accountTab, launcherTab, javaTab, creditsTab);
         tabsContainer.getStyleClass().add("tabs-container");
         VBox.setVgrow(tabsContainer, Priority.ALWAYS);
 
-        VBox body = new VBox(12, title, navBox, tabsContainer);
+        // .container del original: fila nav (22%) + tabs (80%)
+        VBox nav = new VBox(title, navBox);
+        nav.getStyleClass().add("nav-settings");
+        HBox body = new HBox(nav, tabsContainer);
         body.getStyleClass().add("settings-body");
+        HBox.setHgrow(tabsContainer, Priority.ALWAYS);
         root.getChildren().add(body);
         return root;
     }
@@ -906,9 +930,17 @@ public final class SettingsPanel implements Panel {
     }
 
     private static Label sectionTitle(String text) {
-        Label label = new Label(text);
-        label.getStyleClass().add("section-title");
+        // .titre-tab del original: text-transform uppercase
+        Label label = new Label(text.toUpperCase());
+        label.getStyleClass().add("titre-tab");
         return label;
+    }
+
+    /** .settings-elements-box del original: glass que agrupa texto + fila. */
+    private static VBox settingsBox(Region... children) {
+        VBox box = new VBox(12, children);
+        box.getStyleClass().add("settings-elements-box");
+        return box;
     }
 
     private static Label settingText(String text) {
@@ -925,7 +957,16 @@ public final class SettingsPanel implements Panel {
         return box;
     }
 
-    private static HBox creditRow(String label, String url, String description, String handle) {
+    /** .credit-item del original: icono social (SVG→ImageView, T5.8), label,
+     *  description, handle y arrow verde. */
+    private static HBox creditRow(String icon, String label, String url, String description, String handle) {
+        ImageView symbol = new ImageView(
+            new Image(SettingsPanel.class.getResource("/images/svgs/" + icon + ".svg").toExternalForm()));
+        symbol.setFitWidth(32);
+        symbol.setFitHeight(32);
+        symbol.setSmooth(true);
+        StackPane iconBox = new StackPane(symbol);
+        iconBox.getStyleClass().add("credit-icon-box");
         Label labelText = new Label(label);
         labelText.getStyleClass().add("label");
         Label descriptionText = new Label(description);
@@ -935,8 +976,10 @@ public final class SettingsPanel implements Panel {
         handleText.getStyleClass().add("handle");
         Label arrow = Fonts.iconLabel("icon-arrow");
         arrow.getStyleClass().add("arrow");
-        HBox box = new HBox(10, labelText, descriptionText, handleText, arrow);
+        HBox box = new HBox(16, iconBox, labelText, descriptionText, handleText, arrow);
         box.getStyleClass().add("credit-item");
+        box.setAlignment(Pos.CENTER_LEFT);
+        HBox.setHgrow(descriptionText, Priority.ALWAYS);
         box.setUserData(url);
         return box;
     }

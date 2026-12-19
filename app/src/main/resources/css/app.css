@@ -432,111 +432,247 @@ TextField:focused, PasswordField:focused {
 
 /* ---------------------------------------------------------------- settings */
 
-.settings-title { -fx-font-size: 20px; -fx-font-weight: bold; -fx-padding: 10; }
+/* T5.8 1:1 del settings.css original: nav vertical 22% (glass + borde derecho
+   + sombra), titre-tab uppercase glass, settings-elements-box glass que agrupa
+   texto + fila, botones de acción verdes, grupos de opciones glass con active-*
+   verde, inputs oscuros rgba(0,0,0,0.4), slider línea blanca + thumbs verdes,
+   credits con icono SVG + arrow verde. JavaFX no tiene linear-gradient,
+   letter-spacing, text-transform ni backdrop-filter: el glass se aproxima con
+   rgba plano + borde y el uppercase va en código (T5.12 ajusta). */
 
+.nav-settings {
+    -fx-pref-width: 282; /* 22% de 1280 */
+    -fx-min-width: 240;
+    -fx-background-color: rgba(255, 255, 255, 0.05); /* aprox linear-gradient(155deg, .08 → .02) */
+    -fx-border-color: rgba(255, 255, 255, 0.04);
+    -fx-border-width: 0 1 0 0;
+    -fx-padding: 32 0; /* 2rem 0 */
+    -fx-alignment: center; /* flex column + align-items center */
+    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.55), 48, 0, 18, 0); /* 18px 0 48px */
+}
+.nav-settings-title {
+    -fx-font-size: 14px; /* 0.9rem */
+    -fx-font-weight: bold; /* 600 */
+    -fx-padding: 0 0 16 0; /* margin-bottom 1rem */
+}
 .nav-box {
-    -fx-background-color: rgba(44, 44, 44, 0.6);
-    -fx-background-radius: 8;
-    -fx-padding: 10;
+    -fx-alignment: center;
 }
 .nav-settings-btn {
-    -fx-text-fill: #8a8a8a;
-    -fx-font-size: 14px;
-    -fx-padding: 6 12;
-    -fx-background-radius: 6;
+    -fx-text-fill: #f5f5f5;
+    -fx-font-size: 16px; /* 1rem */
+    -fx-background-color: rgba(255, 255, 255, 0.035); /* aprox linear-gradient(145deg, .06 → .01) */
+    -fx-background-radius: 10;
+    -fx-padding: 6 16; /* 0.4rem 1rem */
+    -fx-pref-width: 197; /* 70% del nav */
+    -fx-alignment: center; /* text-align center */
+    -fx-border-color: rgba(255, 255, 255, 0.05);
+    -fx-border-radius: 10;
+    -fx-border-width: 1;
     -fx-cursor: hand;
+    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.45), 34, 0, 0, 15);
 }
-.nav-settings-btn:hover { -fx-text-fill: #f5f5f5; }
-.active-settings-BTN { -fx-text-fill: #0dd166; -fx-font-weight: bold; }
+.nav-settings-btn:hover { -fx-background-color: rgba(255, 255, 255, 0.06); } /* aprox brightness(1.05) */
+.active-settings-BTN {
+    -fx-background-color: #0dd166;
+    -fx-border-color: #0dd166;
+    -fx-border-width: 3;
+    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.5), 44, 0, 0, 20);
+}
+#save {
+    -fx-background-color: #0dd166;
+    -fx-border-color: #0dd166;
+    -fx-border-width: 3;
+    -fx-background-radius: 12;
+    -fx-border-radius: 12;
+    -fx-font-size: 16px;
+    -fx-font-weight: bold;
+    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.45), 42, 0, 0, 18);
+}
+#save:hover { -fx-background-color: #2edc68; }
 
 .container-settings {
-    -fx-background-color: rgba(44, 44, 44, 0.6);
+    -fx-background-color: transparent;
+    -fx-alignment: center; /* align-items center del flex column */
+    -fx-padding: 0 8;
+}
+
+.titre-tab {
+    -fx-font-size: 18px; /* 1.1rem */
+    -fx-font-weight: bold; /* 600 */
+    -fx-padding: 8 32; /* 0.5rem 2rem */
+    -fx-background-color: rgba(255, 255, 255, 0.05); /* aprox linear-gradient(145deg, .08 → .02) */
     -fx-background-radius: 8;
-    -fx-padding: 16;
+    -fx-border-color: rgba(255, 255, 255, 0.04);
+    -fx-border-radius: 8;
+    -fx-border-width: 1;
+    -fx-alignment: center; /* justify-content center */
+    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.4), 38, 0, 0, 16);
 }
 
-.section-title { -fx-font-size: 15px; -fx-font-weight: bold; -fx-padding: 6 0 2 0; }
+.settings-elements-box {
+    -fx-background-color: rgba(255, 255, 255, 0.055); /* aprox linear-gradient(145deg, .08 → .03) */
+    -fx-background-radius: 8;
+    -fx-border-color: rgba(255, 255, 255, 0.04);
+    -fx-border-radius: 8;
+    -fx-border-width: 1;
+    -fx-padding: 20 32; /* 1.25rem 2rem */
+    -fx-pref-width: 800; /* 80% del container */
+    -fx-alignment: center;
+    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.45), 48, 0, 0, 25);
+}
+
 .setting-row { -fx-padding: 4 0; }
-.setting-text { -fx-text-fill: #b6b6b6; -fx-font-size: 12px; }
-
-.max-files, .size-btn, .java-path-btn, .console-btn, .rpc-btn, .close-btn,
-.max-files-btn, .reset {
-    -fx-background-color: #424242;
+.setting-text {
     -fx-text-fill: #f5f5f5;
-    -fx-background-radius: 6;
-    -fx-padding: 6 14;
-    -fx-cursor: hand;
+    -fx-font-size: 15px; /* 0.95rem */
+    -fx-max-width: 470; /* 62ch aprox */
 }
-.max-files:hover, .size-btn:hover, .java-path-btn:hover, .console-btn:hover,
-.rpc-btn:hover, .close-btn:hover, .max-files-btn:hover, .reset:hover {
-    -fx-background-color: #5a5a5a;
-}
-.active-console, .active-close {
+
+/* botones de acción (verde): max-files-btn / size-btn / java-path-btn */
+.max-files-btn, .size-btn, .java-path-btn {
     -fx-background-color: #0dd166;
-    -fx-text-fill: #161616;
-    -fx-font-weight: bold;
+    -fx-text-fill: #f5f5f5; /* hereda var(--color) del original */
+    -fx-background-radius: 8;
+    -fx-cursor: hand;
+    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.45), 32, 0, 0, 15);
+}
+.max-files-btn { -fx-background-radius: 6; -fx-padding: 6 16; } /* 0.35rem 1rem */
+.size-btn { -fx-padding: 5 16; } /* 0.3rem 1rem */
+.java-path-btn { -fx-padding: 5 32; } /* 0.3rem 2rem */
+.max-files-btn:hover, .size-btn:hover, .java-path-btn:hover { -fx-background-color: #2edc68; }
+
+/* grupos de opciones (console/rpc/close): glass + active-* verde */
+.close-btn, .console-btn, .rpc-btn {
+    -fx-text-fill: #f5f5f5;
+    -fx-font-size: 16px;
+    -fx-background-color: rgba(255, 255, 255, 0.03); /* aprox linear-gradient(145deg, .05 → .01) */
+    -fx-background-radius: 10;
+    -fx-border-color: rgba(255, 255, 255, 0.04);
+    -fx-border-radius: 10;
+    -fx-border-width: 1;
+    -fx-padding: 16; /* 1rem */
+    -fx-alignment: center;
+    -fx-cursor: hand;
+    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.45), 34, 0, 0, 15);
+}
+.close-btn:hover, .console-btn:hover, .rpc-btn:hover { -fx-background-color: rgba(255, 255, 255, 0.06); }
+.active-close, .active-console, .active-rpc {
+    -fx-background-color: #0dd166; /* el texto hereda #f5f5f5, como el original */
 }
 
-.total-ram, .free-ram { -fx-font-size: 12px; -fx-text-fill: #b6b6b6; }
-.slider-touch-right { -fx-text-fill: #0dd166; -fx-font-weight: bold; }
+/* inputs oscuros (el original no cambia el fondo al focus) */
+.input-max-files, .input-resolution, .java-path-input-text {
+    -fx-background-color: rgba(0, 0, 0, 0.4);
+    -fx-background-radius: 8;
+    -fx-text-fill: #f5f5f5;
+    -fx-prompt-text-fill: #8a8a8a;
+    -fx-padding: 8 16; /* 0.5rem 1rem */
+    -fx-font-size: 16px;
+}
+.input-max-files:focused, .input-resolution:focused, .java-path-input-text:focused {
+    -fx-background-color: rgba(0, 0, 0, 0.4);
+}
+.input-max-files {
+    -fx-background-radius: 6;
+    -fx-pref-width: 64; /* 4rem; JavaFX no centra el texto del TextField */
+}
+.input-resolution {
+    -fx-pref-width: 96; /* 6rem */
+}
+.java-path-input-text { -fx-pref-width: 420; } /* 65% aprox */
+.size-cross {
+    -fx-font-size: 20px;
+    -fx-font-weight: bold;
+    -fx-padding: 0 13; /* margin 0 0.8rem */
+}
 
-.java-path-txt { -fx-text-fill: #8a8a8a; -fx-font-size: 12px; }
-.java-path-input-text { -fx-pref-width: 340; }
+/* java tab */
+.java-path-txt { -fx-text-fill: #f5f5f5; -fx-font-size: 15px; }
+.ram-info-block { -fx-font-size: 14px; -fx-text-fill: #f5f5f5; }
+.slider-touch-right { -fx-text-fill: #0dd166; -fx-font-weight: bold; -fx-font-size: 12px; }
 
-.memory-slider { -fx-pref-width: 420; -fx-pref-height: 24; }
+.memory-slider { -fx-pref-width: 420; -fx-pref-height: 18; }
 .memory-slider .track {
-    -fx-background-color: #424242;
+    -fx-background-color: #f5f5f5; /* slider-line blanca */
     -fx-background-radius: 4;
-    -fx-pref-height: 6;
+    -fx-pref-height: 4;
 }
 .memory-slider .thumb {
     -fx-background-color: #0dd166;
-    -fx-background-radius: 10;
-    -fx-pref-width: 16;
-    -fx-pref-height: 16;
+    -fx-background-radius: 4;
+    -fx-pref-width: 20;
+    -fx-pref-height: 10;
 }
 
-.credits-list {}
+/* credits */
+.credits-list { -fx-padding: 12 0 0 0; }
 .credit-item {
-    -fx-background-color: rgba(66, 66, 66, 0.45);
-    -fx-background-radius: 6;
-    -fx-padding: 10;
+    -fx-background-color: rgba(255, 255, 255, 0.05); /* aprox linear-gradient(145deg, .08 → .02) */
+    -fx-background-radius: 10;
+    -fx-border-color: rgba(255, 255, 255, 0.05);
+    -fx-border-radius: 10;
+    -fx-border-width: 1;
+    -fx-padding: 16 24; /* 1rem 1.5rem */
+    -fx-alignment: center;
     -fx-cursor: hand;
+    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.45), 36, 0, 0, 18);
 }
-.credit-item:hover { -fx-background-color: rgba(245, 245, 245, 0.14); }
-.credit-item .label { -fx-font-weight: bold; }
-.credit-item .description { -fx-text-fill: #b6b6b6; -fx-font-size: 12px; }
-.credit-item .handle { -fx-text-fill: #0dd166; -fx-font-size: 12px; }
-.credit-item .arrow { -fx-text-fill: #8a8a8a; }
+.credit-item:hover { -fx-background-color: rgba(255, 255, 255, 0.07); } /* aprox brightness(1.05) */
+.credit-icon-box {
+    -fx-background-color: rgba(0, 0, 0, 0.35);
+    -fx-background-radius: 10;
+    -fx-min-width: 48; -fx-min-height: 48; /* 3rem */
+    -fx-pref-width: 48; -fx-pref-height: 48;
+    -fx-alignment: center;
+}
+.credit-item .label { -fx-font-size: 16px; } /* 1rem */
+.credit-item .description { -fx-text-fill: rgba(245, 245, 245, 0.8); -fx-font-size: 14px; }
+.credit-item .handle { -fx-font-size: 14px; }
+.credit-item .arrow { -fx-text-fill: #0dd166; -fx-font-size: 19px; } /* 1.2rem */
 
 /* ---------------------------------------------------------------- accounts */
 
-.account, .add {
-    -fx-background-color: rgba(66, 66, 66, 0.45);
-    -fx-background-radius: 6;
-    -fx-padding: 8 10;
-    -fx-cursor: hand;
-}
-.account:hover, .add:hover { -fx-background-color: rgba(245, 245, 245, 0.14); }
-.account-select {
-    -fx-background-color: #0dd166;
-    -fx-text-fill: #161616;
-}
-.account-select Label { -fx-text-fill: #161616; }
+/* 1:1 del bloque account tab: filas glass, selección = borde 2px verde (no
+   relleno, como .account-select del original), head 70px, add icon blanco
+   40px (hereda --color), delete 60x60 glass con glyph rojo #ff2c2c. */
 
-.profile-image { -fx-pref-width: 40; -fx-pref-height: 40; }
-.profile-name { -fx-font-weight: bold; }
-.profile-uuid { -fx-text-fill: #8a8a8a; -fx-font-size: 12px; }
-.add-profile, .icon-account-add { -fx-text-fill: #0dd166; -fx-font-size: 16px; }
-.add-text-profile { -fx-font-weight: bold; }
-.delete-profile {
-    -fx-background-color: #424242;
-    -fx-background-radius: 9;
-    -fx-min-width: 18; -fx-min-height: 18;
-    -fx-max-width: 18; -fx-max-height: 18;
+.account, .add {
+    -fx-background-color: rgba(255, 255, 255, 0.045); /* aprox linear-gradient(145deg, .07 → .02) */
+    -fx-background-radius: 10;
+    -fx-border-color: rgba(255, 255, 255, 0.05);
+    -fx-border-radius: 10;
+    -fx-border-width: 1;
+    -fx-padding: 8 12;
+    -fx-alignment: center-left;
     -fx-cursor: hand;
 }
-.delete-profile:hover { -fx-background-color: #e21212; }
+.account:hover, .add:hover { -fx-border-color: rgba(255, 255, 255, 0.12); }
+.account-select {
+    -fx-border-color: #0dd166;
+    -fx-border-width: 2;
+}
+
+.profile-image { -fx-pref-width: 70; -fx-pref-height: 70; -fx-background-radius: 10; }
+.profile-name { -fx-font-size: 19px; } /* 1.2rem */
+.profile-uuid { -fx-text-fill: #f5f5f5; -fx-font-size: 16px; } /* 1rem */
+.add-profile { -fx-text-fill: #f5f5f5; -fx-font-size: 40px; } /* icon 2.5rem */
+.add-text-profile { -fx-font-size: 24px; } /* 1.5rem */
+.delete-profile {
+    -fx-background-color: rgba(255, 255, 255, 0.03); /* aprox linear-gradient(145deg, .05 → .01) */
+    -fx-background-radius: 10;
+    -fx-border-color: rgba(255, 255, 255, 0.04);
+    -fx-border-radius: 10;
+    -fx-border-width: 1;
+    -fx-min-width: 60; -fx-min-height: 60;
+    -fx-pref-width: 60; -fx-pref-height: 60;
+    -fx-alignment: center;
+    -fx-font-size: 29px; /* 1.8rem */
+    -fx-text-fill: #ff2c2c;
+    -fx-cursor: hand;
+    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.45), 28, 0, 0, 12);
+}
+.delete-profile:hover { -fx-border-color: rgba(255, 255, 255, 0.12); }
 
 /* ------------------------------------------------------------------ splash */
 

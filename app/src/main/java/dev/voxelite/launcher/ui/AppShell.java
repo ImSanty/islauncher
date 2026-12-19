@@ -451,8 +451,8 @@ public final class AppShell {
 
         ImageView head = new ImageView();
         head.getStyleClass().add("profile-image");
-        head.setFitWidth(40);
-        head.setFitHeight(40);
+        head.setFitWidth(70); /* T5.8: .profile-image 70px del original */
+        head.setFitHeight(70);
 
         Label nameLabel = new Label(name);
         nameLabel.getStyleClass().add("profile-name");
@@ -461,10 +461,11 @@ public final class AppShell {
         VBox infos = new VBox(2, nameLabel, uuidLabel);
         infos.getStyleClass().add("profile-infos");
 
-        Region delete = new Region();
-        delete.getStyleClass().addAll("delete-profile");
-        delete.setMinSize(18, 18);
-        delete.setPrefSize(18, 18);
+        // T5.8: .delete-profile del original = 60x60 glass + glyph account-delete
+        // rojo (CSS lo dimensiona/colorea); userData/id se conservan para el
+        // handler y los tests e2e
+        Label delete = Fonts.iconLabel("icon-account-delete");
+        delete.getStyleClass().add("delete-profile");
         delete.setUserData("delete");
         delete.setId(String.valueOf(id));
 
