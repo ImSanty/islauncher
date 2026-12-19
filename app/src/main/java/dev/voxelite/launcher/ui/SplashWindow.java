@@ -3,7 +3,9 @@ package dev.voxelite.launcher.ui;
 import java.io.File;
 import java.util.List;
 
+import javafx.animation.FadeTransition;
 import javafx.geometry.Pos;
+import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.scene.control.Label;
 import javafx.scene.control.ProgressBar;
@@ -13,6 +15,7 @@ import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.stage.Stage;
 import javafx.stage.StageStyle;
+import javafx.util.Duration;
 
 import dev.voxelite.launcher.LauncherApp;
 import dev.voxelite.launcher.core.config.ConfigException;
@@ -60,7 +63,7 @@ public final class SplashWindow {
         status.setTextAlignment(javafx.scene.text.TextAlignment.CENTER);
 
         bar = new ProgressBar(0);
-        bar.setPrefWidth(260);
+        bar.setPrefWidth(189); /* .progress del original: 189x10 */
         bar.getStyleClass().add("splash-bar");
 
         VBox box = new VBox(12, logo, message, author, status, bar);
@@ -78,7 +81,28 @@ public final class SplashWindow {
         stage.centerOnScreen();
         stage.show();
 
+        // T5.10: fade-in del splash (index.js startAnimation): logo opacity
+        // 0→1 en 0.3s a los 100ms; message/author/status 1.5s a los 600ms;
+        // barra 0.2s. El .translate (top 180→129) se omite: el port usa layout
+        // VBox centrado, no posicionamiento absoluto.
+        logo.setOpacity(0);
+        fade(logo, 300, 100);
+        for (Node node : new Node[] { message, author, status }) {
+            node.setOpacity(0);
+            fade(node, 1500, 600);
+        }
+        bar.setOpacity(0);
+        fade(bar, 200, 600);
+
         ctx.exec(this::runFlow);
+    }
+
+    private static void fade(Node node, double millis, double delay) {
+        FadeTransition f = new FadeTransition(Duration.millis(millis), node);
+        f.setFromValue(0);
+        f.setToValue(1);
+        f.setDelay(Duration.millis(delay));
+        f.play();
     }
 
     private void setStatus(String text) {

@@ -226,6 +226,7 @@ public final class ConsoleWindow {
 
         VBox root = new VBox(dragStrip, headerRow, cols, chipsRow, statusRow, scroll);
         root.getStyleClass().add("console-root");
+        Motion.attachAll(root); /* T5.10: hover/press de los icon-buttons */
 
         Scene scene = new Scene(root, 880, 560);
         // T5.1: base.css (GENERADO desde theme.json) va antes que app.css.
@@ -361,6 +362,7 @@ public final class ConsoleWindow {
         line.setAlignment(Pos.TOP_LEFT);
         HBox.setHgrow(message, Priority.ALWAYS);
         logBox.getChildren().add(line);
+        Motion.reveal(line); /* logReveal 220ms del original */
     }
 
     private void syncClear() {

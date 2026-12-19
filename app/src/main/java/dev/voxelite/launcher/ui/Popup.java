@@ -67,6 +67,7 @@ public final class Popup {
     }
 
     public StackPane root() {
+        Motion.attachAll(overlay); /* T5.10: hover/press del OK button */
         return overlay;
     }
 

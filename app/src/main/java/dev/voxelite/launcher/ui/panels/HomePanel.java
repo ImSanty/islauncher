@@ -37,6 +37,7 @@ import dev.voxelite.launcher.state.LauncherContext;
 import dev.voxelite.launcher.ui.AppShell;
 import dev.voxelite.launcher.ui.Fonts;
 import dev.voxelite.launcher.ui.ImageUtil;
+import dev.voxelite.launcher.ui.Motion;
 
 import static dev.voxelite.launcher.ui.panels.JsonUtil.doubleOrNull;
 import static dev.voxelite.launcher.ui.panels.JsonUtil.intOrNull;
@@ -610,6 +611,7 @@ public final class HomePanel implements Panel {
                             row.getStyleClass().add("active-instance");
                         }
                         row.setOnMouseClicked(e -> selectInstance(instance.name()));
+                        Motion.attachAll(row); /* T5.10: hover/press de .instance-elements */
                         instancesList.getChildren().add(row);
                     }
                     instancePopup.setVisible(true);

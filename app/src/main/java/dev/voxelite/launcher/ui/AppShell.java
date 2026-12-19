@@ -318,6 +318,7 @@ public final class AppShell {
                 panelList.add(panel);
                 panelRoots.add(panelRoot);
                 panel.attach(ctx, this);
+                Motion.attachAll(panelRoot); /* T5.10: hover/press 1:1 */
             }
         } catch (Throwable t) {
             // M2: si un build() de panel lanzaba, el fallo moría en el FX
@@ -473,6 +474,7 @@ public final class AppShell {
         row.getStyleClass().add("account");
         row.setId(String.valueOf(id));
         row.setUserData(data);
+        Motion.attachAll(row); /* T5.10: hover/press de .account/.delete-profile */
         row.setOnMouseClicked(e -> {
             Node t = e.getTarget() instanceof Node n ? n : null;
             if (t == delete && accountDeleteHandler != null) {
