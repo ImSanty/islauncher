@@ -16,7 +16,10 @@ Label {
     -fx-text-fill: #f5f5f5;
 }
 
-.app-root, .panels, .panel, .background-layer, .home-body, .home-bottom,
+/* T5.4: .background-layer sale de la lista transparente — su fill viene de
+   setBackground() (Theme.paint("background")) + foto + canvas overlay; el
+   CSS gana a setBackground() (sonda T5.4-B) y lo dejaba sin fondo. */
+.app-root, .panels, .panel, .home-body, .home-bottom,
 .play-elements, .progress-bar-container, .new-tab, .instances-List,
 .tabs-container, .settings-body, .credits-list, .input-login, .login-options,
 .options, .info-starting-game, .header-text, .bbWrapper {

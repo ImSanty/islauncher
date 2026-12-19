@@ -1,11 +1,9 @@
 package dev.voxelite.launcher.ui;
 
 import java.io.IOException;
-import java.io.InputStream;
 import java.net.URL;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Random;
 import java.util.function.BiConsumer;
 
 import javafx.beans.binding.Bindings;
@@ -31,6 +29,7 @@ import javafx.scene.layout.VBox;
 import javafx.scene.paint.Color;
 import javafx.scene.paint.CycleMethod;
 import javafx.scene.paint.LinearGradient;
+import javafx.scene.paint.RadialGradient;
 import javafx.scene.paint.Stop;
 import javafx.stage.Stage;
 import javafx.stage.StageStyle;
@@ -64,8 +63,9 @@ import static dev.voxelite.launcher.ui.panels.JsonUtil.str;
  * Ventana principal + shell de UI (T4.1/T4.3/T4.4/T4.10/T4.12): stage
  * `VoxeliteLauncher` 1280x720 min 980x552 con barra de título nativa de
  * Windows (DECORATED; minimize/maximize/close/drag/resize los gestiona el SO),
- * atajo Ctrl+W, background (dark + 0.5% easterEgg con
- * capas de overlay), popup, paneles FXML y lógica compartida del original:
+ * atajo Ctrl+W, background (foto dark única + capas de overlay; el
+ * easterEgg del original se eliminó: imagen idéntica, feature nunca
+ * implementada), popup, paneles FXML y lógica compartida del original:
  * `addAccount`, `accountSelect`, `headplayer`, `setStatus`/`setStatusTarget`
  * (poll 3 s con samples locales + externo), `taskbarLoad/Progress/Reset` y
  * `startLauncher()` de `launcher.js`.
@@ -196,25 +196,16 @@ public final class AppShell {
     private StackPane backgroundLayer() {
         StackPane bg = new StackPane();
         bg.getStyleClass().add("background-layer");
-        bg.setBackground(new Background(new BackgroundFill(Color.web("#292929"), CornerRadii.EMPTY, null)));
+        // T5.4: fill del token "background" via Theme.paint. app.css YA no
+        // lista .background-layer como transparente: la sonda T5.4-B verificó
+        // que el CSS gana a setBackground(), y la lista lo dejaba sin fill.
+        // Top-left: el original usa background-position default (0% 0%).
+        bg.setAlignment(Pos.TOP_LEFT);
+        bg.setBackground(new Background(new BackgroundFill(Theme.paint("background"), CornerRadii.EMPTY, null)));
 
-        String file = pickBackground();
-        if (file != null) {
-            Image img = new Image(AppShell.class.getResource(file).toExternalForm());
-            ImageView iv = new ImageView(img);
-            iv.setPreserveRatio(true);
-            iv.setSmooth(true);
-            iv.setPickOnBounds(false);
-            iv.scaleXProperty().bind(Bindings.createDoubleBinding(() -> {
-                double w = bg.getWidth();
-                double h = bg.getHeight();
-                if (w <= 0 || h <= 0 || img.getWidth() <= 0) {
-                    return 1.0;
-                }
-                return Math.max(w / img.getWidth(), h / img.getHeight());
-            }, bg.widthProperty(), bg.heightProperty()));
-            iv.scaleYProperty().bind(iv.scaleXProperty());
-            bg.getChildren().add(iv);
+        ImageView photo = pickBackground(bg);
+        if (photo != null) {
+            bg.getChildren().add(photo);
         }
 
         Canvas overlay = new Canvas();
@@ -232,66 +223,80 @@ public final class AppShell {
         return bg;
     }
 
-    /** Capas de `setBackground()`: sheen 18% 22%, azul 82% 18% 0.12, linear 160deg. */
+    /**
+     * Capas de `setBackground()` (utils.js:39-78), pintadas de abajo hacia
+     * arriba: linear 160deg (tokens), azul 82%/18% rgba(114,137,218,0.12) -> 0
+     * al 45%, sheen 18%/22% rgba(255,255,255,0.05) -> 0 al 32% (en el CSS el
+     * sheen es la capa superior). Sonda T5.4: geometría verificada — linear
+     * por el centro con extent a la esquina más lejana, radiales concéntricas
+     * farthest-corner, tokens parseados por Color.web (incluye rgba con espacios).
+     */
     private void paintOverlay(Canvas c, double w, double h) {
+        if (w <= 0 || h <= 0) {
+            return;
+        }
         GraphicsContext g = c.getGraphicsContext2D();
         g.clearRect(0, 0, w, h);
-        double angle = Math.toRadians(160);
-        double dx = Math.sin(angle);
-        double dy = -Math.cos(angle);
-        g.setFill(new LinearGradient(0, 0, dx * 0.6, dy * 0.6, true, CycleMethod.NO_CYCLE,
-            new Stop(0, Color.rgb(3, 4, 10, 0.5)),
-            new Stop(1, Color.rgb(2, 3, 6, 0.78))));
+
+        // linear-gradient(160deg): CSS mide desde "hacia arriba" en sentido
+        // horario -> vector (sin, -cos). Recta por el centro con extent a la
+        // esquina más lejana (proportional=false, NO_CYCLE -> clamp en extremos).
+        double theta = Math.toRadians(160);
+        double dx = Math.sin(theta);
+        double dy = -Math.cos(theta);
+        double half = (Math.abs(w * dx) + Math.abs(h * dy)) / 2;
+        g.setFill(new LinearGradient(w / 2 - dx * half, h / 2 - dy * half,
+            w / 2 + dx * half, h / 2 + dy * half, false, CycleMethod.NO_CYCLE,
+            new Stop(0, Theme.paint("background-overlay-start")),
+            new Stop(1, Theme.paint("background-overlay-end"))));
         g.fillRect(0, 0, w, h);
-        radial(g, 0.18 * w, 0.22 * h, Math.min(w, h) * 0.32, Color.rgb(255, 255, 255, 0.05));
-        radial(g, 0.82 * w, 0.18 * h, Math.min(w, h) * 0.45, Color.rgb(114, 137, 218, 0.12));
+
+        radialCircle(g, w, h, 0.82, 0.18, 0.45, Color.rgb(114, 137, 218, 0.12),
+            Color.rgb(114, 137, 218, 0)); // azul: hardcoded en el JS original
+        radialCircle(g, w, h, 0.18, 0.22, 0.32, Theme.paint("background-overlay-sheen"),
+            Color.rgb(255, 255, 255, 0)); // sheen
     }
 
-    private void radial(GraphicsContext g, double cx, double cy, double r, Color col) {
-        int steps = 6;
-        for (int i = steps; i >= 1; i--) {
-            double t = i / (double) steps;
-            g.setFill(Color.rgb((int) (col.getRed() * 255), (int) (col.getGreen() * 255),
-                (int) (col.getBlue() * 255), col.getOpacity() * (1 - t)));
-            g.fillOval(cx - r * t, cy - r * t, 2 * r * t, 2 * r * t);
-        }
+    /** `radial-gradient(circle at P, color, transparent)`: RadialGradient
+     *  concéntrica (focusDistance=0, sonda T5.4-A) con radio a la esquina más
+     *  lejana (farthest-corner = default del CSS). */
+    private void radialCircle(GraphicsContext g, double w, double h, double px, double py,
+        double fadeAt, Color color, Color fadeColor) {
+        double cx = px * w;
+        double cy = py * h;
+        double r = Math.hypot(Math.max(cx, w - cx), Math.max(cy, h - cy));
+        g.setFill(new RadialGradient(0, 0, cx, cy, r, false, CycleMethod.NO_CYCLE,
+            new Stop(0, color), new Stop(fadeAt, fadeColor)));
+        g.fillRect(0, 0, w, h);
     }
 
-    /** `setBackground()`: easterEgg con `Math.random() < 0.005`, si no dark. */
-    private String pickBackground() {
-        String dir = "/images/background/easterEgg/";
-        if (Math.random() >= 0.005) {
-            dir = "/images/background/dark/";
-        }
-        List<String> files = listDir(dir);
-        if (files.isEmpty()) {
-            files = listDir("/images/background/dark/");
-            dir = "/images/background/dark/";
-        }
-        if (files.isEmpty()) {
+    /** Foto de fondo ÚNICA (T5.4). El original traía easterEgg/ con 0.5% de
+     *  probabilidad, pero ambas carpetas tenían la MISMA imagen y la feature
+     *  nunca se implementó -> el usuario pidió eliminarla. Top-left con escala
+     *  cover (background-size: cover, sin background-position). */
+    private ImageView pickBackground(StackPane bg) {
+        URL url = AppShell.class.getResource("/images/background/dark/background.jpg");
+        if (url == null) {
             return null;
         }
-        return dir + files.get(new Random().nextInt(files.size()));
-    }
-
-    /** Manifesto `list.txt` (listar archivos dentro de un jar no es posible de otra forma). */
-    private List<String> listDir(String dir) {
-        URL url = AppShell.class.getResource(dir + "list.txt");
-        if (url == null) {
-            return List.of();
-        }
-        try (InputStream in = url.openStream()) {
-            List<String> out = new ArrayList<>();
-            for (String line : new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8).split("\n")) {
-                String t = line.trim();
-                if (!t.isEmpty()) {
-                    out.add(t);
-                }
+        Image img = new Image(url.toExternalForm());
+        ImageView iv = new ImageView(img);
+        iv.setPreserveRatio(true);
+        iv.setSmooth(true);
+        iv.setPickOnBounds(false);
+        // cover: escala al max(w/iw, h/ih). Deps += img.widthProperty()/
+        // heightProperty() porque la carga es asincrónica: sin ellas el
+        // binding corre con 0x0 y deja la foto en escala 1 (race de T5.4).
+        iv.scaleXProperty().bind(Bindings.createDoubleBinding(() -> {
+            double w = bg.getWidth();
+            double h = bg.getHeight();
+            if (w <= 0 || h <= 0 || img.getWidth() <= 0 || img.getHeight() <= 0) {
+                return 1.0;
             }
-            return out;
-        } catch (IOException e) {
-            return List.of();
-        }
+            return Math.max(w / img.getWidth(), h / img.getHeight());
+        }, bg.widthProperty(), bg.heightProperty(), img.widthProperty(), img.heightProperty()));
+        iv.scaleYProperty().bind(iv.scaleXProperty());
+        return iv;
     }
 
     // ---------------------------------------------------------------- panels
