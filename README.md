@@ -29,7 +29,13 @@ Port del launcher VoxeliteLauncher (Electron) a **Java 21 + JavaFX 21**, empaque
 ./gradlew jpackageExe        # instalador EXE (requiere WiX 3.14)
 ```
 
-Artefactos: `app/build/jpackage/out/`, runtime jlink en `app/build/runtime/`.
+Artefactos: `app/build/jpackage/out/` (`VoxeliteLauncher-win-x64.msi` / `.exe` — convención electron-builder del original). Runtime jlink en `app/build/runtime/`.
+
+## Versionado y releases
+
+- Fuente de verdad: `version` en `gradle.properties` (el port versiona de forma independiente del original; 1.0.0 = primera release del port).
+- Release: bump de versión + entry en `CHANGELOG.md` + tag `v{version}` → el job `release` del CI compila y publica MSI+EXE (tags `beta`/`alpha` = prerelease, como el original).
+- Auto-update: el launcher compara la versión del release contra `app.version` (lo inyecta jpackage vía `--java-options -Dapp.version`) y aplica el MSI más nuevo (`msiexec /passive`, decisión D-5).
 
 ## Notas de compatibilidad (ver PLAN.md "Contrato de compatibilidad")
 

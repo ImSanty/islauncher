@@ -304,6 +304,17 @@ tasks.register('jpackage') {
     dependsOn 'jpackageAppImage'
 }
 
+// T6.7 (D-7): sin firmado por defecto (ningun certificado, sin self-signed).
+// Stub: cuando exista certificado, firmar aqui los instaladores generados
+// (msi/exe) y el exe del app-image con signtool, y encadenar la tarea en
+// jpackageMsi/jpackageExe. Ejemplo de firma:
+//   signtool sign /fd SHA256 /tr <url-timestamp> /td SHA256 <artefacto>
+tasks.register('signExe') {
+    doLast {
+        println 'signExe: omitido (D-7 - sin certificado). Stub para signtool cuando exista certificado.'
+    }
+}
+
 // Verificación Fase 4: seed E2E (cuenta Mojang offline + configClient gate)
 tasks.register('e2eSeed', JavaExec) {
     // la convención `mainClass` del plugin application shadowea la propiedad
