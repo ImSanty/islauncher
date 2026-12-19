@@ -124,14 +124,8 @@ Label {
 
 /* ------------------------------------------------------------------- login */
 
-.login-tabs { -fx-padding: 24; -fx-alignment: center; }
-.login-text { -fx-font-size: 15px; -fx-text-fill: #f5f5f5; }
-
-.email, .code,
-.email-offline, .code-page {
-    -fx-pref-width: 320;
-}
-
+/* inputs genéricos (settings/console); el login los sobreescribe con
+   .input-login TextField (mayor especificidad) */
 TextField, PasswordField {
     -fx-background-color: #424242, #424242;
     -fx-background-radius: 6;
@@ -144,160 +138,225 @@ TextField:focused, PasswordField:focused {
     -fx-background-color: #0dd166, #424242;
 }
 
-.connect, .connect-home, .connect-offline, .connect-code-page {
-    -fx-background-color: #424242;
-    -fx-text-fill: #f5f5f5;
-    -fx-background-radius: 6;
-    -fx-padding: 9 22;
-    -fx-font-size: 14px;
-    -fx-cursor: hand;
-}
-.connect:hover, .connect-home:hover, .connect-offline:hover, .connect-code-page:hover {
-    -fx-background-color: #0dd166;
-    -fx-text-fill: #161616;
+/* 1:1 de panels/login.css (tabs AZauth fuera de alcance, T4.13). JavaFX CSS
+   sin gradient/backdrop-filter/letter-spacing/text-transform → glass aprox.
+   con rgba plano; uppercase en código (LoginPanel.text). */
+
+.login-tabs {
+    -fx-max-width: 440; /* min(440px, 90vw): ventana mín. 980 → 90vw nunca manda */
+    -fx-padding: 40 48 36 48; /* 2.5rem 3rem 2.25rem */
+    -fx-background-color: rgba(255, 255, 255, 0.055); /* aprox linear-gradient(145deg, .09 → .02) */
+    -fx-background-radius: 26;
+    -fx-border-color: rgba(255, 255, 255, 0.06);
+    -fx-border-radius: 26;
+    -fx-border-width: 1;
+    -fx-alignment: center;
+    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.58), 30, 0, 0, 26);
 }
 
-.cancel, .cancel-home {
-    -fx-background-color: #424242;
+.login-text {
+    -fx-font-size: 24px; /* 1.5rem */
+    -fx-font-weight: bold; /* 600 */
+    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.55), 5, 0, 0, 2);
+}
+
+/* inputs: glass sobre el tab; el inset shadow no existe en JavaFX → omitido */
+.input-login TextField {
+    -fx-background-color: rgba(255, 255, 255, 0.06);
+    -fx-background-radius: 14;
+    -fx-border-color: rgba(255, 255, 255, 0.12);
+    -fx-border-radius: 14;
+    -fx-border-width: 1;
     -fx-text-fill: #f5f5f5;
-    -fx-background-radius: 6;
-    -fx-padding: 9 22;
-    -fx-font-size: 14px;
+    -fx-prompt-text-fill: rgba(255, 255, 255, 0.6);
+    -fx-padding: 12 18; /* 0.75rem 1.1rem */
+    -fx-font-size: 16px; /* 1rem */
+}
+.input-login TextField:focused {
+    -fx-border-color: rgba(255, 255, 255, 0.32);
+    -fx-effect: dropshadow(gaussian, rgba(114, 137, 218, 0.35), 6, 0, 0, 0);
+}
+
+.login-options {
+    -fx-padding: 8 0 0 0; /* margin-top 0.5rem */
+}
+
+.connect, .cancel {
+    -fx-background-radius: 14;
+    -fx-padding: 14 24; /* 0.85rem 1.5rem */
+    -fx-font-size: 16px; /* 1rem */
+    -fx-font-weight: bold; /* 600 */
+    -fx-min-width: 140;
     -fx-cursor: hand;
 }
-.cancel:hover, .cancel-home:hover {
-    -fx-background-color: #e21212;
+
+.connect, .connect-home, .connect-offline, .connect-code-page {
+    -fx-background-color: #0dd166; /* aprox linear-gradient(145deg, #2edc68, var(--element-color)) */
+    -fx-text-fill: #091204;
+    -fx-effect: dropshadow(gaussian, rgba(26, 199, 7, 0.28), 13, 0, 0, 12);
+}
+.connect:hover, .connect-home:hover, .connect-offline:hover, .connect-code-page:hover {
+    -fx-background-color: #2edc68; /* aprox brightness(1.05) */
+}
+
+.cancel, .cancel-home, .cancel-offline, .cancel-code-page {
+    -fx-background-color: rgba(255, 255, 255, 0.05);
     -fx-text-fill: #f5f5f5;
+    -fx-border-color: rgba(255, 255, 255, 0.12);
+    -fx-border-radius: 14;
+    -fx-border-width: 1;
+    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.38), 13, 0, 0, 12);
+}
+.cancel:hover, .cancel-home:hover, .cancel-offline:hover, .cancel-code-page:hover {
+    -fx-background-color: rgba(255, 255, 255, 0.08);
+    -fx-border-color: rgba(255, 255, 255, 0.35);
 }
 
 /* -------------------------------------------------------------------- home */
-/* Geometría del home.css original (1rem = 16px). JavaFX no tiene
-   backdrop-filter ni linear-gradient 1:1 → glass aprox: rgba plano +
-   borde 1px + radius (Fase 5, T5.1). */
+/* 1:1 de panels/home.css (1rem = 16px). JavaFX no tiene backdrop-filter ni
+   linear-gradient → el glass BLANCO del original (velo rgba(255,255,255,·)
+   sobre el overlay oscuro) se aproxima con rgba plano + borde 1px + radius;
+   box-shadow → dropshadow; text-transform/letter-spacing en código. */
 
-/* status server: card glass centrada arriba (original .status-server).
-   JavaFX no soporta backdrop-filter → glass aprox con rgba más opaco
-   para que el contraste funcione sobre fondos claros (sunset). */
+/* status server: card glass centrada arriba (original .status-server) */
 .status-server {
-    -fx-background-color: rgba(30, 30, 40, 0.55);
+    -fx-background-color: rgba(255, 255, 255, 0.065); /* aprox linear-gradient(145deg, .1 → .03) */
     -fx-background-radius: 16;
-    -fx-border-color: rgba(255, 255, 255, 0.12);
+    -fx-border-color: rgba(255, 255, 255, 0.08);
     -fx-border-radius: 16;
     -fx-border-width: 1;
-    -fx-padding: 16 24;
-    -fx-min-width: 320;
-    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.55), 52, 0, 0, 26);
+    -fx-padding: 16 24; /* 1rem 1.5rem */
+    -fx-min-width: 320; /* 20rem */
+    -fx-min-height: 64; /* 4rem */
+    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.55), 26, 0, 0, 20);
 }
 .server-status-icon-box {
-    -fx-background-color: rgba(255, 255, 255, 0.12);
+    -fx-background-color: rgba(255, 255, 255, 0.08); /* aprox linear-gradient(145deg, .12 → .04) */
     -fx-background-radius: 12;
-    -fx-border-color: rgba(255, 255, 255, 0.10);
+    -fx-border-color: rgba(255, 255, 255, 0.08);
     -fx-border-radius: 12;
     -fx-border-width: 1;
+    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.45), 16, 0, 0, 8);
 }
 .server-status-icon { -fx-pref-width: 44; -fx-pref-height: 44; }
-.server-status-name { -fx-font-size: 20px; -fx-font-weight: bold; }
-.server-status-text {
-    -fx-font-size: 10px;
-    -fx-font-weight: bold;
-    -fx-text-fill: #1AC707;
+.server-status-name {
+    -fx-font-size: 24px; /* 1.5rem */
+    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.45), 4, 0, 0, 2);
 }
-.server-status-text.offline { -fx-text-fill: #FF0409; }
+.server-status-text {
+    -fx-font-size: 10px; /* 0.6rem */
+    -fx-font-weight: bold; /* 600 */
+    -fx-text-fill: #1AC707;
+    -fx-effect: dropshadow(gaussian, rgba(26, 199, 7, 0.6), 3, 0, 0, 1);
+}
+.server-status-text.offline {
+    -fx-text-fill: #FF0409;
+    -fx-effect: dropshadow(gaussian, rgba(255, 4, 9, 0.6), 3, 0, 0, 1);
+}
 
 .status-player-count {
-    -fx-background-color: rgba(26, 199, 7, 0.15);
+    -fx-background-color: rgba(26, 199, 7, 0.15); /* aprox linear-gradient(145deg, .22 → .08) */
     -fx-background-radius: 12;
     -fx-border-color: rgba(26, 199, 7, 0.35);
     -fx-border-radius: 12;
     -fx-border-width: 1;
     -fx-padding: 8 20;
-    -fx-min-width: 48;
+    -fx-min-width: 48; /* 3rem */
+    -fx-min-height: 48; /* 3rem */
+    -fx-effect: dropshadow(gaussian, rgba(26, 199, 7, 0.25), 18, 0, 0, 9);
 }
-.player-count { -fx-font-size: 20px; -fx-font-weight: bold; -fx-text-fill: #f5f5f5; }
+.player-count { -fx-font-size: 24px; -fx-font-weight: bold; -fx-text-fill: #f5f5f5; }
 .status-player-count.offline {
     -fx-background-color: rgba(255, 4, 9, 0.15);
     -fx-border-color: rgba(255, 4, 9, 0.35);
+    -fx-effect: dropshadow(gaussian, rgba(255, 4, 9, 0.25), 18, 0, 0, 9);
 }
-.status-player-count.offline .player-count { -fx-text-fill: #FF0409; }
 
-/* novedades: barra de título full-width + cards glass.
-   Glass oscurecido (aprox de backdrop-filter blur) para legibilidad. */
+/* novedades: barra de título full-width + cards glass blanco */
 .titre-tab-new {
-    -fx-font-size: 20px;
+    -fx-font-size: 22px; /* 1.4rem */
     -fx-font-weight: bold;
-    -fx-padding: 12 40;
-    -fx-background-color: rgba(30, 30, 40, 0.55);
+    -fx-padding: 12 40; /* 0.75rem 2.5rem */
+    -fx-background-color: rgba(255, 255, 255, 0.05); /* aprox linear-gradient(145deg, .08 → .02) */
     -fx-background-radius: 14;
-    -fx-border-color: rgba(255, 255, 255, 0.10);
+    -fx-border-color: rgba(255, 255, 255, 0.05);
     -fx-border-radius: 14;
     -fx-border-width: 1;
+    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.5), 20, 0, 0, 10);
 }
 .news-list { -fx-padding: 16 0 8 0; }
 .news-block {
-    -fx-background-color: rgba(30, 30, 40, 0.55);
+    -fx-background-color: rgba(255, 255, 255, 0.05);
     -fx-background-radius: 10;
-    -fx-border-color: rgba(255, 255, 255, 0.08);
+    -fx-border-color: rgba(255, 255, 255, 0.05);
     -fx-border-radius: 10;
     -fx-border-width: 1;
 }
-.news-header { -fx-padding: 16 24; }
-/* .title es un Text (underline del original); JavaFX usa -fx-fill */
-.title { -fx-font-size: 18px; -fx-font-weight: bold; -fx-fill: #f5f5f5; }
+.news-header { -fx-padding: 16 24; } /* 1rem 1.5rem */
+/* .title es un Text (underline del original); 1.2rem sin bold (body 500).
+   .day/.month del original no tienen CSS propio → heredan el body. */
+.title { -fx-font-size: 19px; -fx-fill: #f5f5f5; }
 .date { -fx-alignment: center; }
-.day { -fx-font-weight: bold; -fx-font-size: 18px; }
-.month { -fx-font-size: 12px; -fx-text-fill: #b0b0b0; }
 .bbWrapper { -fx-padding: 0 24 16 24; }
-.news-content-text { -fx-font-size: 16px; -fx-text-fill: #d6d6d6; }
-.news-author { -fx-font-size: 12px; -fx-text-fill: #a0a0a0; }
+.news-content-text { -fx-font-size: 19px; -fx-text-fill: #f5f5f5; } /* 1.2rem; p weight 100 → normal */
+.news-author { -fx-font-size: 13px; -fx-text-fill: #f5f5f5; } /* 0.8rem */
 
-/* sidebar: barra glass horizontal abajo (player izq / play centro / gear der) */
+/* sidebar: barra glass blanco horizontal abajo (player izq / play centro / gear der) */
 .sidebar {
-    -fx-background-color: rgba(20, 20, 30, 0.65);
-    -fx-padding: 12 32;
+    -fx-background-color: rgba(255, 255, 255, 0.03); /* aprox linear-gradient(145deg, .05 → .01) */
+    -fx-padding: 12 32; /* 0.75rem 2rem */
     -fx-min-height: 95;
+    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.5), 18, 0, 0, 9);
 }
 .player-head {
-    -fx-background-color: rgba(255, 255, 255, 0.12);
+    -fx-background-color: rgba(255, 255, 255, 0.05); /* aprox linear-gradient(145deg, .08 → .02) */
     -fx-background-radius: 14;
-    -fx-border-color: rgba(255, 255, 255, 0.10);
+    -fx-border-color: rgba(255, 255, 255, 0.05);
     -fx-border-radius: 14;
     -fx-border-width: 1;
-    -fx-padding: 6 14;
+    -fx-padding: 6 14; /* 0.35rem 0.9rem */
     -fx-cursor: hand;
+    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.35), 14, 0, 0, 7);
 }
-.player-head-image { -fx-pref-width: 48; -fx-pref-height: 48; }
-.player-head-name { -fx-font-size: 16px; -fx-font-weight: bold; }
+.player-head:hover {
+    -fx-border-color: rgba(255, 255, 255, 0.12);
+    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.45), 20, 0, 0, 10);
+}
+.player-head-image { -fx-pref-width: 48; -fx-pref-height: 48; } /* 3rem */
+.player-head-name { -fx-font-size: 16px; } /* 1rem, sin bold (body 500) */
 
 .play-instance {
-    -fx-background-color: #0dd166;
+    -fx-background-color: #0dd166; /* var(--element-color) */
+    -fx-border-color: #0dd166; /* border solid 3px element-color */
+    -fx-border-width: 3;
     -fx-background-radius: 10;
-    -fx-min-height: 52;
+    -fx-border-radius: 10;
+    -fx-min-height: 51; /* 3.2rem */
     -fx-padding: 0 16;
     -fx-cursor: hand;
-    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.40), 18, 0, 0, 9);
+    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.4), 18, 0, 0, 9);
 }
 .play-instance:hover { -fx-background-color: #0fbf70; }
 .play-btn { -fx-font-size: 32px; -fx-font-weight: bold; -fx-text-fill: #f5f5f5; -fx-padding: 0 8; }
 
-/* selector de instancia: pastilla chica en la esquina superior derecha del
-   botón JUGAR (original: .instance-select absolute right:-3 top:-3, font 1rem,
-   border 3px element-color). Fondo glass oscuro para distinguirlo del verde. */
+/* selector de instancia (original: absolute right/top -3 sobre el botón, SIN
+   fondo, borde 3px element-color, font 1rem). El port lo trae en HBox dentro
+   del botón (ver HomePanel) → borde verde sin fondo sobre el verde. */
 .instance-select {
-    -fx-background-color: rgba(20, 20, 30, 0.85);
+    -fx-background-color: transparent;
     -fx-border-color: #0dd166;
-    -fx-border-width: 2;
+    -fx-border-width: 3;
     -fx-border-radius: 8;
-    -fx-padding: 3 10;
+    -fx-padding: 0 13; /* 0 0.8rem */
     -fx-cursor: hand;
-    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.4), 8, 0, 0, 4);
 }
-.instance-select-label { -fx-font-size: 13px; -fx-font-weight: bold; -fx-text-fill: #f5f5f5; }
+.instance-select-label { -fx-font-size: 16px; -fx-text-fill: #f5f5f5; }
 .icon-arrow { -fx-text-fill: #f5f5f5; -fx-font-size: 12px; }
 
 .settings-btn {
     -fx-background-color: transparent;
     -fx-text-fill: #0dd166;
-    -fx-font-size: 40px;
+    -fx-font-size: 48px; /* 3rem */
     -fx-min-width: 48;
     -fx-min-height: 48;
     -fx-alignment: center;
@@ -306,7 +365,7 @@ TextField:focused, PasswordField:focused {
 .settings-btn:hover { -fx-text-fill: #2edc68; }
 
 /* progreso del lanzamiento: barra 26px con borde verde + texto centrado */
-.progress-bar-container { -fx-min-width: 352; -fx-max-width: 416; }
+.progress-bar-container { -fx-min-width: 352; -fx-max-width: 416; } /* 22rem / 26rem */
 .progress-bar { -fx-pref-height: 26; }
 .progress-bar .track {
     -fx-background-color: rgba(0, 0, 0, 0.6);
@@ -317,52 +376,57 @@ TextField:focused, PasswordField:focused {
     -fx-pref-height: 26;
 }
 .progress-bar .bar {
-    -fx-background-color: #0dd166;
+    -fx-background-color: #0dd166; /* aprox linear-gradient(90deg, #1ac707, element-color) */
     -fx-background-radius: 999;
 }
-.info-starting-game-text { -fx-font-size: 15px; -fx-font-weight: bold; -fx-text-fill: #f5f5f5; }
+.progress-bar.progress-bar-active { -fx-effect: dropshadow(gaussian, rgba(26, 199, 7, 0.35), 6, 0, 0, 0); }
+.info-starting-game-text { -fx-font-size: 15px; -fx-font-weight: bold; -fx-text-fill: #ffffff; }
 
 /* popup de instancias: overlay fullscreen oscuro + card glass centrada */
-.instance-popup { -fx-background-color: rgba(4, 6, 10, 0.8); }
+.instance-popup { -fx-background-color: rgba(4, 6, 10, 0.8); -fx-padding: 32; }
 .instances-tab {
-    -fx-background-color: rgba(30, 30, 40, 0.75);
+    -fx-background-color: rgba(255, 255, 255, 0.055); /* aprox linear-gradient(145deg, .09 → .02) */
     -fx-background-radius: 28;
-    -fx-border-color: rgba(255, 255, 255, 0.10);
+    -fx-border-color: rgba(255, 255, 255, 0.06);
     -fx-border-radius: 28;
     -fx-border-width: 1;
     -fx-min-width: 280;
     -fx-max-width: 420;
-    -fx-padding: 40 48 36 48;
-    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.6), 30, 0, 0, 15);
+    -fx-padding: 40 48 36 48; /* 2.5rem 3rem 2.25rem */
+    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.58), 32, 0, 0, 16);
 }
-.instances-title { -fx-font-size: 20px; -fx-font-weight: bold; }
+.instances-title { -fx-font-size: 24px; -fx-font-weight: bold; } /* 1.5rem; uppercase en código */
 .close-popup {
-    -fx-background-color: rgba(255, 255, 255, 0.15);
+    -fx-background-color: rgba(255, 255, 255, 0.08); /* aprox linear-gradient(145deg, .12 → .04) */
     -fx-background-radius: 12;
     -fx-min-width: 36; -fx-min-height: 36;
     -fx-max-width: 36; -fx-max-height: 36;
     -fx-alignment: center;
     -fx-font-size: 16px;
     -fx-cursor: hand;
+    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.38), 12, 0, 0, 6);
 }
-.close-popup:hover { -fx-background-color: rgba(255, 255, 255, 0.25); }
+.close-popup:hover { -fx-background-color: rgba(255, 255, 255, 0.12); }
 
 .instance-elements {
-    -fx-background-color: rgba(255, 255, 255, 0.10);
+    -fx-background-color: rgba(255, 255, 255, 0.05); /* aprox linear-gradient(155deg, .08 → .02) */
     -fx-background-radius: 16;
-    -fx-border-color: rgba(255, 255, 255, 0.08);
+    -fx-border-color: rgba(255, 255, 255, 0.12);
     -fx-border-radius: 16;
     -fx-border-width: 1;
-    -fx-padding: 14 20;
-    -fx-font-size: 16px;
-    -fx-font-weight: bold;
+    -fx-padding: 14 20; /* 0.9rem 1.25rem */
+    -fx-font-size: 16px; /* 1rem */
+    -fx-font-weight: bold; /* 600 */
     -fx-alignment: center;
     -fx-cursor: hand;
+    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.28), 6, 0, 0, 3);
 }
-.instance-elements:hover { -fx-background-color: rgba(255, 255, 255, 0.18); }
+.instance-elements:hover { -fx-background-color: rgba(255, 255, 255, 0.12); -fx-border-color: rgba(255, 255, 255, 0.3); }
 .active-instance {
-    -fx-background-color: #0dd166;
+    -fx-background-color: #0dd166; /* aprox linear-gradient(145deg, #2edc68, element-color) */
     -fx-text-fill: #091204;
+    -fx-border-color: transparent;
+    -fx-effect: dropshadow(gaussian, rgba(26, 199, 7, 0.28), 10, 0, 0, 5);
 }
 .active-instance Label { -fx-text-fill: #091204; }
 

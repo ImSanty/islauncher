@@ -162,7 +162,8 @@ public final class HomePanel implements Panel {
 
         serverStatusName = new Label("Minecraft");
         serverStatusName.getStyleClass().add("server-status-name");
-        serverStatusText = new Label("Estatus - 0 ms");
+        // .server-status-text del original: text-transform uppercase (JavaFX no lo tiene)
+        serverStatusText = new Label("Estatus - 0 ms".toUpperCase());
         serverStatusText.getStyleClass().add("server-status-text");
         VBox serverStatusInfos = new VBox(2, serverStatusName, serverStatusText);
         serverStatusInfos.getStyleClass().add("server-status-infos");
@@ -203,8 +204,8 @@ public final class HomePanel implements Panel {
         homeBottom.getStyleClass().add("home-bottom");
         homeBottom.setMaxWidth(Double.MAX_VALUE);
         VBox.setVgrow(newTab, Priority.ALWAYS);
-        // margen alrededor de toda la zona de novedades (original: .new-tab con padding)
-        VBox.setMargin(homeBottom, new Insets(0, 24, 0, 24));
+        // margen alrededor de toda la zona de novedades (original: .home-bottom padding 0 2rem)
+        VBox.setMargin(homeBottom, new Insets(0, 32, 0, 32));
 
         // ---- sidebar: barra horizontal abajo (player izq / play centro / gear der) ----
         playerHeadImage = new ImageView(ImageUtil.defaultHead());
@@ -275,7 +276,8 @@ public final class HomePanel implements Panel {
         instancesList.setMaxWidth(Double.MAX_VALUE);
         closePopup = new Label("✕");
         closePopup.getStyleClass().add("close-popup");
-        Label instancesTitle = new Label("Instancias");
+        // .instances-tab p del original: text-transform uppercase
+        Label instancesTitle = new Label("Instancias".toUpperCase());
         instancesTitle.getStyleClass().add("instances-title");
         VBox tabContent = new VBox(16, instancesTitle, instancesList);
         tabContent.setAlignment(Pos.CENTER);

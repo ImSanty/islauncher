@@ -337,7 +337,8 @@ final class StatusPoller {
             return;
         }
         if (serverStatusText != null) {
-            serverStatusText.setText("Online - " + snapshot.ping() + " ms");
+            // .server-status-text del original: text-transform uppercase
+            serverStatusText.setText(("Online - " + snapshot.ping() + " ms").toUpperCase());
             serverStatusText.getStyleClass().remove("offline");
         }
         if (playerCountLabel != null) {
@@ -355,7 +356,7 @@ final class StatusPoller {
         }
         if (serverStatusText != null) {
             serverStatusText.getStyleClass().add("offline");
-            serverStatusText.setText("Server - 0 ms");
+            serverStatusText.setText("Server - 0 ms".toUpperCase());
         }
         if (playerCountLabel != null) {
             playerCountLabel.setText("0");
