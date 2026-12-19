@@ -54,7 +54,9 @@ public final class E2eHarness {
         try {
             Robot robot = new Robot();
             robot.setAutoWaitForIdle(true);
-            if ("run2".equals(mode)) {
+            if ("shots".equals(mode)) {
+                e2eShots();
+            } else if ("run2".equals(mode)) {
                 e2eRun2();
             } else {
                 e2eRun1(robot);
@@ -65,6 +67,67 @@ public final class E2eHarness {
             ctx.launcherLog.error("E2E: " + t);
             ctx.runLater(() -> System.exit(1));
         }
+    }
+
+    /**
+     * T5.12: modo `shots` — navegación + capturas de paridad (e2e-shots/),
+     * SIN lanzar el juego y SIN mutar config (la consola se abre vía
+     * `consoleWindow.open`, no vía consoleWindowBtn que escribe consoleMode).
+     * El original se captura aparte (CDP sobre electron + shotwin).
+     */
+    private void e2eShots() throws Exception {
+        Robot robot = new Robot();
+        robot.setAutoWaitForIdle(true);
+        if (!waitFor(() -> ui(() -> panelVisible("home")), 60000)) {
+            e2eMarker("FAIL home-visible");
+            return;
+        }
+        Thread.sleep(1200); /* fades de splash/T5.10 terminados */
+        shotWin("VoxeliteLauncher", "12-home.png");
+
+        ui(() -> shell.changePanel("login"));
+        ui(() -> { Button c = shell.loginPanel.cancelHome(); c.setVisible(true); c.setManaged(true); }); /* add muestra cancel */
+        if (waitFor(() -> ui(() -> panelVisible("login")), 8000)) {
+            Thread.sleep(600);
+            shotWin("VoxeliteLauncher", "11-login.png");
+        }
+        ui(() -> shell.changePanel("home"));
+
+        ui(() -> shell.changePanel("settings"));
+        if (waitFor(() -> ui(() -> panelVisible("settings")), 8000)) {
+            Thread.sleep(600);
+            for (String tab : new String[] { "account", "launcher", "java", "credits" }) {
+                clickFX(shell.settingsPanel.navLabelById(tab));
+                Thread.sleep(600);
+                shotWin("VoxeliteLauncher", "13-settings-" + tab + ".png");
+            }
+        }
+
+        ui(() -> shell.changePanel("home"));
+        waitFor(() -> ui(() -> panelVisible("home")), 8000);
+        Thread.sleep(600);
+
+        ui(() -> ctx.consoleWindow.open(true, null));
+        if (waitFor(() -> ui(() -> ctx.consoleWindow.isOpen()), 8000)) {
+            Thread.sleep(600);
+            shotWin("Voxelite Console", "14-console.png");
+        }
+        ui(() -> ctx.consoleWindow.closeWindow());
+
+        ui(() -> shell.popupOpen("Prueba", "Contenido de prueba para la captura de paridad.",
+            "var(--color)", true, true, false)); /* dim + OK como el original */
+        if (waitFor(() -> ui(() -> shell.popup().root().isVisible()), 8000)) {
+            Thread.sleep(600);
+            shotWin("VoxeliteLauncher", "15-popup.png");
+            clickFX(shell.popup().okButton());
+        }
+
+        clickFX(shell.homePanel.instanceSelectControl());
+        if (waitFor(() -> ui(() -> shell.homePanel.instancePopup().isVisible()), 8000)) {
+            Thread.sleep(600);
+            shotWin("VoxeliteLauncher", "16-instance-popup.png");
+        }
+        e2eMarker("shots-done");
     }
 
     private void e2eMarker(String msg) {
@@ -135,17 +198,18 @@ public final class E2eHarness {
     private void shotWin(String title, String file) {
         // `run` tiene workingDir=app/ → rutas absolutas desde la raíz del repo
         Path root = Paths.get(System.getProperty("user.dir")).getParent();
-        ctx.exec(() -> {
-            try {
-                Process p = new ProcessBuilder("powershell", "-NoProfile", "-ExecutionPolicy",
-                    "Bypass", "-File", root.resolve("tools/shotwin.ps1").toString(), "-Title", title, "-Out",
-                    root.resolve("e2e-shots/" + file).toString()).redirectErrorStream(true).start();
-                String out = new String(p.getInputStream().readAllBytes());
-                ctx.launcherLog.log("E2E shotwin " + file + " " + out.trim());
-            } catch (Exception e) {
-                ctx.launcherLog.error("shotwin: " + e.getMessage());
-            }
-        });
+        // T5.12: SÍNCRONO en el hilo del harness — encolarlo a ctx.exec hacía
+        // que la captura corriera DESPUÉS del siguiente click (shots desfasados).
+        try {
+            Process p = new ProcessBuilder("powershell", "-NoProfile", "-ExecutionPolicy",
+                "Bypass", "-File", root.resolve("tools/shotwin.ps1").toString(), "-Title", title, "-Out",
+                root.resolve("e2e-shots/" + file).toString()).redirectErrorStream(true).start();
+            String out = new String(p.getInputStream().readAllBytes());
+            p.waitFor();
+            ctx.launcherLog.log("E2E shotwin " + file + " " + out.trim());
+        } catch (Exception e) {
+            ctx.launcherLog.error("shotwin: " + e.getMessage());
+        }
     }
 
     private boolean panelVisible(String id) {
@@ -192,7 +256,7 @@ public final class E2eHarness {
         clickFX(settingsPanel.consoleWindowBtn());
         if (waitFor(() -> ui(() -> ctx.consoleWindow.isOpen()), 8000)) {
             e2eMarker("console-open");
-            shotWin("Voxelite Launcher", "05-console.png");
+            shotWin("VoxeliteLauncher", "05-console.png");
         } else {
             e2eMarker("FAIL console-open");
             return;

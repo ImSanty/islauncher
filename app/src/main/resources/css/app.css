@@ -72,7 +72,8 @@ Label {
 
 .popup-tab {
     -fx-max-width: 460; /* min(460px, 90vw): la ventana mínima es 980 → 90vw nunca manda */
-    -fx-max-height: 520; /* min(520px, 90vh) */
+    -fx-max-height: 220; /* T5.12: el original mide por contenido (~220 en
+       popups cortos); 520 estiraba el tab (sonda StackPane) */
     -fx-padding: 32 40 28 40; /* 2rem 2.5rem 1.75rem */
     -fx-background-color: rgba(255, 255, 255, 0.06); /* aprox de linear-gradient(145deg, .1 → .02) */
     -fx-background-radius: 24;
@@ -153,6 +154,13 @@ TextField:focused, PasswordField:focused {
     -fx-alignment: center;
     -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.58), 30, 0, 0, 26);
 }
+
+/* T5.12: el StackPane estira el hijo a la región cuando pref/max son -1
+   (sonda); un max-height positivo compacta (patrón .popup-tab). Valores =
+   altura de contenido del original (card centrada dentro). */
+.login-tabs-home { -fx-max-height: 200; }
+.login-tabs-offline { -fx-max-height: 260; }
+.login-tabs-code { -fx-max-height: 230; }
 
 .login-text {
     -fx-font-size: 24px; /* 1.5rem */
@@ -392,6 +400,7 @@ TextField:focused, PasswordField:focused {
     -fx-border-width: 1;
     -fx-min-width: 280;
     -fx-max-width: 420;
+    -fx-max-height: 300; /* T5.12: compacto (sonda StackPane) */
     -fx-padding: 40 48 36 48; /* 2.5rem 3rem 2.25rem */
     -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.58), 32, 0, 0, 16);
 }
@@ -518,7 +527,6 @@ TextField:focused, PasswordField:focused {
     -fx-border-width: 1;
     -fx-padding: 20 32; /* 1.25rem 2rem */
     -fx-pref-width: 800; /* 80% del container */
-    -fx-alignment: center;
     -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.45), 48, 0, 0, 25);
 }
 
@@ -879,7 +887,9 @@ TextField:focused, PasswordField:focused {
    scrolleable → bars a pref 0 (el hbar ya es NEVER en código). user-select
    y spin buttons no aplican: JavaFX no selecciona texto en Labels ni trae
    spin en TextField (el original los neutraliza por eso mismo). */
-.content-scroll .scroll-bar:vertical { -fx-pref-width: 0; -fx-min-width: 0; }
+/* T5.12: el ancho del ScrollBar NO se controla por CSS (sonda: pref/min
+   width 0 ignorados por el skin) → la vbar del news se oculta con
+   setVbarPolicy(NEVER) en código; el scroll con rueda se conserva. */
 /* scrollbar del original: 10px, thumb rgba(255,255,255,0.28) pill */
 .console-scroll .scroll-bar:vertical { -fx-pref-width: 10; }
 .console-scroll .scroll-bar:vertical .thumb {

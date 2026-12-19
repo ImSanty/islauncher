@@ -91,6 +91,7 @@ public final class LoginPanel implements Panel {
             text("Inicia sesión para jugar :)", "login-text"),
             options(connectHome, cancelHome));
         homeBox.getStyleClass().add("login-tabs");
+        homeBox.getStyleClass().add("login-tabs-home");
         loginHomeTab.getChildren().add(homeBox);
 
         loginOfflineTab = new StackPane();
@@ -104,6 +105,7 @@ public final class LoginPanel implements Panel {
             inputs(emailOffline),
             options(connectOffline, cancelOffline));
         offlineBox.getStyleClass().add("login-tabs");
+        offlineBox.getStyleClass().add("login-tabs-offline");
         loginOfflineTab.getChildren().add(offlineBox);
 
         // pestaña extra del port: pegar el código de redirección (ver javadoc)
@@ -115,6 +117,7 @@ public final class LoginPanel implements Panel {
             inputs(msCodeInput),
             options(connectCode));
         codeBox.getStyleClass().add("login-tabs");
+        codeBox.getStyleClass().add("login-tabs-code");
         loginCodeTab.getChildren().add(codeBox);
 
         root.getChildren().addAll(loginHomeTab, loginOfflineTab, loginCodeTab);

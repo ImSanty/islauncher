@@ -42,6 +42,7 @@ public final class Popup {
         p.contentLabel.setWrapText(true);
         p.okButton.getStyleClass().add("popup-button");
         p.okButton.setMaxWidth(Double.MAX_VALUE);
+        HBox.setHgrow(p.okButton, Priority.ALWAYS); /* OK a ancho completo (.popup-options del original) */
         p.optionsRow.getStyleClass().add("popup-options");
         p.optionsRow.getChildren().add(p.okButton);
 
@@ -82,7 +83,7 @@ public final class Popup {
         // .popup-title hereda el var(--color) del body. El text-transform:
         // uppercase del CSS original va en código (JavaFX no lo tiene).
         String css = "red".equals(color) ? "#e21212"
-            : ("var(--color)".equals(color) ? Theme.paint("color").toString() : "#e21212");
+            : ("var(--color)".equals(color) ? hex(Theme.paint("color")) : "#e21212");
         titleLabel.setText(title == null ? "" : title.toUpperCase());
         contentLabel.setText(htmlToText(content));
         contentLabel.setStyle("-fx-text-fill: " + css + ";");
@@ -126,5 +127,11 @@ public final class Popup {
             .replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">");
         t = t.replaceAll("\n{2,}", "\n");
         return t.trim();
+    }
+
+    /** Color → "#rrggbb" (toString() de JavaFX emite 0xRRGGBBAA, inválido en CSS). */
+    private static String hex(javafx.scene.paint.Color c) {
+        return String.format("#%02X%02X%02X", (int) (c.getRed() * 255),
+            (int) (c.getGreen() * 255), (int) (c.getBlue() * 255));
     }
 }

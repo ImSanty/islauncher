@@ -120,7 +120,7 @@ public final class ConsoleUi {
     }
 
     public String metaValue(String key) {
-        return meta.getOrDefault(key, "-");
+        return meta.getOrDefault(key, "");
     }
 
     /** `copy`: `[hh:mm:ss] (source) mensaje` unido, sin líneas vacías. */

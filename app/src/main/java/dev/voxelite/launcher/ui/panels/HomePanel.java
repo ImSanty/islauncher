@@ -190,7 +190,10 @@ public final class HomePanel implements Panel {
         ScrollPane newsScroll = new ScrollPane(newsList);
         newsScroll.setFitToWidth(true);
         newsScroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
-        newsScroll.setVbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
+        // T5.12: el original oculta la vbar del news list; el ancho del
+        // ScrollBar no se controla por CSS (sonda: pref-width 0 ignorado por
+        // el skin) → NEVER oculta y mantiene el scroll con rueda.
+        newsScroll.setVbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
         newsScroll.getStyleClass().add("content-scroll");
 
         Label newsTitle = new Label("Novedades");
@@ -225,7 +228,10 @@ public final class HomePanel implements Panel {
         instanceSelectLabel = new Label("Instancia");
         instanceSelectLabel.getStyleClass().add("instance-select-label");
         Label arrow = Fonts.iconLabel("icon-arrow");
-        HBox instanceSelectBox = new HBox(6, instanceSelectLabel, arrow);
+        // T5.12: el original .instance-select solo trae el icon-arrow (el
+        // nombre de instancia no se pinta en home); la label queda separada
+        // (la sigue escribiendo selectInstance para el marker E2E).
+        HBox instanceSelectBox = new HBox(arrow);
         instanceSelectBox.getStyleClass().add("instance-select");
         instanceSelectBox.setAlignment(Pos.CENTER);
         instanceSelectControl = instanceSelectBox;
@@ -284,6 +290,7 @@ public final class HomePanel implements Panel {
         tabContent.setAlignment(Pos.CENTER);
         StackPane tabStack = new StackPane(tabContent, closePopup);
         tabStack.getStyleClass().add("instances-tab");
+
         StackPane.setAlignment(closePopup, Pos.TOP_RIGHT);
         StackPane.setMargin(closePopup, new Insets(10));
 

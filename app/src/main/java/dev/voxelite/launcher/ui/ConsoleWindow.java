@@ -113,7 +113,10 @@ public final class ConsoleWindow {
 
     private Stage build() {
         Stage window = new Stage();
-        window.setTitle("Voxelite Launcher");
+        /* T5.12: el original titula la ventana "Voxelite Console"
+           (console.html <title>); además desambigua la captura frente a la
+           ventana principal, que comparte proceso. */
+        window.setTitle("Voxelite Console");
 
         // T5.9: 1:1 de console.html/console.css — drag strip decorativo
         // (aria-hidden en el original; el drag lo gestiona la barra nativa),
@@ -257,7 +260,7 @@ public final class ConsoleWindow {
     private Label metaChip(String prefix) {
         Label muted = new Label(prefix);
         muted.getStyleClass().add("console-chip-muted");
-        Label value = new Label("-");
+        Label value = new Label("");
         value.getStyleClass().add("console-chip-value");
         HBox chip = new HBox(4, muted, value);
         chip.getStyleClass().add("console-chip");
@@ -392,9 +395,11 @@ public final class ConsoleWindow {
                 + " -fx-effect: dropshadow(gaussian, " + color + ", 18, 0.3, 0, 0);");
             statusLabel.setText(ui.label());
             statusText.setText(ui.label()); /* .status-text del original = label */
-            metaInstance.setText("Instancia — " + ui.metaValue("instance"));
-            metaVersion.setText("Versión — " + ui.metaValue("version"));
-            metaAccount.setText("Cuenta — " + ui.metaValue("account"));
+            // T5.12: las 3 referencias son el label del VALOR (el prefijo va
+            // en el label muted del chip); repetir el prefijo duplicaba el texto.
+            metaInstance.setText(ui.metaValue("instance"));
+            metaVersion.setText(ui.metaValue("version"));
+            metaAccount.setText(ui.metaValue("account"));
         });
     }
 

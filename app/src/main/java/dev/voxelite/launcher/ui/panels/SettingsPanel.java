@@ -25,6 +25,7 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
+import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.VBox;
 import javafx.stage.FileChooser;
 
@@ -64,7 +65,7 @@ public final class SettingsPanel implements Panel {
     private VBox javaTab;
     private VBox creditsTab;
 
-    private VBox accountsList;
+    private FlowPane accountsList;
     private Region addRow;
 
     private TextField maxFilesInput;
@@ -138,7 +139,7 @@ public final class SettingsPanel implements Panel {
         return addRow;
     }
 
-    public VBox accountsList() {
+    public FlowPane accountsList() {
         return accountsList;
     }
 
@@ -188,7 +189,10 @@ public final class SettingsPanel implements Panel {
         addRow.getStyleClass().add("account");
         addRow.getStyleClass().add("add");
         addRow.setId("add");
-        accountsList = new VBox(6, addRow);
+        addRow.setPrefWidth(385); /* .account width del original */
+        addRow.setMaxWidth(385);
+        accountsList = new FlowPane(15, 15, addRow); /* flex wrap center del .accounts-list */
+        accountsList.setAlignment(javafx.geometry.Pos.TOP_CENTER);
         accountsList.getStyleClass().add("accounts-list");
         accountTab.getChildren().addAll(sectionTitle("Cuentas"), accountsList);
 

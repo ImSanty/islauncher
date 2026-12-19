@@ -22,6 +22,7 @@ import javafx.scene.control.Label;
 import javafx.scene.layout.Background;
 import javafx.scene.layout.BackgroundFill;
 import javafx.scene.layout.CornerRadii;
+import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
@@ -89,7 +90,7 @@ public final class AppShell {
     // elementos compartidos registrados por los paneles
     private ImageView playerHeadImage;
     private Label playerHeadName;
-    private VBox accountsList;
+    private FlowPane accountsList;
 
     public AppShell(Stage stage, LauncherContext ctx) {
         this.stage = stage;
@@ -383,7 +384,7 @@ public final class AppShell {
 
     // ---------------------------------------------------------------- accounts
 
-    public void setAccountsList(VBox list) {
+    public void setAccountsList(FlowPane list) {
         ctx.runLater(() -> accountsList = list);
     }
 
@@ -472,6 +473,8 @@ public final class AppShell {
 
         HBox row = new HBox(10, head, infos, delete);
         row.getStyleClass().add("account");
+        row.setPrefWidth(385); /* .account width calc(400px - 15px) */
+        row.setMaxWidth(385);
         row.setId(String.valueOf(id));
         row.setUserData(data);
         Motion.attachAll(row); /* T5.10: hover/press de .account/.delete-profile */
