@@ -8,6 +8,9 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
+import javafx.geometry.Insets;
+import javafx.geometry.Pos;
+import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
@@ -19,7 +22,9 @@ import javafx.scene.input.DataFormat;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
+import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
+import javafx.scene.shape.Line;
 import javafx.stage.Stage;
 
 /**
@@ -110,14 +115,37 @@ public final class ConsoleWindow {
         Stage window = new Stage();
         window.setTitle("Voxelite Launcher");
 
-        Label pill = new Label("Voxelite");
+        // T5.9: 1:1 de console.html/console.css — drag strip decorativo
+        // (aria-hidden en el original; el drag lo gestiona la barra nativa),
+        // header con pill uppercase + título + status-text, toolbar de iconos
+        // (copy/clear; el close del original queda cubierto por la barra
+        // nativa, decisión T5.3), meta chips, status con indicador y log.
+        Label pill = new Label("VOXELITE"); /* text-transform del original */
         pill.getStyleClass().add("console-pill");
         Label header = new Label("Consola de juego");
-        header.getStyleClass().add("console-header");
+        header.getStyleClass().add("console-title-strong");
         statusText = new Label("Esperando lanzamiento...");
         statusText.getStyleClass().add("console-status-text");
+        VBox titleBlock = new VBox(header, statusText);
+        HBox titleRow = new HBox(12, pill, titleBlock);
+        titleRow.getStyleClass().add("console-title");
 
-        // T4.15: toolbar al estilo de la consola "game output" del oficial.
+        // drag strip: pill 36px + grip 64x4 con dos edges 44x4 a ±7 (VBox(3))
+        Region gripCenter = new Region();
+        gripCenter.getStyleClass().add("console-grip");
+        Region gripTop = new Region();
+        gripTop.getStyleClass().addAll("console-grip", "console-grip-edge");
+        Region gripBottom = new Region();
+        gripBottom.getStyleClass().addAll("console-grip", "console-grip-edge");
+        VBox gripStack = new VBox(3, gripTop, gripCenter, gripBottom);
+        StackPane gripBox = new StackPane(gripStack);
+        HBox dragStrip = new HBox(gripBox);
+        dragStrip.getStyleClass().add("console-drag-strip");
+        VBox.setMargin(dragStrip, new Insets(0, 0, 20, 0)); /* margin 20px */
+
+        // T4.15: toolbar al estilo de la consola "game output" del oficial
+        // (filtro/niveles); los botones copy/clear son icon-buttons 36px del
+        // original (los iconos eran CSS ::before/::after → shapes JavaFX).
         TextField filter = new TextField();
         filter.setPromptText("Filtrar por texto...");
         filter.getStyleClass().add("console-filter");
@@ -136,41 +164,56 @@ public final class ConsoleWindow {
             levelsRow.getChildren().add(cb);
         }
 
-        Button copyBtn = new Button("Copiar todo");
-        copyBtn.getStyleClass().add("console-btn");
-        Button clearBtn = new Button("Limpiar");
-        clearBtn.getStyleClass().add("console-btn");
+        Button copyBtn = new Button();
+        copyBtn.setGraphic(copyIcon());
+        copyBtn.setTooltip(new javafx.scene.control.Tooltip("Copiar todo"));
+        copyBtn.getStyleClass().add("console-toolbar-btn");
+        Button clearBtn = new Button();
+        clearBtn.setGraphic(crossIcon());
+        clearBtn.setTooltip(new javafx.scene.control.Tooltip("Limpiar"));
+        clearBtn.getStyleClass().add("console-toolbar-btn");
 
         copyBtn.setOnAction(e -> {
             Clipboard clipboard = Clipboard.getSystemClipboard();
             clipboard.setContent(Map.of(DataFormat.PLAIN_TEXT, shim.ctx.consoleUi.copyText()));
             statusText.setText("Logs copiados al portapapeles");
             shim.ctx.schedule(() -> shim.ctx.runLater(
-                () -> statusText.setText("Esperando lanzamiento...")), 1500);
+                () -> statusText.setText(shim.ctx.consoleUi.label())), 1500);
         });
         clearBtn.setOnAction(e -> shim.ctx.consoleUi.clear());
 
+        HBox toolbar = new HBox(8, copyBtn, clearBtn);
+        toolbar.getStyleClass().add("console-actions");
+        Region spacer = new Region();
+        HBox.setHgrow(spacer, Priority.ALWAYS);
+        HBox headerRow = new HBox(16, titleRow, spacer, toolbar);
+        headerRow.getStyleClass().add("console-header");
+        headerRow.setAlignment(Pos.CENTER_LEFT);
+
         VBox filterCol = new VBox(4, colHead("FILTRO"), filter);
         VBox levelsCol = new VBox(4, colHead("NIVELES"), levelsRow);
-        VBox actionsCol = new VBox(4, colHead("ACCIONES"),
-            new HBox(8, copyBtn, clearBtn));
-        HBox.setHgrow(filterCol, Priority.ALWAYS);
-        HBox cols = new HBox(24, filterCol, levelsCol, actionsCol);
+        HBox cols = new HBox(24, filterCol, levelsCol);
         cols.getStyleClass().add("console-cols");
 
         indicator = new Region();
-        indicator.setMinSize(12, 12);
-        indicator.setPrefSize(12, 12);
+        indicator.setMinSize(14, 14); /* .status-indicator 14px */
+        indicator.setPrefSize(14, 14);
         indicator.getStyleClass().add("console-indicator");
         statusLabel = new Label("Sin actividad");
         statusLabel.getStyleClass().add("console-status-label");
+        HBox statusRow = new HBox(12, indicator, statusLabel);
+        statusRow.getStyleClass().add("console-status");
+        VBox.setMargin(statusRow, new Insets(0, 0, 18, 0));
 
-        metaInstance = new Label("Instancia — -");
-        metaVersion = new Label("Versión — -");
-        metaAccount = new Label("Cuenta — -");
-        for (Label chip : new Label[] { metaInstance, metaVersion, metaAccount }) {
-            chip.getStyleClass().add("console-chip");
-        }
+        // .meta-chip del original: "Instancia — <b>valor</b>" → label muted +
+        // valor con clase propia (syncState escribe solo el valor)
+        metaInstance = metaChip("Instancia — ");
+        metaVersion = metaChip("Versión — ");
+        metaAccount = metaChip("Cuenta — ");
+        HBox chipsRow = new HBox(12, metaInstance.getParent(), metaVersion.getParent(),
+            metaAccount.getParent());
+        chipsRow.getStyleClass().add("console-meta");
+        VBox.setMargin(chipsRow, new Insets(18, 0, 8, 0));
 
         logBox = new VBox(2);
         logBox.getStyleClass().add("console-log");
@@ -181,12 +224,7 @@ public final class ConsoleWindow {
         // Ventana escalable: el log ocupa el espacio extra al agrandarla.
         VBox.setVgrow(scroll, Priority.ALWAYS);
 
-        VBox headerRow = new VBox(2, pill, header, statusText);
-        headerRow.getStyleClass().add("console-head");
-        HBox statusRow = new HBox(6, indicator, statusLabel);
-        HBox chipsRow = new HBox(12, metaInstance, metaVersion, metaAccount);
-
-        VBox root = new VBox(8, headerRow, cols, statusRow, chipsRow, scroll);
+        VBox root = new VBox(dragStrip, headerRow, cols, chipsRow, statusRow, scroll);
         root.getStyleClass().add("console-root");
 
         Scene scene = new Scene(root, 880, 560);
@@ -210,6 +248,43 @@ public final class ConsoleWindow {
         Label head = new Label(text);
         head.getStyleClass().add("console-col-head");
         return head;
+    }
+
+    /** .meta-chip: "Prefijo — " muted + valor bold-ish (el <b> del original).
+     *  El prefix lleva clase propia: la regla genérica Label de app.css gana
+     *  a la herencia del -fx-text-fill del chip. */
+    private Label metaChip(String prefix) {
+        Label muted = new Label(prefix);
+        muted.getStyleClass().add("console-chip-muted");
+        Label value = new Label("-");
+        value.getStyleClass().add("console-chip-value");
+        HBox chip = new HBox(4, muted, value);
+        chip.getStyleClass().add("console-chip");
+        return value;
+    }
+
+    /** .icon-copy del original (dos boxes 2px superpuestos) → shapes JavaFX. */
+    private static Node copyIcon() {
+        Region outer = new Region();
+        outer.getStyleClass().add("console-icon-copy-outer");
+        outer.setTranslateX(2);
+        outer.setTranslateY(-2);
+        Region inner = new Region();
+        inner.getStyleClass().add("console-icon-copy-inner");
+        StackPane box = new StackPane(inner, outer);
+        box.getStyleClass().add("console-icon");
+        return box;
+    }
+
+    /** .icon-clear/.icon-close del original (dos líneas 2px cruzadas). */
+    private static Node crossIcon() {
+        Line a = new Line(2, 2, 12, 12);
+        Line b = new Line(2, 12, 12, 2);
+        a.getStyleClass().add("console-icon-line");
+        b.getStyleClass().add("console-icon-line");
+        StackPane box = new StackPane(a, b);
+        box.getStyleClass().add("console-icon");
+        return box;
     }
 
     /** es-AR 2 dígitos + milisegundos, como la consola oficial (`01:17:49.203`). */
@@ -268,13 +343,23 @@ public final class ConsoleWindow {
         });
     }
 
+    /** .log-line del original: grid time(90px) + source(110px uppercase) +
+     *  message; el color del nivel va SOLO al message (log-error/warn/stdout/
+     *  status del original). El formatTime con ms es del port (T4.15). */
     private void addLine(ConsoleUi.LogEntry entry) {
-        Label line = new Label(formatTimeMs(entry.timestamp()) + " (" + entry.source() + ") "
-            + entry.message());
+        Label time = new Label(formatTimeMs(entry.timestamp()));
+        time.getStyleClass().add("console-time");
+        Label source = new Label(entry.source().toUpperCase()); /* text-transform */
+        source.getStyleClass().add("console-source");
+        Label message = new Label(entry.message());
+        message.getStyleClass().add("console-message");
+        message.setWrapText(true);
+        message.setMaxWidth(Double.MAX_VALUE);
+        HBox line = new HBox(12, time, source, message);
         line.getStyleClass().add("console-line");
         line.getStyleClass().add("console-line-" + entry.level());
-        line.setWrapText(true);
-        line.setMaxWidth(Double.MAX_VALUE);
+        line.setAlignment(Pos.TOP_LEFT);
+        HBox.setHgrow(message, Priority.ALWAYS);
         logBox.getChildren().add(line);
     }
 
@@ -304,7 +389,7 @@ public final class ConsoleWindow {
             indicator.setStyle("-fx-background-color: " + color + "; -fx-background-radius: 8;"
                 + " -fx-effect: dropshadow(gaussian, " + color + ", 18, 0.3, 0, 0);");
             statusLabel.setText(ui.label());
-            statusLabel.setStyle("-fx-text-fill: " + color + ";");
+            statusText.setText(ui.label()); /* .status-text del original = label */
             metaInstance.setText("Instancia — " + ui.metaValue("instance"));
             metaVersion.setText("Versión — " + ui.metaValue("version"));
             metaAccount.setText("Cuenta — " + ui.metaValue("account"));

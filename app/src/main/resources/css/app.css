@@ -695,36 +695,173 @@ TextField:focused, PasswordField:focused {
 
 /* ----------------------------------------------------------------- console */
 
-.console-root { -fx-background-color: #292929; -fx-padding: 12; }
-.console-head { -fx-padding: 4; }
-.console-pill {
-    -fx-background-color: #424242;
-    -fx-text-fill: #f5f5f5;
-    -fx-background-radius: 10;
-    -fx-padding: 3 10;
-    -fx-font-size: 12px;
-}
-.console-header { -fx-font-size: 16px; -fx-font-weight: bold; }
-.console-status-text { -fx-text-fill: #8a8a8a; -fx-font-size: 12px; }
-.console-toolbar { -fx-padding: 6 0; }
-.console-btn {}
-.console-indicator { -fx-background-color: #424242; }
-.console-status-label { -fx-font-weight: bold; }
-.console-chip {
-    -fx-background-color: rgba(66, 66, 66, 0.5);
-    -fx-background-radius: 6;
-    -fx-padding: 4 10;
-    -fx-font-size: 12px;
-}
-.console-log { -fx-padding: 4; }
-.console-line { -fx-font-family: "Consolas"; -fx-font-size: 12px; -fx-text-fill: #d6d6d6; }
-.console-line-info { -fx-text-fill: #f5f5f5; }
-.console-line-stdout { -fx-text-fill: #b6b6b6; }
-.console-line-warn { -fx-text-fill: #ffd65f; }
-.console-line-status { -fx-text-fill: #0dd166; }
-.console-line-error { -fx-text-fill: #e21212; }
+/* T5.9 1:1 de console.css. Paleta local del :root del original (JavaFX no
+   tiene var()): accent #9bf0ff, accent-strong #5c7cfa, text #edf0ff, text-muted
+   #aeb6d5, danger #ff7b7b, success #48f2b3, warning #ffd65f, border
+   rgba(255,255,255,0.16). Fuentes: Space Grotesk (UI) + JetBrains Mono (log),
+   estáticos 400/500/600 instanciados con fonttools (ui.Fonts los carga).
+   Aproximaciones: linear-gradient(135deg) del shell → flat; backdrop-filter
+   blur omitido; letter-spacing omitido; logReveal animation → T5.10. */
 
-.console-scroll {}
+.console-root {
+    -fx-background-color: #10141d; /* aprox del gradient sobre #05060a */
+    -fx-border-color: rgba(255, 255, 255, 0.16);
+    -fx-border-width: 1;
+    -fx-padding: 18 36 30 36; /* 18px 36px 30px */
+}
+
+.console-drag-strip {
+    -fx-pref-height: 36;
+    -fx-min-height: 36;
+    -fx-alignment: center;
+    -fx-background-color: rgba(255, 255, 255, 0.12);
+    -fx-background-radius: 999;
+    -fx-border-color: rgba(255, 255, 255, 0.18);
+    -fx-border-radius: 999;
+    -fx-border-width: 1;
+    -fx-effect: dropshadow(gaussian, rgba(6, 10, 24, 0.35), 42, 0, 0, 18);
+}
+.console-grip {
+    -fx-min-width: 64; -fx-pref-width: 64;
+    -fx-min-height: 4; -fx-pref-height: 4;
+    -fx-max-width: 64; -fx-max-height: 4;
+    -fx-background-color: rgba(255, 255, 255, 0.65);
+    -fx-background-radius: 999;
+}
+.console-grip-edge {
+    -fx-min-width: 44; -fx-pref-width: 44;
+    -fx-max-width: 44;
+    -fx-background-color: rgba(255, 255, 255, 0.4);
+}
+
+.console-header {
+    -fx-padding: 0 0 12 0;
+    -fx-border-color: rgba(255, 255, 255, 0.14);
+    -fx-border-width: 0 0 1 0;
+}
+.console-title { -fx-alignment: center-left; }
+.console-title-strong {
+    -fx-font-family: "Space Grotesk";
+    -fx-font-size: 22px; /* 1.35rem */
+    -fx-font-weight: bold; /* 600 */
+    -fx-text-fill: #edf0ff;
+}
+.console-status-text {
+    -fx-font-family: "Space Grotesk";
+    -fx-text-fill: #aeb6d5;
+    -fx-font-size: 14px; /* 0.85rem */
+}
+.console-pill {
+    -fx-font-family: "Space Grotesk";
+    -fx-padding: 6 14;
+    -fx-background-color: rgba(255, 255, 255, 0.14);
+    -fx-background-radius: 999;
+    -fx-text-fill: #9bf0ff; /* var(--accent) */
+    -fx-font-size: 12px; /* 0.75rem */
+    -fx-font-weight: bold;
+}
+
+/* toolbar: icon-buttons 36px glass (el close del original queda cubierto por
+   la barra nativa — decisión T5.3) */
+.console-actions { -fx-alignment: center-left; }
+.console-toolbar-btn {
+    -fx-min-width: 36; -fx-min-height: 36;
+    -fx-pref-width: 36; -fx-pref-height: 36;
+    -fx-max-width: 36; -fx-max-height: 36;
+    -fx-background-color: rgba(255, 255, 255, 0.08);
+    -fx-background-radius: 12;
+    -fx-border-color: rgba(255, 255, 255, 0.18);
+    -fx-border-radius: 12;
+    -fx-border-width: 1;
+    -fx-cursor: hand;
+    -fx-alignment: center;
+}
+.console-toolbar-btn:hover { -fx-background-color: rgba(255, 255, 255, 0.18); }
+.console-toolbar-btn-close { -fx-text-fill: #ff7b7b; }
+.console-icon {
+    -fx-min-width: 14; -fx-min-height: 14;
+    -fx-pref-width: 14; -fx-pref-height: 14;
+}
+.console-icon-copy-outer, .console-icon-copy-inner {
+    -fx-border-color: #edf0ff;
+    -fx-border-width: 2;
+    -fx-border-radius: 3;
+    -fx-background-color: transparent;
+}
+.console-icon-copy-outer { -fx-min-width: 12; -fx-min-height: 12; -fx-pref-width: 12; -fx-pref-height: 12; }
+.console-icon-copy-inner { -fx-min-width: 10; -fx-min-height: 10; -fx-pref-width: 10; -fx-pref-height: 10; }
+.console-icon-line { -fx-stroke: #edf0ff; -fx-stroke-width: 2; }
+
+/* meta chips + status */
+.console-meta { -fx-alignment: center-left; }
+.console-chip {
+    -fx-font-family: "Space Grotesk";
+    -fx-font-size: 14px; /* 0.85rem */
+    -fx-padding: 6 12;
+    -fx-background-color: rgba(255, 255, 255, 0.12);
+    -fx-background-radius: 999;
+    -fx-border-color: rgba(255, 255, 255, 0.2);
+    -fx-border-radius: 999;
+    -fx-border-width: 1;
+    -fx-alignment: center-left;
+}
+.console-chip-muted { -fx-text-fill: #aeb6d5; } /* var(--text-muted) */
+.console-chip-value { -fx-text-fill: #edf0ff; }
+.console-status {
+    -fx-padding: 10 14;
+    -fx-background-color: rgba(255, 255, 255, 0.08);
+    -fx-background-radius: 16;
+    -fx-border-color: rgba(155, 240, 255, 0.2);
+    -fx-border-radius: 16;
+    -fx-border-width: 1;
+    -fx-alignment: center-left;
+}
+.console-indicator {
+    -fx-min-width: 14; -fx-min-height: 14;
+    -fx-pref-width: 14; -fx-pref-height: 14;
+    -fx-max-width: 14; -fx-max-height: 14;
+    -fx-background-color: #aeb6d5; /* var(--text-muted) idle */
+    -fx-background-radius: 999;
+}
+.console-status-label {
+    -fx-font-family: "Space Grotesk";
+    -fx-font-size: 15px; /* 0.95rem */
+    -fx-text-fill: #aeb6d5; /* el original lo deja muted (solo el indicator cambia) */
+}
+
+/* log: JetBrains Mono 0.92rem, grid 90/110/1fr, color por nivel SOLO message */
+.console-log {
+    -fx-font-family: "JetBrains Mono";
+    -fx-background-color: rgba(12, 18, 32, 0.35);
+    -fx-background-radius: 18;
+    -fx-border-color: rgba(255, 255, 255, 0.14);
+    -fx-border-radius: 18;
+    -fx-border-width: 1;
+    -fx-padding: 18;
+}
+.console-line {
+    -fx-font-family: "JetBrains Mono";
+    -fx-font-size: 15px; /* 0.92rem */
+    -fx-text-fill: #edf0ff;
+    -fx-padding: 6 0;
+    -fx-border-color: rgba(255, 255, 255, 0.04);
+    -fx-border-width: 0 0 1 0; /* :not(:last-child) → todas (JavaFX no lo tiene) */
+}
+.console-line .console-time {
+    -fx-min-width: 90; -fx-pref-width: 90;
+    -fx-text-fill: #aeb6d5;
+}
+.console-line .console-source {
+    -fx-min-width: 110; -fx-pref-width: 110;
+    -fx-font-size: 12px; /* 0.72rem */
+    -fx-text-fill: rgba(155, 240, 255, 0.8);
+}
+.console-line .console-message { -fx-text-fill: #edf0ff; }
+.console-line-error .console-message { -fx-text-fill: #ff7b7b; }
+.console-line-warn .console-message { -fx-text-fill: #ffd65f; }
+.console-line-stdout .console-message { -fx-text-fill: #9bf0ff; }
+.console-line-status .console-message { -fx-text-fill: #48f2b3; }
+
 .console-scroll, .content-scroll {
     -fx-background-color: transparent;
     -fx-background: transparent;
@@ -732,30 +869,43 @@ TextField:focused, PasswordField:focused {
 .console-scroll > .viewport, .content-scroll > .viewport {
     -fx-background-color: transparent;
 }
+/* scrollbar del original: 10px, thumb rgba(255,255,255,0.28) pill */
+.console-scroll .scroll-bar:vertical { -fx-pref-width: 10; }
+.console-scroll .scroll-bar:vertical .thumb {
+    -fx-background-color: rgba(255, 255, 255, 0.28);
+    -fx-background-radius: 999;
+}
+.console-scroll .scroll-bar:vertical .track { -fx-background-color: transparent; }
 
-/* Consola de juego al estilo de la consola "game output" del launcher
-   oficial (T4.15): columnas FILTRO / NIVELES / ACCIONES + checkboxes con
-   contador. Los usa ConsoleWindow. */
+/* Columnas FILTRO / NIVELES del port (T4.15, addition sobre el original):
+   se tiñen con la paleta de la consola. */
 .console-cols { -fx-padding: 2 0 4 0; }
-.console-col-head { -fx-text-fill: #f5f5f5; -fx-font-weight: bold; -fx-font-size: 11px; }
+.console-col-head {
+    -fx-font-family: "Space Grotesk";
+    -fx-text-fill: #aeb6d5;
+    -fx-font-weight: bold;
+    -fx-font-size: 12px;
+}
 .console-filter {
-    -fx-background-color: #1d1d1d;
-    -fx-text-fill: #d6d6d6;
-    -fx-prompt-text-fill: #8a8a8a;
-    -fx-border-color: #0dd166;
-    -fx-border-radius: 4;
-    -fx-background-radius: 4;
-    -fx-padding: 5 8;
+    -fx-font-family: "Space Grotesk";
+    -fx-background-color: rgba(255, 255, 255, 0.08);
+    -fx-text-fill: #edf0ff;
+    -fx-prompt-text-fill: #aeb6d5;
+    -fx-border-color: rgba(255, 255, 255, 0.18);
+    -fx-border-radius: 10;
+    -fx-background-radius: 10;
+    -fx-border-width: 1;
+    -fx-padding: 5 10;
 }
-.console-level { -fx-text-fill: #d6d6d6; }
+.console-level { -fx-font-family: "Space Grotesk"; -fx-text-fill: #aeb6d5; }
 .console-level .box {
-    -fx-background-color: #1d1d1d;
-    -fx-border-color: #6a6a6a;
-    -fx-background-radius: 3;
-    -fx-border-radius: 3;
+    -fx-background-color: rgba(255, 255, 255, 0.08);
+    -fx-border-color: rgba(255, 255, 255, 0.2);
+    -fx-background-radius: 4;
+    -fx-border-radius: 4;
 }
-.console-level:selected .box { -fx-background-color: #0dd166; -fx-border-color: #0dd166; }
-.console-level .mark { -fx-background-color: #161616; }
+.console-level:selected .box { -fx-background-color: #9bf0ff; -fx-border-color: #9bf0ff; }
+.console-level .mark { -fx-background-color: #10141d; }
 
 /* ----------------------------------------------------------------- common */
 
