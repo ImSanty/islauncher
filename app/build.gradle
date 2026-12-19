@@ -229,6 +229,11 @@ def runJpackage = { String type ->
         '--main-class', mainClass,
         '--dest', outDir.absolutePath,
         '--java-options', "-Dapp.version=${project.version}".toString(),
+        // T6.3: --app-version = la version Gradle → el ProductVersion del
+        // MSI/EXE sigue el bump de gradle.properties por release (equivalente
+        // al version de package.json del original). Con el upgrade-code fijo,
+        // una version mayor hace que `msiexec /i` reemplace in-place.
+        '--app-version', project.version.toString(),
         '--icon', iconPath,
         ['--runtime-image', runtimeDir.get().asFile.absolutePath] +
             (type == 'app-image' ? [] : ['--win-upgrade-uuid', upgradeUuid, '--win-per-user-install', '--win-shortcut', '--win-menu'])
