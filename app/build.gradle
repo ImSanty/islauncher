@@ -239,6 +239,10 @@ def runJpackage = { String type ->
         // al version de package.json del original). Con el upgrade-code fijo,
         // una version mayor hace que `msiexec /i` reemplace in-place.
         '--app-version', project.version.toString(),
+        // T6.7 (pedido usuario 2026-12-19): vendor = SantiAgüero → Company/
+        // Publisher en properties del exe y en la lista de apps de Windows
+        // (antes salía "Unknown" por no setear vendor).
+        '--vendor', 'SantiAgüero',
         '--icon', iconPath,
         ['--runtime-image', runtimeDir.get().asFile.absolutePath] +
             (type == 'app-image' ? [] : ['--win-upgrade-uuid', upgradeUuid, '--win-per-user-install', '--win-shortcut', '--win-menu'])
@@ -309,16 +313,45 @@ tasks.register('jpackage') {
     dependsOn 'jpackageAppImage'
 }
 
-// T6.7 (D-7): sin firmado por defecto (ningun certificado, sin self-signed).
-// Stub: cuando exista certificado, firmar aqui los instaladores generados
-// (msi/exe) y el exe del app-image con signtool, y encadenar la tarea en
-// jpackageMsi/jpackageExe. Ejemplo de firma:
-//   signtool sign /fd SHA256 /tr <url-timestamp> /td SHA256 <artefacto>
+// T6.7 (D-7 override usuario 2026-12-19: firma a nombre de SantiAgüero).
+// Firma Authenticode los instaladores (msi/exe) y el exe del app-image con
+// signtool (Windows Kits) usando un pfx autofirmado CN=SantiAgüero. El pfx
+// y su password vienen de env (VOXELITE_SIGN_PFX / VOXELITE_SIGN_PFX_PASS);
+// el pfx vive FUERA del repo (C:/vf_tmp) y NUNCA se commitea. Sin env
+// (p.ej. CI) → no-op: el release queda sin firmar hasta un certificado real.
 tasks.register('signExe') {
     doLast {
-        println 'signExe: omitido (D-7 - sin certificado). Stub para signtool cuando exista certificado.'
+        def pfx = System.getenv('VOXELITE_SIGN_PFX')
+        def pass = System.getenv('VOXELITE_SIGN_PFX_PASS')
+        if (!pfx) {
+            println 'signExe: omitido (VOXELITE_SIGN_PFX sin setear - sin certificado)'
+            return
+        }
+        def kits = new File('C:/Program Files (x86)/Windows Kits/10/bin')
+        def signtool = kits.listFiles()?.findAll { it.isDirectory() }
+            ?.collect { new File(it, 'x64/signtool.exe') }
+            ?.findAll { it.exists() }?.max { it.parentFile.name }
+        if (signtool == null) {
+            throw new GradleException('signtool no encontrado en Windows Kits')
+        }
+        def outDir = jpackageOutDir.get().asFile
+        def targets = outDir.listFiles()?.findAll { it.name ==~ /${appName}-.*\.(msi|exe)/ } ?: []
+        def appImageExe = new File(outDir, appName + '/' + appName + '.exe')
+        if (appImageExe.exists()) {
+            targets << appImageExe
+        }
+        targets.each { t ->
+            println 'signExe: firmando ' + t.name
+            // jpackage marca el exe del app-image como READ-ONLY → signtool
+            // necesita escritura para inyectar la firma.
+            t.setWritable(true, false)
+            execTool([signtool.absolutePath, 'sign', '/fd', 'SHA256', '/f', pfx, '/p', pass, t.absolutePath])
+        }
     }
 }
+tasks.named('jpackageMsi') { finalizedBy 'signExe' }
+tasks.named('jpackageExe') { finalizedBy 'signExe' }
+tasks.named('jpackageAppImage') { finalizedBy 'signExe' }
 
 // Verificación Fase 4: seed E2E (cuenta Mojang offline + configClient gate)
 tasks.register('e2eSeed', JavaExec) {
