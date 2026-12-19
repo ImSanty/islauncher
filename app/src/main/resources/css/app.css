@@ -875,6 +875,11 @@ TextField:focused, PasswordField:focused {
 .console-scroll > .viewport, .content-scroll > .viewport {
     -fx-background-color: transparent;
 }
+/* T5.11: .content-scroll del original tiene scrollbar oculto (width 0) pero
+   scrolleable → bars a pref 0 (el hbar ya es NEVER en código). user-select
+   y spin buttons no aplican: JavaFX no selecciona texto en Labels ni trae
+   spin en TextField (el original los neutraliza por eso mismo). */
+.content-scroll .scroll-bar:vertical { -fx-pref-width: 0; -fx-min-width: 0; }
 /* scrollbar del original: 10px, thumb rgba(255,255,255,0.28) pill */
 .console-scroll .scroll-bar:vertical { -fx-pref-width: 10; }
 .console-scroll .scroll-bar:vertical .thumb {
