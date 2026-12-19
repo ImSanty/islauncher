@@ -15,8 +15,8 @@ Port funcional del launcher desde `C:\Cosas\Dev\VoxeliteLauncher` (Electron v1.2
 | 2    | Autenticadores (Microsoft, Mojang)                            | 🔄 En progreso |
 | 3    | Motor de lanzamiento de Minecraft (Launch engine)             | 🔄 En progreso |
 | 4    | Shell de aplicación: ventanas, paneles y lógica UI funcional  | 🔄 En progreso |
-| 5    | Port visual 1:1 (CSS/FXML → JavaFX)                           | 🔄 En progreso |
-| 6    | Empaquetado jpackage (MSI/EXE), auto-update y CI              | ⬜ Pendiente   |
+| 5    | Port visual 1:1 (CSS/FXML → JavaFX)                           | ✅ Completada  |
+| 6    | Empaquetado jpackage (MSI/EXE), auto-update y CI              | 🔄 En progreso |
 | 7    | Hardening: tests, QA E2E, performance                         | ⬜ Pendiente   |
 | 8    | Aceptación final y paridad con el original                    | ⬜ Pendiente   |
 
@@ -224,7 +224,7 @@ El original comparte datos/protocolos con servidores externos y usuarios existen
 
 **Objetivo**: MSI y EXE reproducibles, auto-update, release.
 
-- [ ] **T6.1** Tareas Gradle `jpackageMsi`/`jpackageExe`: `--name VoxeliteLauncher`, `--icon`, `--input` (jar+libs), `--main-jar`, `--main-class`, `--java-options -Dapp.version=...`, `--type` parametrizable.
+- [x] (2026-12-19) **T6.1** Tareas Gradle `jpackageMsi`/`jpackageExe`: `--name VoxeliteLauncher`, `--icon`, `--input` (jar+libs), `--main-jar`, `--main-class`, `--java-options -Dapp.version=...`, `--type` parametrizable. **Hecho**: las tareas ya existían desde T0.3/T0.4 (batch 3 #36 las endureció: idempotencia con `forceDelete`, rename post-build a la convención electron-builder X4). Auditado 2026-12-19: todos los flags del texto están (`--name`, `--icon` ABSOLUTO vía rootDir, `--input` app.jar+deps, `--main-jar app.jar`, `--main-class`, `--java-options -Dapp.version`, `--type` parametrizable vía `runJpackage(type)`; jpackage.exe del toolchain 21.0.11 — el interno como módulo no es estable por release; `--runtime-image` del jlink). Verificado local: `gradlew jpackageMsi` BUILD SUCCESSFUL en 35s (WiX 3.14 en `Program Files`, fuera del PATH del shell → export manual), artefacto `VoxeliteLauncher-win-x64.msi` (115 MB) renombrado según X4.
 - [ ] **T6.2** Runtime jlink depurado (solo modules usados; sin JavaFX `web/swt`), verificado en app-image.
 - [ ] **T6.3** **MSI specifics**: `upgrade-code` fijo + `upgrade-version` bump por release, `--win-install-dir-choice`/scope según D-2, desktop shortcut, `run-after-finish` (equivalente `runAfterFinish:true` del NSIS).
 - [ ] **T6.4** **EXE specifics**: app-image en `exe` installer, mismas properties de upgrade.
