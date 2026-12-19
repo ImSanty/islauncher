@@ -3,14 +3,18 @@ package dev.voxelite.launcher.ui;
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
+import javafx.scene.control.ScrollPane;
 import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 
 /**
  * Popup del launcher (T4.4, `popup.js`): title/content/options con OK;
  * `color` 'red'/'var(--color)'; `background:false` → overlay transparente;
- * `exit:true` → OK cierra el app (gate de splash).
+ * `exit:true` → OK cierra el app (gate de splash). T5.5: visual 1:1 del
+ * `.popup` original (tab glass 24px, title uppercase con underline, content
+ * scrolleable, botón verde con glow; gradientes/blur = aproximación).
  */
 public final class Popup {
 
@@ -26,6 +30,7 @@ public final class Popup {
 
     public static Popup create() {
         Popup p = new Popup();
+        p.overlay.getStyleClass().add("popup");
         p.overlay.setMaxSize(Double.MAX_VALUE, Double.MAX_VALUE);
         p.overlay.setAlignment(Pos.CENTER);
         p.overlay.setVisible(false);
@@ -35,15 +40,20 @@ public final class Popup {
         p.titleLabel.getStyleClass().add("popup-title");
         p.contentLabel.getStyleClass().add("popup-content");
         p.contentLabel.setWrapText(true);
-        p.contentLabel.setMaxWidth(420);
-        p.okButton.getStyleClass().add("popup-ok");
+        p.okButton.getStyleClass().add("popup-button");
         p.okButton.setMaxWidth(Double.MAX_VALUE);
         p.optionsRow.getStyleClass().add("popup-options");
         p.optionsRow.getChildren().add(p.okButton);
 
-        VBox tab = new VBox(10, p.titleLabel, p.contentLabel, p.optionsRow);
+        // .popup-content del original es overflow auto → ScrollPane con
+        // scrollbar fina (popup-scroll); crece hasta el max-height 520 del tab.
+        ScrollPane scroll = new ScrollPane(p.contentLabel);
+        scroll.setFitToWidth(true);
+        scroll.getStyleClass().add("popup-scroll");
+        VBox.setVgrow(scroll, Priority.ALWAYS);
+
+        VBox tab = new VBox(16, p.titleLabel, scroll, p.optionsRow);
         tab.getStyleClass().add("popup-tab");
-        tab.setMaxWidth(460);
         p.overlay.getChildren().add(tab);
 
         p.okButton.setOnAction(e -> {
@@ -67,9 +77,12 @@ public final class Popup {
     /** `openPopup(titulo, contenido, color, background, options, exit)`. */
     public void open(String title, String content, String color, boolean background,
         boolean options, boolean exit) {
-        String css = "red".equals(color) ? "#e21212" : ("var(--color)".equals(color) ? "#f5f5f5" : "#e21212");
-        titleLabel.setText(title == null ? "" : title);
-        titleLabel.setStyle("-fx-text-fill: " + css + ";");
+        // El original tiñe SOLO .popup-content (info.color, default #e21212);
+        // .popup-title hereda el var(--color) del body. El text-transform:
+        // uppercase del CSS original va en código (JavaFX no lo tiene).
+        String css = "red".equals(color) ? "#e21212"
+            : ("var(--color)".equals(color) ? Theme.paint("color").toString() : "#e21212");
+        titleLabel.setText(title == null ? "" : title.toUpperCase());
         contentLabel.setText(htmlToText(content));
         contentLabel.setStyle("-fx-text-fill: " + css + ";");
         // V1 (PLAN-REPARACION batch 0): un popup transparente SIN botones no
