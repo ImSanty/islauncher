@@ -175,11 +175,16 @@ tasks.register('jlinkRuntime') {
         // fuera (sin uso); javafx.web se queda (LoginPanel WebView), java.desktop
         // (Desktop.browse fallback en AppShell/Microsoft + AWT del harness e2e),
         // jdk.management (SettingsPanel: java.lang.management para RAM info).
+        // BUG fix 2026-12-19 (prueba de instalación del usuario): jdk.crypto.ec
+        // es OBLIGATORIO — sin él el runtime jlink no tiene SunEC provider y
+        // TODO TLS falla (SSLHandshakeException handshake_failure en config
+        // remoto y en el check de update; dev no lo sufre porque usa el JDK
+        // completo). Verificado con TlsProbe: fallo antes, HTTP 200 después.
         execTool([
             javaLauncher.get().executablePath.asFile.absolutePath,
             '-m', 'jdk.jlink/jdk.tools.jlink.internal.Main',
             '--module-path', modulePath,
-            '--add-modules', 'javafx.controls,javafx.graphics,javafx.web,java.net.http,java.xml,java.logging,java.desktop,jdk.management',
+            '--add-modules', 'javafx.controls,javafx.graphics,javafx.web,java.net.http,java.xml,java.logging,java.desktop,jdk.management,jdk.crypto.ec',
             '--strip-debug',
             '--no-man-pages',
             '--no-header-files',
