@@ -17,6 +17,18 @@ Procedimiento de release:
    `app.version` (`-Dapp.version` que inyecta jpackage) y, si hay versión
    mayor con asset `.msi`, descarga e instala (`msiexec /passive`).
 
+## [1.0.1] - 2026-12-19
+
+- Fix runtime TLS: `jdk.crypto.ec` en el runtime jlink (sin él TODO TLS
+  fallaba en el runtime instalado — popup de conexión y update silencioso).
+- Vendor/publisher `SantiAgüero` en version info + firma Authenticode
+  autofirmada (antes salía "Unknown").
+- Carpeta del menú inicio nombrada (`--win-menu-group`): antes "Unknown".
+- Splash usa `icon.png` (logo viejo eliminado del repo).
+- Hardening Fase 7: suite core 137 tests, smoke TestFX headless, handler de
+  excepciones no capturadas, poll de news cancelable, log-file diario en
+  `%APPDATA%/voxelite-launcher/logs`.
+
 ## [1.0.0] - 2026-12-19
 
 - Primera release del port: Java 21 + JavaFX 21, jpackage MSI/EXE
