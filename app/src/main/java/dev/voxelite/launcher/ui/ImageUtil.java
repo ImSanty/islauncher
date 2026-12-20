@@ -28,11 +28,38 @@ public final class ImageUtil {
         return new Image(ImageUtil.class.getResource(path).toExternalForm());
     }
 
+    // T3.4 (PLAN-OPTIMIZACION): las imágenes chicas estáticas (steve default,
+    // icon) se cachean — antes se re-decodeaban en cada llamada (home, status,
+    // cuentas). Image es inmutable tras el load y seguro de compartir entre
+    // ImageViews; la init está sincronizada (doble-check) para no duplicar.
+    private static Image defaultHead;
+    private static Image defaultIcon;
+
     public static Image defaultHead() {
-        return resource("/images/default/steve.png");
+        Image img = defaultHead;
+        if (img == null) {
+            synchronized (ImageUtil.class) {
+                img = defaultHead;
+                if (img == null) {
+                    img = resource("/images/default/steve.png");
+                    defaultHead = img;
+                }
+            }
+        }
+        return img;
     }
 
     public static Image defaultIcon() {
-        return resource("/images/icon.png");
+        Image img = defaultIcon;
+        if (img == null) {
+            synchronized (ImageUtil.class) {
+                img = defaultIcon;
+                if (img == null) {
+                    img = resource("/images/icon.png");
+                    defaultIcon = img;
+                }
+            }
+        }
+        return img;
     }
 }
