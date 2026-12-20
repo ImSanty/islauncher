@@ -17,6 +17,14 @@ Procedimiento de release:
    `app.version` (`-Dapp.version` que inyecta jpackage) y, si hay versión
    mayor con asset `.msi`, descarga e instala (`msiexec /passive`).
 
+## [1.0.3] - 2026-12-19
+
+- El update automático **relanza la versión nueva** tras instalar (paridad con
+  `runAfterFinish:true` del NSIS original): el script desacoplado relanza el
+  exe del launcher solo si `msiexec` terminó con éxito. Flujo completo: abrir
+  el launcher → detecta actualización → descarga e instala → se abre la
+  versión actualizada.
+
 ## [1.0.2] - 2026-12-19
 
 - Fix del update automático: el instalador se lanza **desacoplado** (paridad
