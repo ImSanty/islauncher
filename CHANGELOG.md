@@ -17,6 +17,14 @@ Procedimiento de release:
    `app.version` (`-Dapp.version` que inyecta jpackage) y, si hay versión
    mayor con asset `.msi`, descarga e instala (`msiexec /passive`).
 
+## [1.0.4] - 2026-12-19
+
+- Fix del relanzado post-update: el proceso JVM del app instalado es hijo del
+  stub, así que el relanzado apuntaba al `java.exe` interno (no abría nada).
+  Ahora se relanza el stub (`VoxeliteLauncher.exe`, proceso padre), con
+  fallbacks. El log de msiexec queda persistente (`%TEMP%\voxelite-update.log`)
+  para diagnóstico.
+
 ## [1.0.3] - 2026-12-19
 
 - El update automático **relanza la versión nueva** tras instalar (paridad con
