@@ -248,6 +248,12 @@ def runJpackage = { String type ->
         '--main-class', mainClass,
         '--dest', outDir.absolutePath,
         '--java-options', "-Dapp.version=${project.version}".toString(),
+        // T3.2 (PLAN-OPTIMIZACION): cap de heap para acotar el footprint del
+        // app empaquetado (default = 1/4 de la RAM física, sin tope). El
+        // working set real es bajo (JavaFX + Gson + buffers + consola acotada;
+        // los downloads del launch streamean a disco), así que 512m da margen
+        // de sobra. G1 sigue devolviendo memoria no usada. Medición: V4.1/V4.4.
+        '--java-options', '-Xmx512m',
         // T6.3: --app-version = la version Gradle → el ProductVersion del
         // MSI/EXE sigue el bump de gradle.properties por release (equivalente
         // al version de package.json del original). Con el upgrade-code fijo,
