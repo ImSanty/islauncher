@@ -132,25 +132,27 @@ public final class SplashWindow {
                 if (info != null) {
                     setStatus("Actualizacion disponible!");
                     setBar(0.2);
-                    boolean installed = false;
+                    boolean launched = false;
                     try {
                         UpdateChecker.downloadAndInstall(info.downloadUrl(), (read, total) -> {
                             if (total > 0) {
                                 setBar(0.2 + 0.6 * ((double) read) / total);
                             }
                         });
-                        installed = true;
+                        launched = true;
                     } catch (Exception e) {
                         // C3/X3: fallo de update NO cierra el launcher (contrato
                         // no-fatal del UpdateChecker; el original con electron-
                         // updater seguía arrancando ante fallo de descarga).
-                        // Red inestable / GitHub 403 / msiexec roto → loguear y
+                        // Red inestable / GitHub 403 / descarga rota → loguear y
                         // CONTINUAR el arranque.
                         ctx.launcherLog.error("update: fallo la actualizacion (" + e.getMessage()
                             + ") — se continúa el arranque");
                     }
-                    if (installed) {
-                        // `quitAndInstall` del original: msiexec completó → salir
+                    if (launched) {
+                        // `quitAndInstall` del original: el instalador desacoplado
+                        // ya está lanzado (espera a nuestro PID antes de msiexec —
+                        // bug fix 2026-12-19) → salir YA; no esperar al MSI.
                         setBar(1.0);
                         ctx.runLater(() -> System.exit(0));
                         return;

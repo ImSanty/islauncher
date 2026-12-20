@@ -1,6 +1,5 @@
 package dev.voxelite.launcher.update;
 
-import java.io.IOException;
 import java.io.InputStream;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -9,7 +8,6 @@ import java.net.http.HttpResponse;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
-import java.util.concurrent.TimeUnit;
 import java.util.function.BiConsumer;
 
 import com.google.gson.JsonElement;
@@ -110,8 +108,13 @@ public final class UpdateChecker {
     }
 
     /**
-     * Descarga el MSI con progreso real (bytes leídos, total) y arranca
-     * `msiexec /i /passive` (equivalente al `quitAndInstall` del original).
+     * Descarga el MSI con progreso real (bytes leídos, total) y lanza el
+     * instalador DESACOPLADO (equivalente al `quitAndInstall` del original):
+     * un powershell espera a que este proceso PID termine y recién ahí corre
+     * `msiexec /i /passive` + cleanup. El MSI NO puede correr con la JVM viva:
+     * sostiene locks de sus archivos (app.jar/runtime en %LOCALAPPDATA%) y el
+     * upgrade desinstala la vieja pero falla al instalar la nueva (bug
+     * confirmado en la prueba de update del usuario, 2026-12-19).
      */
     public static void downloadAndInstall(String url, BiConsumer<Long, Long> progress) throws Exception {
         Path dest = Files.createTempFile("voxelite-update", ".msi");
@@ -133,30 +136,28 @@ public final class UpdateChecker {
             }
         }
         Path log = dest.resolveSibling(dest.getFileName() + ".log");
-        // X4: ProcessBuilder directo a msiexec, sin `cmd /c`: el wrapper cmd
-        // re-parsea la línea de comandos en codepage OEM y el `ü` del path de
-        // %TEMP% (SantiAgüero) se corrompía → path roto. Con args separados
-        // Java arma la wide-command-line de CreateProcess sin re-parse.
-        Process process = new ProcessBuilder("msiexec", "/i", dest.toString(),
-            "/passive", "/norestart", "/L*v", log.toString()).start();
-        try {
-            // X4: waitFor con timeout — un msiexec colgado no puede bloquear
-            // el splash para siempre; al expirar se mata y el caller sigue el
-            // arranque (contrato no-fatal del update).
-            if (!process.waitFor(10, TimeUnit.MINUTES)) {
-                process.destroyForcibly();
-                throw new IOException("msiexec timeout tras 10 minutos");
-            }
-        } finally {
-            // X4: cleanup de temporales — antes el .msi y el .log quedaban
-            // para siempre en %TEMP%; el cleanup nunca enmascara el resultado.
-            for (Path temp : new Path[] { dest, log }) {
-                try {
-                    Files.deleteIfExists(temp);
-                } catch (Exception ignored) {
-                    // ej. lock residual tras destroyForcibly; no fatal
-                }
-            }
-        }
+        // BUG fix 2026-12-19 (prueba de update del usuario): el código viejo
+        // corría msiexec EN PROCESO y lo esperaba — la JVM del launcher vivía
+        // con sus archivos locked mientras el upgrade MSI corría → desinstalaba
+        // la versión vieja pero Fallaba al instalar la nueva, y el reintento
+        // manual quedaba bloqueado por "una instancia en segundo plano". El
+        // original quitAndInstall sale primero y lanza el instalador desacoplado.
+        // Flujo nuevo: powershell desacoplado espera a que NUESTRO PID termine
+        // (guarda de 60s por si el exit se demora), corre msiexec y limpia los
+        // temporales; el splash sale apenas lo lanza (System.exit inmediato).
+        // `-Command` (no un .ps1 en disco): los args viajan como wide strings de
+        // CreateProcess → el `ü` del path de %TEMP% (SantiAgüero) no se
+        // re-parsea en codepage OEM (misma razón que X4, sin wrapper cmd).
+        // `-WindowStyle Hidden`: el launcher no tiene consola; sin esto,
+        // powershell parpadea una consola visible durante el update.
+        long pid = ProcessHandle.current().pid();
+        String cmd = "$p=Get-Process -Id " + pid + " -ErrorAction SilentlyContinue;"
+            + "$w=0;while($p -and $w -lt 120){Start-Sleep -Milliseconds 500;$w++;"
+            + "$p=Get-Process -Id " + pid + " -ErrorAction SilentlyContinue};"
+            + "Start-Sleep -Seconds 2;"
+            + "Start-Process msiexec.exe -ArgumentList '/i','" + dest + "','/passive','/norestart','/L*v','"
+            + log + "' -Wait;"
+            + "Remove-Item -Force '" + dest + "','" + log + "' -ErrorAction SilentlyContinue";
+        new ProcessBuilder("powershell.exe", "-NoProfile", "-WindowStyle", "Hidden", "-Command", cmd).start();
     }
 }
