@@ -537,8 +537,12 @@ public final class HomePanel implements Panel {
     private List<InstanceEntry> instancesCached() {
         List<InstanceEntry> cached = cachedInstances;
         if (cached == null) {
-            cached = instancesCached();
-            cachedInstances = cached;
+            cached = ctx.remote.getInstanceList();
+            // un fetch vacío (fallo de red transitorio) NO se cachea: la
+            // próxima llamada reintenta en vez de envenenar la sesión.
+            if (!cached.isEmpty()) {
+                cachedInstances = cached;
+            }
         }
         return cached;
     }

@@ -17,6 +17,13 @@ Procedimiento de release:
    `app.version` (`-Dapp.version` que inyecta jpackage) y, si hay versión
    mayor con asset `.msi`, descarga e instala (`msiexec /passive`).
 
+## [1.0.7] - 2026-12-20
+
+- Fix: el cache de la lista de instancias se llamaba a sí mismo
+  (`StackOverflowError`) → las instancias no cargaban. Ahora el helper usa el
+  fetch real de red y un fetch vacío no se cachea (un fallo transitorio ya no
+  envenena la sesión).
+
 ## [1.0.6] - 2026-12-20
 
 - Fix: el popup de instancias ya no espera la red — la lista se cachea (se
