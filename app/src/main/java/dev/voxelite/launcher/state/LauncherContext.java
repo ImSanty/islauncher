@@ -60,12 +60,15 @@ public final class LauncherContext {
         this.db = database;
         // Batch 3 #37: pool acotado nombrado — newCachedThreadPool creaba un
         // thread ilimitado por ráfaga de tareas (poll de status + news +
-        // skins + writes .vdb podían disparar decenas a la vez). Ahora fixed
-        // 16: las tareas extra encolan y esperan turno (son cortas; el launch
-        // completo es UNA tarea). Threads con contador ("launcher-worker-N"),
-        // distinguibles en un thread dump; el scheduler ya estaba acotado (2)
-        // y solo se le mejora el nombre.
-        workers = Executors.newFixedThreadPool(16, namedDaemonFactory("launcher-worker"));
+        // skins + writes .vdb podían disparar decenas a la vez). T3.1
+        // (PLAN-OPTIMIZACION): fixed 16 → 8 — el launch consume ~6 (1 tarea de
+        // launch + download_multi=5 descargas paralelas) y el resto son tareas
+        // cortas (poll status/news/skins); 8 cubre la concurrencia real con
+        // menos stacks reservadas. Las tareas extra encolan y esperan turno.
+        // Threads con contador ("launcher-worker-N"), distinguibles en un
+        // thread dump; el scheduler ya estaba acotado (2) y solo se le mejora
+        // el nombre.
+        workers = Executors.newFixedThreadPool(8, namedDaemonFactory("launcher-worker"));
         scheduler = Executors.newScheduledThreadPool(2, namedDaemonFactory("launcher-scheduler"));
 
         // T4.16: todo Logger del launcher (backend) entra también al buffer de
