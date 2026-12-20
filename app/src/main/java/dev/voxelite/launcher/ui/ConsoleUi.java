@@ -3,10 +3,10 @@ package dev.voxelite.launcher.ui;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.util.ArrayDeque;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
  * Buffer de consola compartido (T4.9, T4.7): la UI (`ConsoleWindow`) se
@@ -19,23 +19,27 @@ import java.util.concurrent.CopyOnWriteArrayList;
  * sincronización: entradas perdidas/corruptas) y los hooks a volatile con
  * snapshot local (el check-then-act contra clearHooks() podía leer null en
  * la segunda lectura → NPE).
+ *
+ * T2.1 (PLAN-OPTIMIZACION): el buffer era un CopyOnWriteArrayList ILIMITADO —
+ * cada append copiaba el array entero (O(n) por línea de log; una sesión de
+ * juego con miles de líneas de stdout era O(n²) y además sin tope de RAM).
+ * Ahora: ArrayDeque acotado a {@link #MAX_ENTRIES} (se descartan las más
+ * viejas) bajo un lock dedicado, y cada entrada lleva un `seq` monotónico
+ * para que {@code ConsoleWindow} distinga las nuevas tras un trim (el índice
+ * ya no sirve porque el head se mueve).
  */
 public final class ConsoleUi {
 
-    public record LogEntry(long timestamp, String level, String source, String message) {
+    /** Tope del buffer (T2.1): entradas más viejas se descartan. */
+    static final int MAX_ENTRIES = 5000;
+
+    /** `seq` monotónico: identifica entradas tras el trim del buffer. */
+    public record LogEntry(long seq, long timestamp, String level, String source, String message) {
     }
 
-    /** `stateColors` de `console.js` con los colores del original. */
-    public static final Map<String, String> PHASE_COLORS = Map.of(
-        "idle", "#99a0c3",
-        "preparing", "#ffd65f",
-        "download", "#9bf0ff",
-        "verifying", "#9bf0ff",
-        "running", "#48f2b3",
-        "closed", "#c4c9ff",
-        "error", "#ff7b7b");
+    private final ArrayDeque<LogEntry> entries = new ArrayDeque<>();
+    private long seqCounter;
 
-    private final List<LogEntry> entries = new CopyOnWriteArrayList<>();
     // C6: mutado desde workers vía state(), leído desde FX — los consumers
     // usan claves fijas (instance/version/account), el orden no importa.
     private final Map<String, String> meta = new ConcurrentHashMap<>();
@@ -51,7 +55,12 @@ public final class ConsoleUi {
         if (message == null || message.isEmpty()) {
             return;
         }
-        entries.add(new LogEntry(System.currentTimeMillis(), level, source, message));
+        synchronized (entries) {
+            entries.addLast(new LogEntry(++seqCounter, System.currentTimeMillis(), level, source, message));
+            while (entries.size() > MAX_ENTRIES) {
+                entries.pollFirst(); // T2.1: trim O(1) del head
+            }
+        }
         // C6: snapshot local — clearHooks() entre las dos lecturas daba NPE.
         Runnable hook = logHook;
         if (hook != null) {
@@ -63,7 +72,7 @@ public final class ConsoleUi {
         if (phase != null && !phase.isEmpty()) {
             this.phase = phase;
         }
-        if (label != null) {
+        if (label != null && !label.isEmpty()) {
             this.label = label;
         }
         if (metaPatch != null) {
@@ -80,7 +89,9 @@ public final class ConsoleUi {
     }
 
     public void clear() {
-        entries.clear();
+        synchronized (entries) {
+            entries.clear();
+        }
         Runnable hook = clearHook; // C6: snapshot local
         if (hook != null) {
             hook.run();
@@ -99,8 +110,11 @@ public final class ConsoleUi {
         clearHook = null;
     }
 
+    /** Snapshot del buffer (thread-safe). {@code ConsoleWindow} lo drena. */
     public List<LogEntry> entries() {
-        return entries;
+        synchronized (entries) {
+            return List.copyOf(entries);
+        }
     }
 
     public String phase() {
@@ -126,16 +140,28 @@ public final class ConsoleUi {
     /** `copy`: `[hh:mm:ss] (source) mensaje` unido, sin líneas vacías. */
     public String copyText() {
         StringBuilder sb = new StringBuilder();
-        for (LogEntry e : entries) {
-            sb.append(formatTime(e.timestamp())).append(" (").append(e.source()).append(") ")
-                .append(e.message()).append("\n");
+        synchronized (entries) {
+            for (LogEntry e : entries) {
+                sb.append(formatTime(e.timestamp())).append(" (").append(e.source()).append(") ")
+                    .append(e.message()).append("\n");
+            }
         }
         return sb.toString();
     }
 
     /** es-AR 2 dígitos (`console.js` `formatTime`). */
     public static String formatTime(long timestamp) {
-        LocalDateTime t = LocalDateTime.ofInstant(Instant.ofEpochMilli(timestamp), ZoneId.systemDefault());
-        return String.format("%02d:%02d:%02d", t.getHour(), t.getMinute(), t.getSecond());
+        LocalDateTime ldt = LocalDateTime.ofInstant(Instant.ofEpochMilli(timestamp), ZoneId.systemDefault());
+        return String.format("%02d:%02d:%02d", ldt.getHour(), ldt.getMinute(), ldt.getSecond());
     }
+
+    /** Colores por estado (T4.15). */
+    public static final Map<String, String> PHASE_COLORS = Map.of(
+        "idle", "#99a0c3",
+        "preparing", "#ffd65f",
+        "download", "#9bf0ff",
+        "verifying", "#9bf0ff",
+        "running", "#48f2b3",
+        "closed", "#c4c9ff",
+        "error", "#ff7b7b");
 }

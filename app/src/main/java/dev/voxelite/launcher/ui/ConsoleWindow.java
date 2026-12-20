@@ -3,6 +3,7 @@ package dev.voxelite.launcher.ui;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -71,7 +72,12 @@ public final class ConsoleWindow {
     private final Map<String, CheckBox> levelChecks = new HashMap<>();
     private final Map<String, Integer> counts = new HashMap<>();
     private volatile String filterText = "";
-    private int lastSeen = 0;
+    // T2.1: el buffer se trima (ArrayDeque acotado) → el índice ya no sirve;
+    // se drena por `seq` monotónico. T2.2: syncLog se coalesce (una sola
+    // pasada FX por ráfaga de logs, no una por línea).
+    private long lastSeenSeq;
+    private final java.util.concurrent.atomic.AtomicBoolean syncQueued =
+        new java.util.concurrent.atomic.AtomicBoolean();
 
     public ConsoleWindow(dev.voxelite.launcher.state.LauncherContext ctx) {
         this.shim = new LauncherContextShim(ctx);
@@ -323,37 +329,79 @@ public final class ConsoleWindow {
         counts.clear();
         List<ConsoleUi.LogEntry> entries = shim.ctx.consoleUi.entries();
         logBox.getChildren().clear();
+        List<ConsoleUi.LogEntry> passing = new ArrayList<>();
+        long maxSeq = 0;
         for (ConsoleUi.LogEntry entry : entries) {
             counts.merge(entry.level(), 1, Integer::sum);
+            if (entry.seq() > maxSeq) {
+                maxSeq = entry.seq();
+            }
             if (passes(entry)) {
-                addLine(entry);
+                passing.add(entry);
             }
         }
-        lastSeen = entries.size();
+        lastSeenSeq = maxSeq;
+        appendLines(passing);
         updateCounts();
         scroll.setVvalue(1.0);
     }
 
+    /**
+     * T2.2: syncLog se coalesce — una sola pasada FX por ráfaga de logs (antes
+     * era una runLater POR línea). El CAS asegura que mientras hay un drain
+     * encolado, los logs nuevos no encolan más; al correr el drain se re-arma
+     * la bandera, así que lo llegado durante el drain se drena en la pasada
+     * siguiente (idempotente por `seq`).
+     */
     private void syncLog() {
+        if (!syncQueued.compareAndSet(false, true)) {
+            return;
+        }
         shim.ctx.runLater(() -> {
-            List<ConsoleUi.LogEntry> entries = shim.ctx.consoleUi.entries();
-            for (int i = lastSeen; i < entries.size(); i++) {
-                ConsoleUi.LogEntry entry = entries.get(i);
-                counts.merge(entry.level(), 1, Integer::sum);
-                if (passes(entry)) {
-                    addLine(entry);
-                }
-            }
-            lastSeen = entries.size();
-            updateCounts();
-            scroll.setVvalue(1.0);
+            syncQueued.set(false);
+            drainLog();
         });
+    }
+
+    private void drainLog() {
+        List<ConsoleUi.LogEntry> entries = shim.ctx.consoleUi.entries();
+        List<ConsoleUi.LogEntry> passing = new ArrayList<>();
+        for (ConsoleUi.LogEntry entry : entries) {
+            if (entry.seq() <= lastSeenSeq) {
+                continue;
+            }
+            counts.merge(entry.level(), 1, Integer::sum);
+            if (passes(entry)) {
+                passing.add(entry);
+            }
+            lastSeenSeq = entry.seq();
+        }
+        if (passing.isEmpty()) {
+            return;
+        }
+        appendLines(passing);
+        updateCounts();
+        scroll.setVvalue(1.0);
+    }
+
+    /**
+     * T2.2: la animación logReveal (220 ms por línea) solo se aplica en
+     * ráfagas chicas (≤ {@link #REVEAL_BATCH}); en append masivo (stdout del
+     * juego) se agregan sin animar — evita el churn de timelines FX.
+     */
+    private static final int REVEAL_BATCH = 20;
+
+    private void appendLines(List<ConsoleUi.LogEntry> passing) {
+        boolean animate = passing.size() <= REVEAL_BATCH;
+        for (ConsoleUi.LogEntry entry : passing) {
+            addLine(entry, animate);
+        }
     }
 
     /** .log-line del original: grid time(90px) + source(110px uppercase) +
      *  message; el color del nivel va SOLO al message (log-error/warn/stdout/
      *  status del original). El formatTime con ms es del port (T4.15). */
-    private void addLine(ConsoleUi.LogEntry entry) {
+    private void addLine(ConsoleUi.LogEntry entry, boolean animate) {
         Label time = new Label(formatTimeMs(entry.timestamp()));
         time.getStyleClass().add("console-time");
         Label source = new Label(entry.source().toUpperCase()); /* text-transform */
@@ -368,14 +416,16 @@ public final class ConsoleWindow {
         line.setAlignment(Pos.TOP_LEFT);
         HBox.setHgrow(message, Priority.ALWAYS);
         logBox.getChildren().add(line);
-        Motion.reveal(line); /* logReveal 220ms del original */
+        if (animate) {
+            Motion.reveal(line); /* logReveal 220ms del original */
+        }
     }
 
     private void syncClear() {
         shim.ctx.runLater(() -> {
             logBox.getChildren().clear();
             counts.clear();
-            lastSeen = 0;
+            lastSeenSeq = 0;
             updateCounts();
         });
     }
