@@ -34,5 +34,6 @@ e2e-shots/
 
 # Docs de desarrollo (locales, fuera del repo publico)
 PLAN.md
+PLAN-OPTIMIZACION.md
 CLAUDE.md
 docs/wiki.md
