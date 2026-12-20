@@ -31,3 +31,9 @@ logs/
 
 # Screenshots del orquestador E2E (tools/e2e.sh → tools/shotwin.ps1)
 e2e-shots/
+
+# Docs de desarrollo (locales, fuera del repo publico)
+PLAN.md
+PLAN-REPARACION.md
+CLAUDE.md
+docs/wiki.md
