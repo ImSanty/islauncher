@@ -17,6 +17,16 @@ Procedimiento de release:
    `app.version` (`-Dapp.version` que inyecta jpackage) y, si hay versión
    mayor con asset `.msi`, descarga e instala (`msiexec /passive`).
 
+## [1.0.2] - 2026-12-19
+
+- Fix del update automático: el instalador se lanza **desacoplado** (paridad
+  con `quitAndInstall` del original). El flujo viejo corría `msiexec` en
+  proceso y lo esperaba — la JVM del launcher vivía con sus archivos locked
+  durante el upgrade MSI, así que desinstalaba la versión vieja pero fallaba
+  al instalar la nueva. Flujo nuevo: powershell desacoplado espera a que el
+  PID del launcher termine y recién ahí corre `msiexec /passive` + cleanup de
+  temporales; el splash sale inmediatamente tras lanzarlo.
+
 ## [1.0.1] - 2026-12-19
 
 - Fix runtime TLS: `jdk.crypto.ec` en el runtime jlink (sin él TODO TLS
