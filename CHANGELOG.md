@@ -17,6 +17,12 @@ Procedimiento de release:
    `app.version` (`-Dapp.version` que inyecta jpackage) y, si hay versión
    mayor con asset `.msi`, descarga e instala (`msiexec /passive`).
 
+## [1.0.6] - 2026-12-20
+
+- Fix: el popup de instancias ya no espera la red — la lista se cachea (se
+  calienta al abrir el home), así que abre instantáneo. También acelera la
+  selección de instancia y el botón JUGAR.
+
 ## [1.0.5] - 2026-12-20
 
 - Optimización de rendimiento (arranque, responsividad y memoria):
