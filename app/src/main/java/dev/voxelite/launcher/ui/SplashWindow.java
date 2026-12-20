@@ -152,7 +152,9 @@ public final class SplashWindow {
                     if (launched) {
                         // `quitAndInstall` del original: el instalador desacoplado
                         // ya está lanzado (espera a nuestro PID antes de msiexec —
-                        // bug fix 2026-12-19) → salir YA; no esperar al MSI.
+                        // bug fix 2026-12-19) → salir YA; no esperar al MSI. El
+                        // script relanza la versión nueva tras el install (pedido
+                        // del usuario 2026-12-19; paridad runAfterFinish).
                         setBar(1.0);
                         ctx.runLater(() -> System.exit(0));
                         return;

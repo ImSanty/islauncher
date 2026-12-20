@@ -111,7 +111,9 @@ public final class UpdateChecker {
      * Descarga el MSI con progreso real (bytes leídos, total) y lanza el
      * instalador DESACOPLADO (equivalente al `quitAndInstall` del original):
      * un powershell espera a que este proceso PID termine y recién ahí corre
-     * `msiexec /i /passive` + cleanup. El MSI NO puede correr con la JVM viva:
+     * `msiexec /i /passive` + cleanup, y relanza la versión nueva si el install
+     * terminó con éxito (paridad `runAfterFinish:true` del NSIS original). El
+     * MSI NO puede correr con la JVM viva:
      * sostiene locks de sus archivos (app.jar/runtime en %LOCALAPPDATA%) y el
      * upgrade desinstala la vieja pero falla al instalar la nueva (bug
      * confirmado en la prueba de update del usuario, 2026-12-19).
@@ -151,12 +153,21 @@ public final class UpdateChecker {
         // `-WindowStyle Hidden`: el launcher no tiene consola; sin esto,
         // powershell parpadea una consola visible durante el update.
         long pid = ProcessHandle.current().pid();
+        // Relanzado tras instalar (pedido del usuario 2026-12-19; paridad con
+        // `runAfterFinish:true` del NSIS original — resuelve la desviación de
+        // T6.3): el MSI instala in-place en el directorio per-user fijo, así
+        // que el exe a relanzar es el MISMO path del proceso actual; fallback
+        // al directorio per-user default. Solo si msiexec terminó con éxito
+        // (exit 0) — un install fallido no relanza algo roto.
+        String exe = ProcessHandle.current().info().command()
+            .orElse(System.getenv("LOCALAPPDATA") + "\\VoxeliteLauncher\\VoxeliteLauncher.exe");
         String cmd = "$p=Get-Process -Id " + pid + " -ErrorAction SilentlyContinue;"
             + "$w=0;while($p -and $w -lt 120){Start-Sleep -Milliseconds 500;$w++;"
             + "$p=Get-Process -Id " + pid + " -ErrorAction SilentlyContinue};"
             + "Start-Sleep -Seconds 2;"
-            + "Start-Process msiexec.exe -ArgumentList '/i','" + dest + "','/passive','/norestart','/L*v','"
-            + log + "' -Wait;"
+            + "$r=Start-Process msiexec.exe -ArgumentList '/i','" + dest + "','/passive','/norestart','/L*v','"
+            + log + "' -PassThru -Wait;"
+            + "if($r.ExitCode -eq 0){Start-Process '" + exe + "';}"
             + "Remove-Item -Force '" + dest + "','" + log + "' -ErrorAction SilentlyContinue";
         new ProcessBuilder("powershell.exe", "-NoProfile", "-WindowStyle", "Hidden", "-Command", cmd).start();
     }
