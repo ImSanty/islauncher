@@ -676,7 +676,14 @@ public final class AppShell {
 
     // ---------------------------------------------------------------- startLauncher
 
-    /** `startLauncher()` de `launcher.js`. */
+    /**
+     * `startLauncher()` de `launcher.js` — T1.5 (PLAN-OPTIMIZACION): el panel
+     * home se muestra YA con los datos cacheados de las cuentas (sin esperar
+     * red); el refresh de tokens corre en background y actualiza las filas en
+     * su lugar. Rompe la paridad serie del original (antes: N round-trips antes
+     * de mostrar home) por arranque optimista — el refresh sigue ocurriendo,
+     * solo no bloquea el panel.
+     */
     public void startLauncher() {
         List<JsonObject> accounts;
         JsonObject configClient;
@@ -688,158 +695,219 @@ public final class AppShell {
             ctx.runLater(() -> changePanel("login"));
             return;
         }
-        Integer accountSelected = intOrNull(configClient, "account_selected");
-        e2eMarker("sl-start accounts=" + accounts.size() + " selected=" + accountSelected);
+        e2eMarker("sl-start accounts=" + accounts.size());
 
-        if (!accounts.isEmpty()) {
-            LauncherConfig config = ctx.config;
-            // C2 (PLAN-REPARACION batch 0): cuentas corruptas (ID/meta.type
-            // missing, null o no textuales) ya no matan el flow con una
-            // excepción sin log; se saltean y al final se muestra un popup de
-            // error con salida (OK) — nunca un dead-end.
-            List<String> skipped = new ArrayList<>();
-            for (JsonObject account : accounts) {
-                Integer idElement = intOrNull(account, "ID");
-                if (idElement == null) {
-                    ctx.launcherLog.error("startLauncher: cuenta sin ID válido; se omite");
-                    skipped.add("una cuenta sin ID válido");
-                    continue;
-                }
-                int accountId = idElement;
-                if (account.has("error") && !account.get("error").isJsonNull()) {
-                    try {
-                        ctx.db.deleteData("accounts", accountId);
-                    } catch (IOException e) {
-                        ctx.launcherLog.error("deleteData: " + e.getMessage());
-                    }
-                    continue;
-                }
-                JsonElement metaEl = account.get("meta");
-                JsonObject meta = metaEl instanceof JsonObject m ? m : null;
-                String type = strSafe(meta, "type");
-                if (type == null) {
-                    ctx.launcherLog.error("startLauncher: la cuenta ID " + accountId
-                        + " no tiene meta.type válido; se omite");
-                    skipped.add("la cuenta ID " + accountId + " sin meta.type válido");
-                    continue;
-                }
-                Boolean online = boolOrNull(meta, "online");
-                String name = str(account, "name");
-
-                popupOpen("Iniciando sesión",
-                    "Cargardo datos de la cuenta: " + type + " | Username: " + name,
-                    "var(--color)", false, false, false);
-
-                AuthOutcome outcome = null;
-                try {
-                    AuthUser user = LauncherContext.toUser(account);
-                    if ("Xbox".equals(type)) {
-                        ctx.launcherLog.log("Tipo de cuenta: " + type + " | Username: " + name);
-                        outcome = new Microsoft(config.clientId(), Microsoft.DEFAULT_REDIRECT_URI).refresh(user);
-                    } else if ("Mojang".equals(type)) {
-                        ctx.launcherLog.log("Account Type: " + type + " | Username: " + name);
-                        if (online != null && !online) {
-                            outcome = new Mojang().login(name, null);
-                        } else {
-                            outcome = new Mojang().refresh(user);
-                        }
-                    } else {
-                        ctx.launcherLog.error("[Account] " + name + ": Account Type Not Found");
-                        ctx.db.deleteData("accounts", accountId);
-                        if (accountSelected != null && accountSelected == accountId) {
-                            configClient.add("account_selected", com.google.gson.JsonNull.INSTANCE);
-                            ctx.updateConfigClient(configClient);
-                        }
-                        continue;
-                    }
-                } catch (IOException e) {
-                    ctx.launcherLog.error("[Account] " + name + ": " + e.getMessage());
-                    continue;
-                }
-
-                boolean isOfflineLogin = "Mojang".equals(type) && online != null && !online;
-
-                if (!isOfflineLogin && !(outcome instanceof AuthOutcome.Success)) {
-                    try {
-                        ctx.db.deleteData("accounts", accountId);
-                        if (accountSelected != null && accountSelected == accountId) {
-                            configClient.add("account_selected", com.google.gson.JsonNull.INSTANCE);
-                            ctx.updateConfigClient(configClient);
-                        }
-                    } catch (IOException e) {
-                        ctx.launcherLog.error("deleteData: " + e.getMessage());
-                    }
-                    String errMsg = outcome instanceof AuthOutcome.Failure
-                        ? ((AuthOutcome.Failure) outcome).error().message() : "Unknown Error";
-                    ctx.launcherLog.error("[Account] " + name + ": " + errMsg);
-                    continue;
-                }
-
-                if (!(outcome instanceof AuthOutcome.Success)) {
-                    // offline login fallido: no se borra la cuenta (paridad con
-                    // la condición de arriba) pero tampoco se castea a ciegas (C2).
-                    ctx.launcherLog.error("[Account] " + name + ": login offline sin resultado válido");
-                    continue;
-                }
-                JsonObject refreshed = LauncherContext.toJson(((AuthOutcome.Success) outcome).user());
-                refreshed.addProperty("ID", accountId);
-                try {
-                    ctx.db.updateData("accounts", refreshed, accountId);
-                    addAccount(refreshed);
-                    if (accountSelected != null && accountSelected == accountId) {
-                        accountSelect(refreshed);
-                    }
-                } catch (IOException e) {
-                    ctx.launcherLog.error("updateData accounts: " + e.getMessage());
-                }
-            }
-
-            try {
-                accounts = ctx.db.readAllData("accounts");
-                configClient = ctx.readConfigClient();
-            } catch (IOException e) {
-                ctx.launcherLog.error("startLauncher re-read: " + e.getMessage());
-                accounts = List.of();
-            }
-            accountSelected = intOrNull(configClient, "account_selected");
-
-            if (accountSelected == null && !accounts.isEmpty()) {
-                Integer uuid = intOrNull(accounts.get(0), "ID");
-                if (uuid == null) {
-                    ctx.launcherLog.error("startLauncher: la primera cuenta no tiene ID válido; no se preselecciona");
-                    skipped.add("no se pudo preseleccionar cuenta (ID inválido)");
-                } else {
-                    configClient.addProperty("account_selected", uuid);
-                    try {
-                        ctx.updateConfigClient(configClient);
-                    } catch (IOException e) {
-                        ctx.launcherLog.error("updateData: " + e.getMessage());
-                    }
-                    accountSelect(accounts.get(0).get("ID"));
-                    e2eMarker("sl-set uuid=" + uuid);
-                }
-            }
-
-            if (accounts.isEmpty()) {
-                configClient.add("account_selected", com.google.gson.JsonNull.INSTANCE);
-                try {
-                    ctx.updateConfigClient(configClient);
-                } catch (IOException e) {
-                    ctx.launcherLog.error("updateData: " + e.getMessage());
-                }
-                popupClose();
-                changePanel("login");
-                popupSkipped(skipped);
-                return;
-            }
-
-            popupClose();
-            changePanel("home");
-            popupSkipped(skipped);
-        } else {
+        if (accounts.isEmpty()) {
             popupClose();
             changePanel("login");
+            return;
         }
+
+        // T1.5 fase A: render cacheado + selección + home SIN esperar red.
+        // C2: cuentas corruptas (ID/meta.type missing) se saltean + popup de
+        // error con salida; las `error` se borran.
+        List<Integer> validIds = new ArrayList<>();
+        List<String> skipped = new ArrayList<>();
+        for (JsonObject account : accounts) {
+            Integer idElement = intOrNull(account, "ID");
+            if (idElement == null) {
+                ctx.launcherLog.error("startLauncher: cuenta sin ID válido; se omite");
+                skipped.add("una cuenta sin ID válido");
+                continue;
+            }
+            int accountId = idElement;
+            if (account.has("error") && !account.get("error").isJsonNull()) {
+                try {
+                    ctx.db.deleteData("accounts", accountId);
+                } catch (IOException e) {
+                    ctx.launcherLog.error("deleteData: " + e.getMessage());
+                }
+                continue;
+            }
+            JsonElement metaEl = account.get("meta");
+            JsonObject meta = metaEl instanceof JsonObject m ? m : null;
+            if (strSafe(meta, "type") == null) {
+                ctx.launcherLog.error("startLauncher: la cuenta ID " + accountId
+                    + " no tiene meta.type válido; se omite");
+                skipped.add("la cuenta ID " + accountId + " sin meta.type válido");
+                continue;
+            }
+            validIds.add(accountId);
+            addAccount(account); /* render cacheado (nombre/skin; los tokens se refrescan en fase B) */
+        }
+
+        if (validIds.isEmpty()) {
+            popupClose();
+            changePanel("login");
+            popupSkipped(skipped);
+            return;
+        }
+
+        Integer accountSelected = intOrNull(configClient, "account_selected");
+        if (accountSelected == null || !validIds.contains(accountSelected)) {
+            accountSelected = validIds.get(0);
+            configClient.addProperty("account_selected", accountSelected);
+            try {
+                ctx.updateConfigClient(configClient);
+            } catch (IOException e) {
+                ctx.launcherLog.error("updateData: " + e.getMessage());
+            }
+        }
+        accountSelectById(accountSelected);
+        e2eMarker("sl-set uuid=" + accountSelected);
+        popupClose();
+        changePanel("home");
+        popupSkipped(skipped);
+
+        // T1.5 fase B: refresh de tokens en background (no bloquea el panel).
+        refreshAccountsBackground(accounts, validIds, accountSelected);
+    }
+
+    /** Selecciona una cuenta por ID (lee del .vdb; tokens frescos si ya se refrescó). */
+    private void accountSelectById(int id) {
+        try {
+            JsonObject data = ctx.db.readData("accounts", id).orElse(null);
+            if (data != null) {
+                accountSelect(data);
+            }
+        } catch (IOException e) {
+            ctx.launcherLog.error("accountSelect: " + e.getMessage());
+        }
+    }
+
+    /** Actualiza el userData de la fila de una cuenta (tokens frescos; nombre
+     *  y skin no cambian en un refresh, así que no se re-renderiza la fila). */
+    private void updateAccountRowData(int id, JsonObject data) {
+        ctx.runLater(() -> {
+            if (accountsList == null) {
+                return;
+            }
+            for (Node n : accountsList.getChildren()) {
+                if (String.valueOf(id).equals(n.getId())) {
+                    n.setUserData(data);
+                }
+            }
+        });
+    }
+
+    private void removeAccountRow(int id) {
+        ctx.runLater(() -> {
+            if (accountsList == null) {
+                return;
+            }
+            accountsList.getChildren().removeIf(n -> String.valueOf(id).equals(n.getId()));
+        });
+    }
+
+    /**
+     * T1.5 fase B: refresh de cada cuenta válida en background. Éxito → update
+     * del .vdb + userData de la fila. Fallo/tipo inválido → se borra la cuenta,
+     * se quita la fila y, si era la seleccionada, se preselecciona otra (o se
+     * vuelve a login si no queda ninguna).
+     */
+    private void refreshAccountsBackground(List<JsonObject> accounts, List<Integer> validIds, int selectedId) {
+        java.util.concurrent.atomic.AtomicInteger currentSelected =
+            new java.util.concurrent.atomic.AtomicInteger(selectedId);
+        LauncherConfig config = ctx.config;
+        for (JsonObject account : accounts) {
+            Integer idElement = intOrNull(account, "ID");
+            if (idElement == null || !validIds.contains(idElement)) {
+                continue;
+            }
+            int accountId = idElement;
+            JsonElement metaEl = account.get("meta");
+            JsonObject meta = metaEl instanceof JsonObject m ? m : null;
+            String type = strSafe(meta, "type");
+            Boolean online = boolOrNull(meta, "online");
+            String name = str(account, "name");
+
+            AuthOutcome outcome = null;
+            try {
+                AuthUser user = LauncherContext.toUser(account);
+                if ("Xbox".equals(type)) {
+                    ctx.launcherLog.log("Tipo de cuenta: " + type + " | Username: " + name);
+                    outcome = new Microsoft(config.clientId(), Microsoft.DEFAULT_REDIRECT_URI).refresh(user);
+                } else if ("Mojang".equals(type)) {
+                    ctx.launcherLog.log("Account Type: " + type + " | Username: " + name);
+                    if (online != null && !online) {
+                        outcome = new Mojang().login(name, null);
+                    } else {
+                        outcome = new Mojang().refresh(user);
+                    }
+                } else {
+                    ctx.launcherLog.error("[Account] " + name + ": Account Type Not Found");
+                    dropAccount(accountId, currentSelected, validIds);
+                    continue;
+                }
+            } catch (RuntimeException e) {
+                // T1.5: los métodos de auth no tiran checked (devuelven Failure);
+                // el IOException del original venía de las llamadas .vdb (ahora en
+                // dropAccount). catch RuntimeException = red defensiva por cuenta.
+                ctx.launcherLog.error("[Account] " + name + ": " + e.getMessage());
+                continue;
+            }
+
+            boolean isOfflineLogin = "Mojang".equals(type) && online != null && !online;
+            if (!isOfflineLogin && !(outcome instanceof AuthOutcome.Success)) {
+                String errMsg = outcome instanceof AuthOutcome.Failure
+                    ? ((AuthOutcome.Failure) outcome).error().message() : "Unknown Error";
+                ctx.launcherLog.error("[Account] " + name + ": " + errMsg);
+                dropAccount(accountId, currentSelected, validIds);
+                continue;
+            }
+            if (!(outcome instanceof AuthOutcome.Success)) {
+                // offline login fallido: no se borra la cuenta (paridad con la
+                // condición de arriba) pero tampoco se castea a ciegas (C2).
+                ctx.launcherLog.error("[Account] " + name + ": login offline sin resultado válido");
+                continue;
+            }
+            JsonObject refreshed = LauncherContext.toJson(((AuthOutcome.Success) outcome).user());
+            refreshed.addProperty("ID", accountId);
+            try {
+                ctx.db.updateData("accounts", refreshed, accountId);
+                updateAccountRowData(accountId, refreshed);
+            } catch (IOException e) {
+                ctx.launcherLog.error("updateData accounts: " + e.getMessage());
+            }
+        }
+    }
+
+    /** Borra una cuenta inválida: .vdb + fila + reselección si era la activa. */
+    private void dropAccount(int id, java.util.concurrent.atomic.AtomicInteger currentSelected,
+        List<Integer> validIds) {
+        try {
+            ctx.db.deleteData("accounts", id);
+        } catch (IOException e) {
+            ctx.launcherLog.error("deleteData: " + e.getMessage());
+        }
+        removeAccountRow(id);
+        validIds.remove(Integer.valueOf(id));
+        if (currentSelected.get() != id) {
+            return;
+        }
+        if (validIds.isEmpty()) {
+            currentSelected.set(-1);
+            try {
+                JsonObject cc = ctx.readConfigClient();
+                cc.add("account_selected", com.google.gson.JsonNull.INSTANCE);
+                ctx.updateConfigClient(cc);
+            } catch (IOException e) {
+                ctx.launcherLog.error("updateData: " + e.getMessage());
+            }
+            popupClose();
+            changePanel("login");
+            return;
+        }
+        int next = validIds.get(0);
+        currentSelected.set(next);
+        try {
+            JsonObject cc = ctx.readConfigClient();
+            cc.addProperty("account_selected", next);
+            ctx.updateConfigClient(cc);
+        } catch (IOException e) {
+            ctx.launcherLog.error("updateData: " + e.getMessage());
+        }
+        accountSelectById(next);
     }
 
     private static Boolean boolOrNull(JsonObject obj, String key) {
