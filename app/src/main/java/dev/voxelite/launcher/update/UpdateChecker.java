@@ -111,9 +111,10 @@ public final class UpdateChecker {
      * Descarga el MSI con progreso real (bytes leídos, total) y lanza el
      * instalador DESACOPLADO (equivalente al `quitAndInstall` del original):
      * un powershell espera a que este proceso PID termine y recién ahí corre
-     * `msiexec /i /passive` + cleanup, y relanza la versión nueva si el install
-     * terminó con éxito (paridad `runAfterFinish:true` del NSIS original). El
-     * MSI NO puede correr con la JVM viva:
+     * `msiexec /i /passive`, y relanza la versión nueva si el install terminó
+     * con éxito (paridad `runAfterFinish:true` del NSIS original); el log de
+     * msiexec es persistente (`%TEMP%\voxelite-update.log`) para diagnóstico.
+     * El MSI NO puede correr con la JVM viva:
      * sostiene locks de sus archivos (app.jar/runtime en %LOCALAPPDATA%) y el
      * upgrade desinstala la vieja pero falla al instalar la nueva (bug
      * confirmado en la prueba de update del usuario, 2026-12-19).
@@ -137,7 +138,10 @@ public final class UpdateChecker {
                 progress.accept(read, total);
             }
         }
-        Path log = dest.resolveSibling(dest.getFileName() + ".log");
+        // Log PERSISTENTE (nombre fijo, se sobreescribe por update): el cleanup
+        // anterior lo borraba al terminar → un fallo de relanzado no se podía
+        // diagnosticar (pasó con el relanzado 2026-12-19). El .msi sí se limpia.
+        Path log = Path.of(System.getenv("TEMP"), "voxelite-update.log");
         // BUG fix 2026-12-19 (prueba de update del usuario): el código viejo
         // corría msiexec EN PROCESO y lo esperaba — la JVM del launcher vivía
         // con sus archivos locked mientras el upgrade MSI corría → desinstalaba
@@ -155,12 +159,32 @@ public final class UpdateChecker {
         long pid = ProcessHandle.current().pid();
         // Relanzado tras instalar (pedido del usuario 2026-12-19; paridad con
         // `runAfterFinish:true` del NSIS original — resuelve la desviación de
-        // T6.3): el MSI instala in-place en el directorio per-user fijo, así
-        // que el exe a relanzar es el MISMO path del proceso actual; fallback
-        // al directorio per-user default. Solo si msiexec terminó con éxito
-        // (exit 0) — un install fallido no relanza algo roto.
-        String exe = ProcessHandle.current().info().command()
-            .orElse(System.getenv("LOCALAPPDATA") + "\\VoxeliteLauncher\\VoxeliteLauncher.exe");
+        // T6.3). FIX 2026-12-19 (prueba del usuario: el relanzado NO ocurrió):
+        // en el app-image instalado el proceso JVM es HIJO del stub — el exe
+        // VoxeliteLauncher.exe spawnea runtime\bin\java.exe como child, así
+        // que command() del proceso actual es el java.exe INTERNO y relanzarlo
+        // sin args no abre nada. El exe correcto es el del proceso PADRE (el
+        // stub); fallback: derivar el stub del path de java.exe (runtime\bin →
+        // raíz del app); fallback: directorio per-user default. Solo se relanza
+        // si msiexec terminó con éxito (exit 0).
+        String exe = null;
+        java.util.Optional<String> parentCmd = ProcessHandle.current().parent()
+            .flatMap(h -> h.info().command());
+        if (parentCmd.isPresent() && parentCmd.get().endsWith("VoxeliteLauncher.exe")) {
+            exe = parentCmd.get();
+        }
+        if (exe == null) {
+            java.util.Optional<String> cmd = ProcessHandle.current().info().command();
+            if (cmd.isPresent()) {
+                Path p = Path.of(cmd.get());
+                if (p.getParent() != null && p.getParent().getParent() != null) {
+                    exe = p.getParent().getParent().resolve("VoxeliteLauncher.exe").toString();
+                }
+            }
+        }
+        if (exe == null) {
+            exe = System.getenv("LOCALAPPDATA") + "\\VoxeliteLauncher\\VoxeliteLauncher.exe";
+        }
         String cmd = "$p=Get-Process -Id " + pid + " -ErrorAction SilentlyContinue;"
             + "$w=0;while($p -and $w -lt 120){Start-Sleep -Milliseconds 500;$w++;"
             + "$p=Get-Process -Id " + pid + " -ErrorAction SilentlyContinue};"
@@ -168,7 +192,7 @@ public final class UpdateChecker {
             + "$r=Start-Process msiexec.exe -ArgumentList '/i','" + dest + "','/passive','/norestart','/L*v','"
             + log + "' -PassThru -Wait;"
             + "if($r.ExitCode -eq 0){Start-Process '" + exe + "';}"
-            + "Remove-Item -Force '" + dest + "','" + log + "' -ErrorAction SilentlyContinue";
+            + "Remove-Item -Force '" + dest + "' -ErrorAction SilentlyContinue";
         new ProcessBuilder("powershell.exe", "-NoProfile", "-WindowStyle", "Hidden", "-Command", cmd).start();
     }
 }
