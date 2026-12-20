@@ -49,17 +49,20 @@ public final class Fonts {
     }
 
     /**
-     * Carga ambas fuentes de iconos (idempotente). Lo llama
+     * Carga las fuentes de iconos (idempotente). Lo llama
      * {@code LauncherApp.start()} antes de crear cualquier ventana;
      * {@link #iconLabel(String)} también lo garantiza (para paths que no
      * pasan por start, p.ej. el harness e2e).
      *
-     * <p>T5.9: además carga las fuentes de la consola. El original las
-     * importaba de Google Fonts (Space Grotesk 400/500/600 + JetBrains Mono
-     * 400/500/600, no bundleadas); acá se instanciaron estáticos desde los
-     * variables de google/fonts con {@code fontTools.varLib.instancer} (Java
-     *FX no instancia variables: cada peso es un ttf propio) y las licencias
-     * OFL viajan en {@code resources/fonts/}.
+     * <p>T1.3 (PLAN-OPTIMIZACION): las fuentes de la consola YA NO se cargan
+     * acá — son 6 ttf (~480 KB) que solo se usan en {@code ConsoleWindow} →
+     * carga perezosa vía {@link #loadConsoleFonts()} (arranque más liviano).
+     * El original las importaba de Google Fonts (Space Grotesk 400/500/600 +
+     * JetBrains Mono 400/500/600, no bundleadas); acá se instanciaron
+     * estáticos desde los variables de google/fonts con
+     * {@code fontTools.varLib.instancer} (JavaFX no instancia variables: cada
+     * peso es un ttf propio) y las licencias OFL viajan en
+     * {@code resources/fonts/}.
      */
     public static synchronized void load() {
         if (icons == null) {
@@ -68,15 +71,23 @@ public final class Fonts {
         if (socialIcons == null) {
             socialIcons = loadOrFail("/fonts/SocialIcons.ttf");
         }
-        if (!consoleFonts) {
-            loadOrFail("/fonts/SpaceGrotesk-Regular.ttf");
-            loadOrFail("/fonts/SpaceGrotesk-Medium.ttf");
-            loadOrFail("/fonts/SpaceGrotesk-SemiBold.ttf");
-            loadOrFail("/fonts/JetBrainsMono-Regular.ttf");
-            loadOrFail("/fonts/JetBrainsMono-Medium.ttf");
-            loadOrFail("/fonts/JetBrainsMono-SemiBold.ttf");
-            consoleFonts = true;
+    }
+
+    /**
+     * T1.3: fuentes de la consola (perezosa — la llama {@code ConsoleWindow}
+     * al construirse). Idempotente.
+     */
+    public static synchronized void loadConsoleFonts() {
+        if (consoleFonts) {
+            return;
         }
+        loadOrFail("/fonts/SpaceGrotesk-Regular.ttf");
+        loadOrFail("/fonts/SpaceGrotesk-Medium.ttf");
+        loadOrFail("/fonts/SpaceGrotesk-SemiBold.ttf");
+        loadOrFail("/fonts/JetBrainsMono-Regular.ttf");
+        loadOrFail("/fonts/JetBrainsMono-Medium.ttf");
+        loadOrFail("/fonts/JetBrainsMono-SemiBold.ttf");
+        consoleFonts = true;
     }
 
     private static Font loadOrFail(String resource) {

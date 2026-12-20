@@ -112,6 +112,9 @@ public final class ConsoleWindow {
     }
 
     private Stage build() {
+        // T1.3: las fuentes de la consola se cargan acá (perezosa) — el
+        // arranque ya no paga los 6 ttf (~480 KB) si la consola no se abre.
+        Fonts.loadConsoleFonts();
         Stage window = new Stage();
         /* T5.12: el original titula la ventana "Voxelite Console"
            (console.html <title>); además desambigua la captura frente a la
