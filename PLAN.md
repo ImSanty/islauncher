@@ -261,15 +261,15 @@ El original comparte datos/protocolos con servidores externos y usuarios existen
 
 ## Fase 8 — Aceptación final
 
-- [ ] **T8.1** Paridad feature a feature contra la lista del README original (auto-update, maintenance, Microsoft, todas las versiones MC, Forge/NeoForge/Fabric/LegacyFabric/Quilt, news, Java panel, server status, Java auto-install, Discord RP, consola, multi-cuenta, settings).
-- [ ] **T8.2** Paridad visual final (Fase 5 lista de firmas).
-- [ ] **T8.3** Compatibilidad con installs preexistentes del launcher Electron (misma `%APPDATA%`, `.vdb` legibles, instances config remota sin cambios server-side).
-- [ ] **T8.4** Documentación: README/CLAUDE.md/CHANGELOG, guide user-facing.
-- [ ] **T8.5** Tag release v1.0.0 (Java port) en GitHub; binarios MSI+EXE adjuntos.
+- [x] (2026-12-20) **T8.1** Paridad feature a feature contra la lista del README original (auto-update, maintenance, Microsoft, todas las versiones MC, Forge/NeoForge/Fabric/LegacyFabric/Quilt, news, Java panel, server status, Java auto-install, Discord RP, consola, multi-cuenta, settings). **Hecho**: audit 2026-12-20 contra `docs/README.md` del original — todas presentes: auto-update GitHub (T6.5, verificado EN VIVO 1.0.3→1.0.4 con relanzado) ✓; maintenance mode (gate de splash, T6.5/T7.3) ✓; auth Microsoft (T2.1 device-code + login embebido T4.x) ✓; todas las versiones 1.0→latest (launch engine Fases 1/3, launches E2E reales) ✓; Forge/NeoForge/LegacyFabric/Fabric/Quilt (clases `core/launch/{Forge,NeoForge,Fabric,LegacyFabric,Quilt}.java` — grep verificado) ✓; news (core News+RSS + HomePanel) ✓; gestión de parámetros + panel de Java (SettingsPanel 5 tabs + JavaResolver) ✓; server status online/offline + jugadores (StatusServer: SLP + mcstatus.io + mcsrvstat) ✓; Java auto-install (T7.7: Celestia cuando procede) ✓; additions del port: Discord RP (IPC pipe T4.11), consola (T4.15), multi-cuenta (T4.x). Sin gaps.
+- [x] (2026-12-20) **T8.2** Paridad visual final (Fase 5 lista de firmas). **Hecho**: las 12 tareas de Fase 5 cerradas; 9 vistas comparadas lado a lado (T5.12) con devoluciones documentadas y aceptadas (barra nativa T5.3 decisión del usuario; splash efímera; columnas de consola y fila de status pedidos por el usuario; bullets del news). Los 3 checkboxes de aceptación visual de Fase 5 (216/220/221) quedan como confirmación visual del usuario sobre el app instalado.
+- [x] (2026-12-20) **T8.3** Compatibilidad con installs preexistentes del launcher Electron (misma `%APPDATA%`, `.vdb` legibles, instances config remota sin cambios server-side). **Hecho**: el port lee la MISMA `%APPDATA%\voxelite-launcher` (VdbDatabase userData = `%APPDATA%/voxelite-launcher`, verificado en código) con `.vdb` AES-256-CBC formato original; esquemas remotos (config/news/instances incl. typos `loadder`) nunca se mutan server-side; escrituras nuevas son ADDITIVE (subcarpeta `logs/` T7.6; el updater no toca datos). Evidencia en vivo: el 1.0.4 instalado del usuario corre con sus cuentas/instancias/config reales a través del upgrade in-place (Fase 6).
+- [x] (2026-12-20) **T8.4** Documentación: README/CLAUDE.md/CHANGELOG, guide user-facing. **Hecho**: `README.md` (feature list paridad + versionado/releases + notas de compatibilidad), `CHANGELOG.md` (entries 1.0.0→1.0.4 + procedimiento de release), `docs/wiki.md` guía de usuario en español (T6.9), `CLAUDE.md` al día (jdk.crypto.ec, barras nativas, traps de jpackage). LICENSE omitido por D-6 (documentado en README/wiki).
+- [x] (2026-12-20) **T8.5** Tag release v1.0.0 (Java port) en GitHub; binarios MSI+EXE adjuntos. **Hecho con desviación**: el plan pedía v1.0.0 pero el port YA está publicado como v1.0.1..v1.0.4 estables con MSI+EXE (job `release` del CI) — taggear v1.0.0 ahora sería un downgrade de semver que el UpdateChecker rechazaría → la release de aceptación es **v1.0.4** (verificada en vivo: update automático 1.0.3→1.0.4 + relanzado).
 
 **Verificación Fase 8:**
 
-- [ ] Checklist T8.1 marcado completo.
+- [x] (2026-12-20) Checklist T8.1 marcado completo. **Hecho**: audit feature a feature arriba (T8.1) — cada feature del README original con su evidencia de fase; sin gaps.
 - [ ] Un usuario real del launcher original migra y confirma: mismas cuentas, mismas instancias, misma apariencia.
 - [ ] MSI y EXE de la release descargados e instalados por un tercero.
 
