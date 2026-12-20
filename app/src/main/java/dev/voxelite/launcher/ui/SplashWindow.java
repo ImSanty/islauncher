@@ -117,70 +117,98 @@ public final class SplashWindow {
 
     private void runFlow() {
         try {
-            Thread.sleep(100);
             setStatus("Buscando actualizaciones...");
-            Thread.sleep(500);
             setBar(0.1);
 
-            // original: `app.isPackaged` guard → en dev manda
-            // `update-not-available` sin red; el check nunca cierra el app
+            // T1.1 (PLAN-OPTIMIZACION): update-check y config remota EN PARALELO
+            // (antes eran dos red en serie: ~1 s evitable). El gate de config
+            // (maintenance/conexión) se aplica cuando ambas terminan; el update
+            // tiene prioridad (si hay update, se instala y se sale sin gate).
+            // original: `app.isPackaged` guard → en dev manda `update-not-available`
+            // sin red; el check nunca cierra el app.
             String current = LauncherApp.appVersion();
-            if (UpdateChecker.isDev(current)) {
-                ctx.launcherLog.log("update: dev — check omitido");
-            } else {
-                UpdateChecker.Info info = UpdateChecker.check(current);
-                if (info != null) {
-                    setStatus("Actualizacion disponible!");
-                    setBar(0.2);
-                    boolean launched = false;
-                    try {
-                        UpdateChecker.downloadAndInstall(info.downloadUrl(), (read, total) -> {
-                            if (total > 0) {
-                                setBar(0.2 + 0.6 * ((double) read) / total);
-                            }
-                        });
-                        launched = true;
-                    } catch (Exception e) {
-                        // C3/X3: fallo de update NO cierra el launcher (contrato
-                        // no-fatal del UpdateChecker; el original con electron-
-                        // updater seguía arrancando ante fallo de descarga).
-                        // Red inestable / GitHub 403 / descarga rota → loguear y
-                        // CONTINUAR el arranque.
-                        ctx.launcherLog.error("update: fallo la actualizacion (" + e.getMessage()
-                            + ") — se continúa el arranque");
+            boolean dev = UpdateChecker.isDev(current);
+            java.util.concurrent.atomic.AtomicReference<UpdateChecker.Info> infoRef =
+                new java.util.concurrent.atomic.AtomicReference<>();
+            java.util.concurrent.atomic.AtomicReference<LauncherConfig> configRef =
+                new java.util.concurrent.atomic.AtomicReference<>();
+            java.util.concurrent.atomic.AtomicReference<ConfigException> configErrRef =
+                new java.util.concurrent.atomic.AtomicReference<>();
+            java.util.concurrent.CountDownLatch gate = new java.util.concurrent.CountDownLatch(2);
+            ctx.exec(() -> {
+                try {
+                    if (!dev) {
+                        infoRef.set(UpdateChecker.check(current));
                     }
-                    if (launched) {
-                        // `quitAndInstall` del original: el instalador desacoplado
-                        // ya está lanzado (espera a nuestro PID antes de msiexec —
-                        // bug fix 2026-12-19) → salir YA; no esperar al MSI. El
-                        // script relanza la versión nueva tras el install (pedido
-                        // del usuario 2026-12-19; paridad runAfterFinish).
-                        setBar(1.0);
-                        ctx.runLater(() -> System.exit(0));
-                        return;
-                    }
+                } catch (Exception e) {
+                    // no-fatal: un fallo del check se loguea y se continúa (C3/X3)
+                    ctx.launcherLog.error("update: fallo el check (" + e.getMessage() + ")");
+                } finally {
+                    gate.countDown();
                 }
-                ctx.launcherLog.log("update: no hay actualizaciones disponibles");
-            }
+            });
+            ctx.exec(() -> {
+                try {
+                    configRef.set(ctx.remote.getConfig());
+                } catch (ConfigException e) {
+                    configErrRef.set(e);
+                } finally {
+                    gate.countDown();
+                }
+            });
+            gate.await();
 
-            Thread.sleep(500);
+            UpdateChecker.Info info = infoRef.get();
+            if (info != null) {
+                setStatus("Actualizacion disponible!");
+                setBar(0.2);
+                boolean launched = false;
+                try {
+                    UpdateChecker.downloadAndInstall(info.downloadUrl(), (read, total) -> {
+                        if (total > 0) {
+                            setBar(0.2 + 0.6 * ((double) read) / total);
+                        }
+                    });
+                    launched = true;
+                } catch (Exception e) {
+                    // C3/X3: fallo de update NO cierra el launcher (contrato
+                    // no-fatal del UpdateChecker; el original con electron-
+                    // updater seguía arrancando ante fallo de descarga).
+                    // Red inestable / GitHub 403 / descarga rota → loguear y
+                    // CONTINUAR el arranque.
+                    ctx.launcherLog.error("update: fallo la actualizacion (" + e.getMessage()
+                        + ") — se continúa el arranque");
+                }
+                if (launched) {
+                    // `quitAndInstall` del original: el instalador desacoplado
+                    // ya está lanzado (espera a nuestro PID antes de msiexec —
+                    // bug fix 2026-12-19) → salir YA; no esperar al MSI. El
+                    // script relanza la versión nueva tras el install (pedido
+                    // del usuario 2026-12-19; paridad runAfterFinish).
+                    setBar(1.0);
+                    ctx.runLater(() -> System.exit(0));
+                    return;
+                }
+            }
+            ctx.launcherLog.log(dev ? "update: dev — check omitido"
+                : "update: no hay actualizaciones disponibles");
+
             setBar(0.6);
 
-            LauncherConfig config;
-            try {
-                config = ctx.remote.getConfig();
-            } catch (ConfigException e) {
+            ConfigException configErr = configErrRef.get();
+            if (configErr != null) {
                 // original: `console.error(e)` antes del shutdown — el popup
                 // conserva el literal, pero la causa real (p.ej. HTTP 530 del
                 // servidor) queda visible en la consola de juego (T4.16).
                 ctx.launcherLog.error("config: fallo al obtener la configuracion remota ("
-                    + e.getMessage() + ", codigo: " + e.code() + ")");
+                    + configErr.getMessage() + ", codigo: " + configErr.code() + ")");
                 popupOpen("No se detecto una conexion a internet,<br/>Intente de nuevo mas tarde.",
                     true, true);
                 shutdown();
                 return;
             }
 
+            LauncherConfig config = configRef.get();
             ctx.config = config;
             setBar(1.0);
 
@@ -190,8 +218,10 @@ public final class SplashWindow {
                 return;
             }
 
+            // T1.2: el theatre del arranque baja de 2.1 s (sleeps 100+500+500+1000)
+            // a 400 ms — el ritmo lo marca la red real, no las esperas fijas.
             setStatus("Inciando el launcher");
-            Thread.sleep(1000);
+            Thread.sleep(400);
 
             ctx.runLater(() -> {
                 Stage main = new Stage();
