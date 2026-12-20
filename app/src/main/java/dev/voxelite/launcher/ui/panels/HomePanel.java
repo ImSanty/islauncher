@@ -94,6 +94,14 @@ public final class HomePanel implements Panel {
     private final List<Double> speedSamples = Collections.synchronizedList(new ArrayList<>());
     private final Set<String> downloadLogKeys = Collections.synchronizedSet(new HashSet<>());
 
+    // T2.3: throttle del progreso del launch — la UI se actualiza a ~100 ms
+    // (el estado interno va por evento); un flush final asegura el último valor.
+    private volatile long uiProgress;
+    private volatile long uiSize;
+    private volatile long lastProgressUiMs;
+    private final java.util.concurrent.atomic.AtomicBoolean progressUiQueued =
+        new java.util.concurrent.atomic.AtomicBoolean();
+
     private record DownloadEntry(DownloadFile file, String label) {
     }
 
@@ -857,10 +865,11 @@ public final class HomePanel implements Panel {
                     recordSpeedSample(derivedSpeed);
                     lastSpeedBps = derivedSpeed;
                 }
-                String label = updateLabel();
-                consoleState("download", label);
-                shell.taskbarProgress(progress, size);
-                ctx.runLater(() -> progressBar.setProgress(percent / 100.0));
+                // T2.3: el estado interno se actualiza por evento (barato); la
+                // UI (barra/texto/taskbar/consola) se rate-limieta a ~100 ms.
+                uiProgress = progress;
+                uiSize = size;
+                throttleProgressUi();
             }
 
             @Override
@@ -869,10 +878,9 @@ public final class HomePanel implements Panel {
                 currentPhase = "verify";
                 double percent = size > 0 ? (progress / (double) size) * 100 : 0;
                 lastPercent = percent;
-                String label = updateLabel();
-                consoleState("verifying", label);
-                shell.taskbarProgress(progress, size);
-                ctx.runLater(() -> progressBar.setProgress(percent / 100.0));
+                uiProgress = progress;
+                uiSize = size;
+                throttleProgressUi();
             }
 
             @Override
@@ -1065,6 +1073,35 @@ public final class HomePanel implements Panel {
             "download".equals(currentPhase) ? getEffectiveSpeed() : null, System.currentTimeMillis());
         ctx.runLater(() -> infoStartingText.setText(label));
         return label;
+    }
+
+    /**
+     * T2.3: rate-limit del update de UI del progreso (barra, texto, taskbar,
+     * consola) a ~100 ms. Si pasó el intervalo, flush inmediato; si no, se
+     * encola un flush final (CAS: uno solo en cola) para no perder el último
+     * valor cuando los eventos llegan más rápido que el throttle.
+     */
+    private void throttleProgressUi() {
+        long now = System.currentTimeMillis();
+        if (now - lastProgressUiMs >= 100) {
+            flushProgressUi();
+        } else if (progressUiQueued.compareAndSet(false, true)) {
+            ctx.schedule(() -> {
+                progressUiQueued.set(false);
+                flushProgressUi();
+            }, 100);
+        }
+    }
+
+    private void flushProgressUi() {
+        lastProgressUiMs = System.currentTimeMillis();
+        String label = updateLabel();
+        // currentPhase usa "verify" interno; la consola espera el literal "verifying"
+        String consolePhase = "verify".equals(currentPhase) ? "verifying" : currentPhase;
+        consoleState(consolePhase, label);
+        shell.taskbarProgress(uiProgress, uiSize);
+        double percent = lastPercent;
+        ctx.runLater(() -> progressBar.setProgress(percent / 100.0));
     }
 
     private static String buildDownloadLabel(String phase, double percent, Double speedBps, long timestamp) {
