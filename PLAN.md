@@ -240,7 +240,7 @@ El original comparte datos/protocolos con servidores externos y usuarios existen
 - [ ] `msi` viejo + `msi` nuevo (upgrade code) → upgrade in-place sin desinstalar; datos `%APPDATA%\voxelite-launcher` intactos.
 - [ ] Update desde v1.2.0 → release nuevo se aplica solo (splash "Actualización disponible", install, app nueva).
 - [ ] Uninstall limpio (MSI); shortcuts correctos; iconos en taskbar/explorador.
-- [ ] `dist` reproducido por CI sin intervención manual.
+- [x] (2026-12-19) `dist` reproducido por CI sin intervención manual. **Hecho**: tag `v1.0.1` → el job `release` compiló y publicó el release (stable) con los assets `VoxeliteLauncher-win-x64.msi`/`.exe` (convención X4), verificado vía API de GitHub (release + assets listados); cero intervención manual. El test de update automático queda en el lanzar-app-instalada del usuario (1.0.0 detecta 1.0.1).
 - [ ] App-image (sin instalar) también arranca.
 
 ## Fase 7 — Hardening, tests y performance
