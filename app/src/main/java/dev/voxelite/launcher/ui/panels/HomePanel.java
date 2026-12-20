@@ -83,6 +83,12 @@ public final class HomePanel implements Panel {
     private LauncherContext ctx;
     private AppShell shell;
 
+    // T2.4: cache de la lista de instancias — getInstanceList() era un GET de
+    // red EN CADA llamada (popup de instancias, selección, startGame) → el
+    // popup esperaba la red antes de renderizar. Se cachea (se calienta en
+    // attach); instances.json cambia pocas veces (aceptable staleness).
+    private volatile List<InstanceEntry> cachedInstances;
+
     private boolean keepLauncherVisible;
     private volatile String currentPhase = "preparing";
     private volatile double lastPercent;
@@ -527,6 +533,16 @@ public final class HomePanel implements Panel {
 
     // ---------------------------------------------------------------- instancias
 
+    /** T2.4: lista de instancias cacheada (fetch + cache en el primer uso). */
+    private List<InstanceEntry> instancesCached() {
+        List<InstanceEntry> cached = cachedInstances;
+        if (cached == null) {
+            cached = instancesCached();
+            cachedInstances = cached;
+        }
+        return cached;
+    }
+
     private void instancesSelect() {
         ctx.exec(() -> {
             try {
@@ -536,7 +552,7 @@ public final class HomePanel implements Panel {
                     ? str(ctx.db.readData("accounts", accountSelected).orElse(null), "name")
                     : null;
 
-                List<InstanceEntry> instances = ctx.remote.getInstanceList();
+                List<InstanceEntry> instances = instancesCached();
                 String instanceSelect = str(configClient, "instance_selct");
                 if (instanceSelect == null || find(instances, instanceSelect) == null) {
                     instanceSelect = null;
@@ -615,7 +631,7 @@ public final class HomePanel implements Panel {
                 String accountName = accountSelected != null
                     ? str(ctx.db.readData("accounts", accountSelected).orElse(null), "name")
                     : null;
-                List<InstanceEntry> instances = ctx.remote.getInstanceList();
+                List<InstanceEntry> instances = instancesCached();
 
                 ctx.runLater(() -> {
                     instancesList.getChildren().clear();
@@ -654,7 +670,7 @@ public final class HomePanel implements Panel {
                 ctx.updateConfigClient(configClient);
                 hideInstancePopup();
 
-                List<InstanceEntry> instances = ctx.remote.getInstanceList();
+                List<InstanceEntry> instances = instancesCached();
                 InstanceEntry options = find(instances, name);
                 if (options != null) {
                     shell.setStatusTarget(options.name());
@@ -700,7 +716,7 @@ public final class HomePanel implements Panel {
                 // los logs siempre acumulan en el buffer de ConsoleUi.
                 boolean consoleOn = "window".equals(str(launcherConfig, "consoleMode"));
 
-                List<InstanceEntry> instances = ctx.remote.getInstanceList();
+                List<InstanceEntry> instances = instancesCached();
                 Integer accountSelected = intOrNull(configClient, "account_selected");
                 JsonObject authenticatorData = accountSelected != null
                     ? ctx.db.readData("accounts", accountSelected).orElse(null)
