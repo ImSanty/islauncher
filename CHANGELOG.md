@@ -17,6 +17,20 @@ Procedimiento de release:
    `app.version` (`-Dapp.version` que inyecta jpackage) y, si hay versión
    mayor con asset `.msi`, descarga e instala (`msiexec /passive`).
 
+## [1.0.5] - 2026-12-20
+
+- Optimización de rendimiento (arranque, responsividad y memoria):
+  - Splash en paralelo (update-check + config remota a la vez) y sleeps de
+    arranque de 2.1 s → 0.4 s.
+  - `startLauncher` optimista: el home se muestra ya con las cuentas
+    cacheadas; el refresh de tokens corre en background (rompe la paridad
+    serie del original).
+  - Fondo re-codificado (PNG 4 MB → JPEG 210 KB, 1600x900) y fuentes de la
+    consola de carga perezosa.
+  - Consola con buffer acotado (5000 entradas) bajo lock + drain coalescido
+    (elimina el O(n²) de sesiones largas); throttle del progreso del launch.
+  - Workers 16 → 8, cache de imágenes estáticas, cap de heap `-Xmx512m`.
+
 ## [1.0.4] - 2026-12-19
 
 - Fix del relanzado post-update: el proceso JVM del app instalado es hijo del
