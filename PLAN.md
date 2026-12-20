@@ -255,7 +255,7 @@ El original comparte datos/protocolos con servidores externos y usuarios existen
 
 **Verificación Fase 7:**
 
-- [ ] Suite verde en CI.
+- [x] (2026-12-19) Suite verde en CI. **Hecho**: runs de la rama `feat/phase-0-scaffold` (#54=147ffff, #55=3eee72b, #56=35590eb el fix del update desacoplado) todos `completed/success`, verificado via API de Actions; cada push corre `gradlew build` completo (core 137 tests + UI TestFX).
 - [ ] Matriz QA E2E manual completa (Fase 4 checklist + Fase 5 + Fase 6) sin fallos.
 - [ ] Killers de paridad: 20 tareas cotidianas del launcher original se hacen igual de rápido en el port.
 
