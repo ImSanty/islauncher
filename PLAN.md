@@ -241,7 +241,7 @@ El original comparte datos/protocolos con servidores externos y usuarios existen
 - [ ] Update desde v1.2.0 → release nuevo se aplica solo (splash "Actualización disponible", install, app nueva).
 - [ ] Uninstall limpio (MSI); shortcuts correctos; iconos en taskbar/explorador.
 - [x] (2026-12-19) `dist` reproducido por CI sin intervención manual. **Hecho**: tag `v1.0.1` → el job `release` compiló y publicó el release (stable) con los assets `VoxeliteLauncher-win-x64.msi`/`.exe` (convención X4), verificado vía API de GitHub (release + assets listados); cero intervención manual. El test de update automático queda en el lanzar-app-instalada del usuario (1.0.0 detecta 1.0.1).
-- [ ] App-image (sin instalar) también arranca.
+- [x] (2026-12-19) App-image (sin instalar) también arranca. **Hecho**: verificado en la medición de T7.5 (app-image ejecutado sin instalar → ventana main apareció a 4.3-6.0s; `measure5.ps1` fuera del repo).
 
 ## Fase 7 — Hardening, tests y performance
 
