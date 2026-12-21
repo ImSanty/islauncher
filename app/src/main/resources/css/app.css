@@ -1061,6 +1061,31 @@ TextField:focused, PasswordField:focused {
 }
 .toolbar-button.primary:hover { -fx-background-color: #2edc68; }
 
+/* Iconos de toolbar derecha (rework v4): campana de novedades + circulo de
+   descargas (estilo Modrinth) que abre el flyout de estado/porcentaje. */
+.icon-circle {
+    -fx-background-color: transparent;
+    -fx-border-color: -border;
+    -fx-border-width: 1;
+    -fx-border-radius: 999;
+    -fx-background-radius: 999;
+    -fx-padding: 4 10;
+    -fx-font-size: 14px;
+    -fx-text-fill: #f5f5f5;
+}
+.icon-circle:hover { -fx-background-color: rgba(245, 245, 245, 0.10); }
+.dl-pop {
+    -fx-background-color: -surface;
+    -fx-border-color: -border;
+    -fx-border-width: 1;
+    -fx-background-radius: 14;
+    -fx-border-radius: 14;
+    -fx-padding: 16;
+    -fx-min-width: 240;
+    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.5), 24, 0, 0, 10);
+}
+.dl-percent { -fx-font-size: 16px; -fx-font-weight: bold; -fx-text-fill: #f5f5f5; }
+
 /* Play panel derecho (rework v2): selección + CTA grande + status + acciones.
    Columna fija con borde izquierdo; las cards internas son -surface. */
 .play-panel {

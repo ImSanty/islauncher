@@ -98,6 +98,12 @@ public final class HomePanel implements Panel {
     private Button importFolderButton;
     // --- Fase 1 (PLAN-UI): ticker de novedades + selección ---
     private Label newsTicker;
+    // --- rework v4: iconos de toolbar derecha (novedades + descargas flyout) ---
+    private Button dlBtn;
+    private Label dlStatus;
+    private StackPane dlPop;
+    private VBox dlRows;
+    private volatile boolean launchActive;
     private Button newsBtn;
     private StackPane newsPopup;
     private Region newsClose;
@@ -333,16 +339,24 @@ public final class HomePanel implements Panel {
         Motion.attachAll(newInstanceButton);
         Motion.attachAll(importFileButton);
         Motion.attachAll(importFolderButton);
-        // rework v3: el botón de novedades vive acá (izquierda), el ticker queda
-        // como aviso en el strip inferior.
-        newsBtn = new Button("Novedades");
+        // rework v4: novedades + descargas son iconos junto a los ajustes (derecha);
+        // el ticker queda como aviso en el strip inferior.
+        newsBtn = new Button("🔔");
         newsBtn.getStyleClass().add("toolbar-button");
         newsBtn.setOnAction(e -> showNewsPopup());
         Motion.attachAll(newsBtn);
+        dlBtn = new Button("↓");
+        dlBtn.getStyleClass().addAll("toolbar-button", "icon-circle");
+        dlBtn.setOnAction(e -> toggleDlPop());
+        Motion.attachAll(dlBtn);
+        dlStatus = new Label("");
+        dlStatus.getStyleClass().add("text-muted");
+        dlStatus.setVisible(false);
+        dlStatus.setManaged(false);
         Region toolbarSpacer = new Region();
         HBox.setHgrow(toolbarSpacer, Priority.ALWAYS);
         HBox toolbar = new HBox(8, newInstanceButton, importFileButton, importFolderButton,
-            newsBtn, toolbarSpacer, settingsBtn, playerHead);
+            toolbarSpacer, newsBtn, dlBtn, dlStatus, settingsBtn, playerHead);
         toolbar.getStyleClass().add("toolbar");
 
         // ---- center: instance view persistente + overlay de progreso (el status
@@ -402,13 +416,28 @@ public final class HomePanel implements Panel {
         newsPopup.setVisible(false);
         newsPopup.setManaged(false);
 
+        // ---- dropdown de descargas (rework v4, estilo Modrinth): flyout arriba
+        // a la derecha con estado + porcentaje; click en el icono ↓ lo abre/cierra.
+        dlRows = new VBox(6);
+        Label dlTitle = new Label("Descargas");
+        dlTitle.getStyleClass().add("instances-title");
+        VBox dlCard = new VBox(10, dlTitle, dlRows);
+        dlCard.getStyleClass().add("dl-pop");
+        StackPane dlStack = new StackPane(dlCard);
+        StackPane.setAlignment(dlCard, Pos.TOP_RIGHT);
+        StackPane.setMargin(dlCard, new Insets(8, 8, 0, 0));
+        dlPop = new StackPane(dlStack);
+        dlPop.setVisible(false);
+        dlPop.setManaged(false);
+        dlPop.setMouseTransparent(true);
+
         HBox.setHgrow(instanceArea, Priority.ALWAYS);
         HBox main = new HBox(instanceArea, playPanel);
         BorderPane layout = new BorderPane();
         layout.setTop(toolbar);
         layout.setCenter(main);
         layout.setBottom(statusStrip);
-        root.getChildren().addAll(layout, newsPopup);
+        root.getChildren().addAll(layout, newsPopup, dlPop);
         panelRoot = root;
         return root;
     }
@@ -1338,6 +1367,7 @@ public final class HomePanel implements Panel {
 
     /** UI de "starting" (verbatim del startGame original; Batch 3 #38). */
     private void showStartingUi() {
+        launchActive = true;
         ctx.runLater(() -> {
             playInstance.setVisible(false);
             playInstance.setManaged(false);
@@ -1350,6 +1380,56 @@ public final class HomePanel implements Panel {
 
         ensurePreparingTicker();
         updateLabel();
+        refreshDlPopUi();
+    }
+
+    /** rework v4: flyout de descargas (estado + porcentaje, estilo Modrinth). */
+    private void toggleDlPop() {
+        ctx.runLater(() -> {
+            boolean show = !dlPop.isVisible();
+            dlPop.setVisible(show);
+            dlPop.setManaged(show);
+            if (show) {
+                refreshDlPopUi();
+            }
+        });
+    }
+
+    /** Refresca el flyout + label del toolbar según el estado del launch. */
+    private void refreshDlPopUi() {
+        ctx.runLater(() -> {
+            dlRows.getChildren().clear();
+            if (!launchActive) {
+                Label idle = new Label("Sin descargas activas");
+                idle.getStyleClass().add("text-muted");
+                dlRows.getChildren().add(idle);
+                dlStatus.setVisible(false);
+                dlStatus.setManaged(false);
+                return;
+            }
+            String phase = "download".equals(currentPhase) ? "Descargando"
+                : ("verify".equals(currentPhase) ? "Verificando" : "Preparando");
+            int percent = (int) Math.round(Math.max(0, Math.min(100, lastPercent)));
+            Label pct = new Label(phase + " " + percent + "%");
+            pct.getStyleClass().add("dl-percent");
+            StringBuilder sub = new StringBuilder();
+            if (currentSelected != null) {
+                sub.append(currentSelected);
+            }
+            String speedText = formatSpeed(getEffectiveSpeed());
+            if (speedText != null) {
+                if (sub.length() > 0) {
+                    sub.append(" · ");
+                }
+                sub.append(speedText);
+            }
+            Label info = new Label(sub.length() == 0 ? "En curso" : sub.toString());
+            info.getStyleClass().add("text-muted");
+            dlRows.getChildren().addAll(pct, info);
+            dlStatus.setText(phase + " " + percent + "%");
+            dlStatus.setVisible(true);
+            dlStatus.setManaged(true);
+        });
     }
 
     /**
@@ -1469,6 +1549,8 @@ public final class HomePanel implements Panel {
             @Override
             public void close(int exitCode) {
                 stopPreparingTicker();
+                launchActive = false;
+                refreshDlPopUi();
                 if ("close-launcher".equals(closeLauncher)) {
                     shell.mainWindowShow();
                 }
@@ -1491,6 +1573,8 @@ public final class HomePanel implements Panel {
             @Override
             public void error(String message) {
                 stopPreparingTicker();
+                launchActive = false;
+                refreshDlPopUi();
                 FormattedError formatted = formatLauncherError(message, lastDownloadEntry);
                 shell.popupOpen("Error", formatted.html, "red", false, true, false);
                 if ("close-launcher".equals(closeLauncher)) {
@@ -1635,6 +1719,7 @@ public final class HomePanel implements Panel {
     private void flushProgressUi() {
         lastProgressUiMs = System.currentTimeMillis();
         String label = updateLabel();
+        refreshDlPopUi();
         // currentPhase usa "verify" interno; la consola espera el literal "verifying"
         String consolePhase = "verify".equals(currentPhase) ? "verifying" : currentPhase;
         consoleState(consolePhase, label);
