@@ -63,7 +63,8 @@ tasks.register('generateBaseCss') {
         def tokens = new groovy.json.JsonSlurper().parse(themeJson.newReader('UTF-8'))
         def colorTokens = ['element-color', 'dark-color', 'light-color', 'color',
             'background', 'background-element', 'background-transparent', 'shadow',
-            'background-overlay-start', 'background-overlay-end', 'background-overlay-sheen']
+            'background-overlay-start', 'background-overlay-end', 'background-overlay-sheen',
+            'surface', 'surface-hover', 'border', 'text-muted']
         def lines = [
             '/* GENERADO — NO EDITAR.',
             ' * Fuente de verdad: app/src/main/resources/css/theme.json (espejo de theme.css',

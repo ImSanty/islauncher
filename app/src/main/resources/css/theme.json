@@ -1,5 +1,5 @@
 {
-    "_comment": "Fuente de verdad de los design tokens (T5.1, Fase 5): espejo verbatim de theme.css del launcher original (src/assets/css/theme.css, repo de solo lectura). El lado CSS se sirve de css/base.css, GENERADO desde este archivo por la tarea Gradle :app:generateBaseCss (looked-up colors en .root; no editar base.css a mano — es artefacto de build). El lado Java consume este mismo archivo vía ui.Theme (colores crudos, familia de fuentes) y ui.Ease (curva de transición). El bloque 'fx' lleva las formas JavaFX-ready: familia de fuentes (JavaFX no entiende system-ui/-apple-system/BlinkMacSystemFont), duración y cubic-bezier de --transition. Los tokens 'transition', 'svg-color' y 'font-family-base' son web-only: no se emiten a CSS (svg-color es un filtro CSS web; la transición vive en ui.Ease; los iconos pasan a fuentes ttf en T5.2).",
+    "_comment": "Fuente de verdad de los design tokens (T5.1, Fase 5): espejo verbatim de theme.css del launcher original (src/assets/css/theme.css, repo de solo lectura). El lado CSS se sirve de css/base.css, GENERADO desde este archivo por la tarea Gradle :app:generateBaseCss (looked-up colors en .root; no editar base.css a mano — es artefacto de build). El lado Java consume este mismo archivo vía ui.Theme (colores crudos, familia de fuentes) y ui.Ease (curva de transición). El bloque 'fx' lleva las formas JavaFX-ready: familia de fuentes (JavaFX no entiende system-ui/-apple-system/BlinkMacSystemFont), duración y cubic-bezier de --transition. Los tokens 'transition', 'svg-color' y 'font-family-base' son web-only: no se emiten a CSS (svg-color es un filtro CSS web; la transición vive en ui.Ease; los iconos pasan a fuentes ttf en T5.2). UI rewrite (PLAN-UI, opción A, 2026-12-21): se añaden tokens flat (surface, surface-hover, border, text-muted) para la UI main; theme.json pasa de espejo verbatim a espejo+extensión.",
     "element-color": "#0dd166",
     "dark-color": "#292929",
     "light-color": "rgb(245, 245, 245)",
@@ -11,6 +11,10 @@
     "background-overlay-start": "rgba(3, 4, 10, 0.5)",
     "background-overlay-end": "rgba(2, 3, 6, 0.78)",
     "background-overlay-sheen": "rgba(255, 255, 255, 0.05)",
+    "surface": "#323232",
+    "surface-hover": "#3a3a3a",
+    "border": "rgba(245, 245, 245, 0.10)",
+    "text-muted": "rgba(245, 245, 245, 0.60)",
     "font-family-base": "'Segoe UI', 'SegoeUI', system-ui, -apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif",
     "transition": "all 0.5s cubic-bezier(1, 0.46, 0, 1.29)",
     "svg-color": "brightness(0) saturate(100%) invert(100%) sepia(55%) saturate(23%) hue-rotate(236deg) brightness(108%) contrast(92%)",
