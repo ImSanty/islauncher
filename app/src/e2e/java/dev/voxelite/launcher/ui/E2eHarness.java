@@ -323,14 +323,7 @@ public final class E2eHarness {
         // elige la primera fila clicable (las que llevan userData = nombre).
         javafx.scene.Node row = null;
         for (int i = 0; i < 40; i++) {
-            row = ui(() -> {
-                for (javafx.scene.Node n : homePanel.instancesList().getChildren()) {
-                    if (n.getUserData() instanceof String) {
-                        return n;
-                    }
-                }
-                return null;
-            });
+            row = ui(() -> homePanel.firstInstanceTile());
             if (row != null) {
                 break;
             }

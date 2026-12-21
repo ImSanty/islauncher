@@ -18,11 +18,17 @@ import com.google.gson.stream.JsonWriter;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
+import javafx.scene.control.ContextMenu;
 import javafx.scene.control.Label;
+import javafx.scene.control.MenuItem;
 import javafx.scene.control.ProgressBar;
 import javafx.scene.control.ScrollPane;
+import javafx.scene.control.SeparatorMenuItem;
 import javafx.scene.image.ImageView;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.TransferMode;
 import javafx.scene.layout.BorderPane;
+import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
@@ -40,7 +46,6 @@ import dev.voxelite.launcher.core.launch.LaunchOptions;
 import dev.voxelite.launcher.core.launch.MinecraftModels.DownloadFile;
 import dev.voxelite.launcher.state.LauncherContext;
 import dev.voxelite.launcher.ui.AppShell;
-import dev.voxelite.launcher.ui.Fonts;
 import dev.voxelite.launcher.ui.InstanceForm;
 import dev.voxelite.launcher.ui.Popup;
 import dev.voxelite.launcher.ui.ImageUtil;
@@ -162,6 +167,24 @@ public final class HomePanel implements Panel {
 
     public VBox instancesList() {
         return instancesList;
+    }
+
+    /** Fase 2: primera tile clicable (userData = nombre); seam para el harness E2E. */
+    public javafx.scene.Node firstInstanceTile() {
+        for (javafx.scene.Node section : instancesList.getChildren()) {
+            if (section instanceof VBox box) {
+                for (javafx.scene.Node child : box.getChildren()) {
+                    if (child instanceof FlowPane flow) {
+                        for (javafx.scene.Node tile : flow.getChildren()) {
+                            if (tile.getUserData() instanceof String) {
+                                return tile;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return null;
     }
 
     public Label settingsBtn() {
@@ -315,6 +338,20 @@ public final class HomePanel implements Panel {
         instanceArea.setAlignment(Pos.TOP_CENTER);
         VBox.setVgrow(instanceScroll, Priority.ALWAYS);
         StackPane centerStack = new StackPane(instanceArea, infoStartingBox);
+        // Fase 2.4: drag-drop de .mrpack/.zip/carpeta sobre el view → import.
+        centerStack.setOnDragOver(e -> {
+            if (e.getDragboard().hasFiles()) {
+                e.acceptTransferModes(TransferMode.COPY);
+            }
+        });
+        centerStack.setOnDragDropped(e -> {
+            if (e.getDragboard().hasFiles()) {
+                for (java.io.File dropped : e.getDragboard().getFiles()) {
+                    importFrom(dropped.toPath());
+                }
+                e.setDropCompleted(true);
+            }
+        });
 
         // ---- rail (right): launch + acciones por selección (Fase 1.2) ----
         VBox railActions = new VBox(8, railDupButton, railExportButton, railDeleteButton);
@@ -425,6 +462,19 @@ public final class HomePanel implements Panel {
         });
         // playButton (rail launch) ya quedó cableado a startGame() en build().
         newsClose.setOnMouseClicked(e -> hideNewsPopup());
+
+        // Fase 2.3: atajos del home — F5 refresca la lista, Delete elimina la
+        // seleccionada (con confirm). panelRoot necesita foco para recibir teclas.
+        panelRoot.setFocusTraversable(true);
+        panelRoot.setOnKeyPressed(e -> {
+            if (e.getCode() == KeyCode.F5) {
+                renderInstanceView();
+                e.consume();
+            } else if (e.getCode() == KeyCode.DELETE && currentSelected != null) {
+                confirmDelete(currentSelected);
+                e.consume();
+            }
+        });
     }
 
     // ---------------------------------------------------------------- news
@@ -724,10 +774,14 @@ public final class HomePanel implements Panel {
                 ctx.runLater(() -> {
                     currentSelected = instanceSelect;
                     instancesList.getChildren().clear();
-                    // PLAN-INSTANCES 6.1: secciones Servidor/Local (la whitelist
-                    // solo filtra las del servidor — las locales no tienen whitelistActive).
-                    boolean serverHeader = false;
-                    boolean localHeader = false;
+                    // Fase 2.1/2.2: tiles agrupados por seccion colapsable
+                    // (Servidor/Local). La whitelist solo filtra las del servidor.
+                    FlowPane serverTiles = new FlowPane(12, 12);
+                    serverTiles.getStyleClass().add("tile-flow");
+                    FlowPane localTiles = new FlowPane(12, 12);
+                    localTiles.getStyleClass().add("tile-flow");
+                    boolean anyServer = false;
+                    boolean anyLocal = false;
                     InstanceEntry selectedEntry = null;
                     for (InstanceEntry instance : instances) {
                         if (!instance.isLocal() && Boolean.TRUE.equals(instance.whitelistActive())) {
@@ -735,19 +789,22 @@ public final class HomePanel implements Panel {
                                 continue;
                             }
                         }
-                        if (!instance.isLocal() && !serverHeader) {
-                            serverHeader = true;
-                            instancesList.getChildren().add(sectionLabel("Servidor"));
-                        }
-                        if (instance.isLocal() && !localHeader) {
-                            localHeader = true;
-                            instancesList.getChildren().add(sectionLabel("Local"));
-                        }
                         if (instance.name() != null && instance.name().equals(instanceSelect)) {
                             selectedEntry = instance;
                         }
-                        instancesList.getChildren().add(instance.isLocal()
-                            ? localRow(instance, instanceSelect) : serverRow(instance, instanceSelect));
+                        if (instance.isLocal()) {
+                            anyLocal = true;
+                            localTiles.getChildren().add(instanceTile(instance, instanceSelect));
+                        } else {
+                            anyServer = true;
+                            serverTiles.getChildren().add(instanceTile(instance, instanceSelect));
+                        }
+                    }
+                    if (anyServer) {
+                        instancesList.getChildren().add(sectionBox("Servidor", serverTiles));
+                    }
+                    if (anyLocal) {
+                        instancesList.getChildren().add(sectionBox("Local", localTiles));
                     }
                     instanceSelectLabel.setText(selectedEntry != null ? selectedEntry.name() : "Instancia");
                     updateRail(selectedEntry);
@@ -756,6 +813,84 @@ public final class HomePanel implements Panel {
                 ctx.launcherLog.error("renderInstanceView: " + e.getMessage());
             }
         });
+    }
+
+    /**
+     * Fase 2.1: tile de instancia (icono + nombre + badge). Click selecciona;
+     * doble-click lanza; click derecho abre el context menu (locales: Exportar/
+     * Duplicar/Eliminar). Las del servidor no tienen icono → default.
+     */
+    private Region instanceTile(InstanceEntry instance, String instanceSelect) {
+        ImageView icon = null;
+        LocalInstance local = instance.local();
+        if (local != null && local.icon() != null && !local.icon().isBlank()) {
+            icon = iconView(local.icon());
+        }
+        if (icon == null) {
+            icon = new ImageView(ImageUtil.defaultIcon());
+        }
+        icon.setFitWidth(48);
+        icon.setFitHeight(48);
+        icon.getStyleClass().add("tile-icon");
+
+        Label name = new Label(instance.name());
+        name.getStyleClass().add("tile-name");
+        name.setWrapText(true);
+        name.setPrefWidth(84);
+
+        Label badge = new Label(instance.isLocal() ? "LOCAL" : "SERVIDOR");
+        badge.getStyleClass().add(instance.isLocal() ? "badge local" : "badge server");
+
+        VBox tile = new VBox(6, icon, name, badge);
+        tile.getStyleClass().add("tile");
+        tile.setAlignment(Pos.TOP_CENTER);
+        tile.setUserData(instance.name());
+        if (instance.name() != null && instance.name().equals(instanceSelect)) {
+            tile.getStyleClass().add("active");
+        }
+
+        tile.setOnMouseClicked(e -> {
+            if (e.getClickCount() >= 2) {
+                startGame(); /* Fase 2.4: doble-click lanza la seleccionada */
+            } else {
+                selectInstance(instance.name());
+            }
+        });
+        Motion.attachAll(tile);
+
+        ContextMenu menu = new ContextMenu();
+        if (instance.isLocal()) {
+            MenuItem export = new MenuItem("Exportar");
+            export.setOnAction(e -> exportInstance(instance.name()));
+            MenuItem duplicate = new MenuItem("Duplicar");
+            duplicate.setOnAction(e -> duplicateInstance(instance.name()));
+            MenuItem delete = new MenuItem("Eliminar");
+            delete.setOnAction(e -> confirmDelete(instance.name()));
+            menu.getItems().addAll(export, duplicate, new SeparatorMenuItem(), delete);
+        }
+        if (!menu.getItems().isEmpty()) {
+            tile.setOnContextMenuRequested(e -> {
+                menu.show(tile, e.getScreenX(), e.getScreenY());
+                e.consume();
+            });
+        }
+        return tile;
+    }
+
+    /** Fase 2.2: seccion colapsable (header que muestra/oculta sus tiles). */
+    private VBox sectionBox(String name, FlowPane tiles) {
+        Label header = new Label("▾ " + name.toUpperCase());
+        header.getStyleClass().add("section-header");
+        header.setOnMouseClicked(e -> {
+            boolean show = !tiles.isVisible();
+            tiles.setVisible(show);
+            tiles.setManaged(show);
+            header.setText((show ? "▾ " : "▸ ") + name.toUpperCase());
+        });
+        Motion.attachAll(header);
+        VBox box = new VBox(6, header, tiles);
+        box.getStyleClass().add("instance-section-box");
+        return box;
     }
 
     /** Enablement del rail según la instancia seleccionada (Dup/Export/Eliminar solo locales). */
@@ -796,63 +931,6 @@ public final class HomePanel implements Panel {
         });
     }
 
-    private static Label sectionLabel(String text) {
-        Label label = new Label(text.toUpperCase());
-        label.getStyleClass().add("instance-section");
-        return label;
-    }
-
-    /** Fila de instancia del servidor (pill simple, verbatim del original). */
-    private Region serverRow(InstanceEntry instance, String instanceSelect) {
-        Label row = new Label(instance.name());
-        row.setId(instance.name());
-        row.getStyleClass().add("instance-elements");
-        row.setUserData(instance.name());
-        row.setMaxWidth(Double.MAX_VALUE);
-        if (instance.name() != null && instance.name().equals(instanceSelect)) {
-            row.getStyleClass().add("active-instance");
-        }
-        row.setOnMouseClicked(e -> selectInstance(instance.name()));
-        Motion.attachAll(row);
-        return row;
-    }
-
-    /**
-     * Fila de instancia local (PLAN-INSTANCES 6.1/6.2): badge + acciones
-     * duplicar/exportar/eliminar (confirm). El icono se muestra si la instancia
-     * tiene uno (instance.json.icon).
-     */
-    private Region localRow(InstanceEntry instance, String instanceSelect) {
-        Label row = new Label(instance.name());
-        row.setId(instance.name());
-        row.getStyleClass().add("instance-elements");
-        row.setUserData(instance.name());
-        if (instance.name() != null && instance.name().equals(instanceSelect)) {
-            row.getStyleClass().add("active-instance");
-        }
-        Motion.attachAll(row);
-        HBox.setHgrow(row, Priority.ALWAYS);
-
-        // Fase 1.2: las acciones (duplicar/exportar/eliminar) viven en el rail y
-        // actúan sobre la instancia seleccionada; la fila solo selecciona.
-        HBox line = new HBox(10, row);
-        line.getStyleClass().add("instance-row");
-        line.setAlignment(Pos.CENTER_LEFT);
-        line.setOnMouseClicked(e -> selectInstance(instance.name()));
-
-        LocalInstance local = instance.local();
-        if (local != null && local.icon() != null && !local.icon().isBlank()) {
-            ImageView icon = iconView(local.icon());
-            if (icon != null) {
-                line.getChildren().add(0, icon);
-            }
-        }
-        Label badge = new Label("LOCAL");
-        badge.getStyleClass().add("instance-badge");
-        line.getChildren().add(badge);
-        return line;
-    }
-
     /** Icono de la instancia (archivo local); null si no existe o no es imagen. */
     private static ImageView iconView(String path) {
         try {
@@ -866,13 +944,6 @@ public final class HomePanel implements Panel {
         }
     }
 
-    private Button actionButton(String text, java.util.function.Consumer<javafx.event.ActionEvent> handler) {
-        Button button = new Button(text);
-        button.getStyleClass().add("instance-action");
-        button.setOnAction(handler::accept);
-        Motion.attachAll(button);
-        return button;
-    }
 
     private void duplicateInstance(String name) {
         ctx.exec(() -> {

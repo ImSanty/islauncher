@@ -1118,6 +1118,15 @@ TextField:focused, PasswordField:focused {
     -fx-alignment: center;
     -fx-text-alignment: center;
 }
+/* Fase 2: tiles son VBox (no Control) → :selected no matchea; se usa .active */
+.tile.active {
+    -fx-background-color: rgba(13, 209, 102, 0.16);
+    -fx-border-color: -element-color;
+    -fx-border-width: 1;
+    -fx-border-radius: 10;
+}
+.tile-flow { -fx-padding: 4 0; }
+.instance-section-box { -fx-padding: 4 0; }
 
 /* Group headers de sección (Servidor / Local): colapsables. */
 .section-header {
