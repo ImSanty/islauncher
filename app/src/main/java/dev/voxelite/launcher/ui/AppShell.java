@@ -81,6 +81,7 @@ public final class AppShell {
     final List<Panel> panelList = new ArrayList<>(); /* package-private: test seam T7.2 */
     final List<StackPane> panelRoots = new ArrayList<>();
     private StackPane panelsContainer;
+    private Canvas glassOverlay; /* Fase 0.4: overlay de glass, opt-in por panel */
     String activePanel;
 
     LoginPanel loginPanel;
@@ -220,6 +221,7 @@ public final class AppShell {
         overlay.widthProperty().bind(bg.widthProperty());
         overlay.heightProperty().bind(bg.heightProperty());
         bg.getChildren().add(overlay);
+        glassOverlay = overlay;
         overlay.widthProperty().addListener((obs, o, n) -> paintOverlay(overlay, bg.getWidth(), bg.getHeight()));
         // M4: también height — un resize que cambia solo la altura dejaba el
         // gradiente/stale (estirado) hasta el próximo cambio de width.
@@ -228,6 +230,19 @@ public final class AppShell {
         overlay.heightProperty().addListener((obs, o, n) -> paintOverlay(overlay, bg.getWidth(), bg.getHeight()));
         paintOverlay(overlay, 1280, 720);
         return bg;
+    }
+
+    /**
+     * Fase 0.4 (PLAN-UI, op A): el overlay de glass (gradiente/sheen pintado en
+     * Canvas, se repinta en cada resize) es costoso. Se vuelve opt-in por panel:
+     * el login (hero glass) lo muestra; el main flat (home/settings) lo apaga →
+     * superficie plana + ahorro de RAM/CPU. La foto de fondo se mantiene (imagen
+     * única, no se repinta); su auditoría queda en Fase 6.3.
+     */
+    public void setGlassOverlay(boolean visible) {
+        if (glassOverlay != null) {
+            glassOverlay.setVisible(visible);
+        }
     }
 
     /**
@@ -374,6 +389,8 @@ public final class AppShell {
                 }
             }
             activePanel = panelList.get(target).id();
+            // Fase 0.4: glass overlay solo en el login (hero); main flat lo apaga.
+            setGlassOverlay("login".equals(activePanel));
         });
         ctx.presence.setPage("home".equals(id) || "settings".equals(id) ? id : null);
     }
