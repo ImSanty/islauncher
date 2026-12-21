@@ -13,8 +13,9 @@ import javafx.scene.layout.VBox;
  * Popup del launcher (T4.4, `popup.js`): title/content/options con OK;
  * `color` 'red'/'var(--color)'; `background:false` → overlay transparente;
  * `exit:true` → OK cierra el app (gate de splash). T5.5: visual 1:1 del
- * `.popup` original (tab glass 24px, title uppercase con underline, content
- * scrolleable, botón verde con glow; gradientes/blur = aproximación).
+ * `.popup` original (tab solida 24px, title uppercase con underline, content
+ * scrolleable, botón verde con glow; gradientes/blur = aproximación; rework UI
+ * solid-dark: overlay modal opaco #121212 en vez del velo rgba original).
  */
 public final class Popup {
 
@@ -35,7 +36,7 @@ public final class Popup {
         p.overlay.setAlignment(Pos.CENTER);
         p.overlay.setVisible(false);
         p.overlay.setMouseTransparent(true);
-        p.overlay.setStyle("-fx-background-color: rgba(0,0,0,0.706);");
+        p.overlay.setStyle("-fx-background-color: #121212;");
 
         p.titleLabel.getStyleClass().add("popup-title");
         p.contentLabel.getStyleClass().add("popup-content");
@@ -107,7 +108,7 @@ public final class Popup {
         optionsRow.setVisible(showOptions);
         optionsRow.setManaged(showOptions);
         overlay.setStyle(background
-            ? "-fx-background-color: rgba(0,0,0,0.706);"
+            ? "-fx-background-color: #121212;"
             : "-fx-background-color: transparent;");
         overlay.setVisible(true);
         overlay.setMouseTransparent(!blocksMouse);

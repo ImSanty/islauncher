@@ -6,13 +6,10 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.BiConsumer;
 
-import javafx.beans.binding.Bindings;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.Scene;
-import javafx.scene.canvas.Canvas;
-import javafx.scene.canvas.GraphicsContext;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
 import javafx.scene.input.KeyCode;
@@ -28,10 +25,6 @@ import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.scene.paint.Color;
-import javafx.scene.paint.CycleMethod;
-import javafx.scene.paint.LinearGradient;
-import javafx.scene.paint.RadialGradient;
-import javafx.scene.paint.Stop;
 import javafx.stage.Stage;
 import javafx.stage.StageStyle;
 
@@ -81,7 +74,6 @@ public final class AppShell {
     final List<Panel> panelList = new ArrayList<>(); /* package-private: test seam T7.2 */
     final List<StackPane> panelRoots = new ArrayList<>();
     private StackPane panelsContainer;
-    private Canvas glassOverlay; /* Fase 0.4: overlay de glass, opt-in por panel */
     String activePanel;
 
     LoginPanel loginPanel;
@@ -201,124 +193,16 @@ public final class AppShell {
 
     // ---------------------------------------------------------------- background
 
+    /**
+     * Fondo SÓLIDO dark (rework UI: fuera glass). Ya no hay foto ni overlay de
+     * gradiente/sheen — solo el fill del token "background". Más simple y barato.
+     */
     private StackPane backgroundLayer() {
         StackPane bg = new StackPane();
         bg.getStyleClass().add("background-layer");
-        // T5.4: fill del token "background" via Theme.paint. app.css YA no
-        // lista .background-layer como transparente: la sonda T5.4-B verificó
-        // que el CSS gana a setBackground(), y la lista lo dejaba sin fill.
-        // Top-left: el original usa background-position default (0% 0%).
         bg.setAlignment(Pos.TOP_LEFT);
         bg.setBackground(new Background(new BackgroundFill(Theme.paint("background"), CornerRadii.EMPTY, null)));
-
-        ImageView photo = pickBackground(bg);
-        if (photo != null) {
-            bg.getChildren().add(photo);
-        }
-
-        Canvas overlay = new Canvas();
-        overlay.setMouseTransparent(true);
-        overlay.widthProperty().bind(bg.widthProperty());
-        overlay.heightProperty().bind(bg.heightProperty());
-        bg.getChildren().add(overlay);
-        glassOverlay = overlay;
-        overlay.widthProperty().addListener((obs, o, n) -> paintOverlay(overlay, bg.getWidth(), bg.getHeight()));
-        // M4: también height — un resize que cambia solo la altura dejaba el
-        // gradiente/stale (estirado) hasta el próximo cambio de width.
-        // paintOverlay es idempotente (clearRect + repintado), el doble
-        // disparo cuando cambian ambas dimensiones es inocuo.
-        overlay.heightProperty().addListener((obs, o, n) -> paintOverlay(overlay, bg.getWidth(), bg.getHeight()));
-        paintOverlay(overlay, 1280, 720);
         return bg;
-    }
-
-    /**
-     * Fase 0.4 (PLAN-UI, op A): el overlay de glass (gradiente/sheen pintado en
-     * Canvas, se repinta en cada resize) es costoso. Se vuelve opt-in por panel:
-     * el login (hero glass) lo muestra; el main flat (home/settings) lo apaga →
-     * superficie plana + ahorro de RAM/CPU. La foto de fondo se mantiene (imagen
-     * única, no se repinta); su auditoría queda en Fase 6.3.
-     */
-    public void setGlassOverlay(boolean visible) {
-        if (glassOverlay != null) {
-            glassOverlay.setVisible(visible);
-        }
-    }
-
-    /**
-     * Capas de `setBackground()` (utils.js:39-78), pintadas de abajo hacia
-     * arriba: linear 160deg (tokens), azul 82%/18% rgba(114,137,218,0.12) -> 0
-     * al 45%, sheen 18%/22% rgba(255,255,255,0.05) -> 0 al 32% (en el CSS el
-     * sheen es la capa superior). Sonda T5.4: geometría verificada — linear
-     * por el centro con extent a la esquina más lejana, radiales concéntricas
-     * farthest-corner, tokens parseados por Color.web (incluye rgba con espacios).
-     */
-    private void paintOverlay(Canvas c, double w, double h) {
-        if (w <= 0 || h <= 0) {
-            return;
-        }
-        GraphicsContext g = c.getGraphicsContext2D();
-        g.clearRect(0, 0, w, h);
-
-        // linear-gradient(160deg): CSS mide desde "hacia arriba" en sentido
-        // horario -> vector (sin, -cos). Recta por el centro con extent a la
-        // esquina más lejana (proportional=false, NO_CYCLE -> clamp en extremos).
-        double theta = Math.toRadians(160);
-        double dx = Math.sin(theta);
-        double dy = -Math.cos(theta);
-        double half = (Math.abs(w * dx) + Math.abs(h * dy)) / 2;
-        g.setFill(new LinearGradient(w / 2 - dx * half, h / 2 - dy * half,
-            w / 2 + dx * half, h / 2 + dy * half, false, CycleMethod.NO_CYCLE,
-            new Stop(0, Theme.paint("background-overlay-start")),
-            new Stop(1, Theme.paint("background-overlay-end"))));
-        g.fillRect(0, 0, w, h);
-
-        radialCircle(g, w, h, 0.82, 0.18, 0.45, Color.rgb(114, 137, 218, 0.12),
-            Color.rgb(114, 137, 218, 0)); // azul: hardcoded en el JS original
-        radialCircle(g, w, h, 0.18, 0.22, 0.32, Theme.paint("background-overlay-sheen"),
-            Color.rgb(255, 255, 255, 0)); // sheen
-    }
-
-    /** `radial-gradient(circle at P, color, transparent)`: RadialGradient
-     *  concéntrica (focusDistance=0, sonda T5.4-A) con radio a la esquina más
-     *  lejana (farthest-corner = default del CSS). */
-    private void radialCircle(GraphicsContext g, double w, double h, double px, double py,
-        double fadeAt, Color color, Color fadeColor) {
-        double cx = px * w;
-        double cy = py * h;
-        double r = Math.hypot(Math.max(cx, w - cx), Math.max(cy, h - cy));
-        g.setFill(new RadialGradient(0, 0, cx, cy, r, false, CycleMethod.NO_CYCLE,
-            new Stop(0, color), new Stop(fadeAt, fadeColor)));
-        g.fillRect(0, 0, w, h);
-    }
-
-    /** Foto de fondo ÚNICA (T5.4). El original traía easterEgg/ con 0.5% de
-     *  probabilidad, pero ambas carpetas tenían la MISMA imagen y la feature
-     *  nunca se implementó -> el usuario pidió eliminarla. Top-left con escala
-     *  cover (background-size: cover, sin background-position). */
-    private ImageView pickBackground(StackPane bg) {
-        URL url = AppShell.class.getResource("/images/background/dark/background.jpg");
-        if (url == null) {
-            return null;
-        }
-        Image img = new Image(url.toExternalForm());
-        ImageView iv = new ImageView(img);
-        iv.setPreserveRatio(true);
-        iv.setSmooth(true);
-        iv.setPickOnBounds(false);
-        // cover: escala al max(w/iw, h/ih). Deps += img.widthProperty()/
-        // heightProperty() porque la carga es asincrónica: sin ellas el
-        // binding corre con 0x0 y deja la foto en escala 1 (race de T5.4).
-        iv.scaleXProperty().bind(Bindings.createDoubleBinding(() -> {
-            double w = bg.getWidth();
-            double h = bg.getHeight();
-            if (w <= 0 || h <= 0 || img.getWidth() <= 0 || img.getHeight() <= 0) {
-                return 1.0;
-            }
-            return Math.max(w / img.getWidth(), h / img.getHeight());
-        }, bg.widthProperty(), bg.heightProperty(), img.widthProperty(), img.heightProperty()));
-        iv.scaleYProperty().bind(iv.scaleXProperty());
-        return iv;
     }
 
     // ---------------------------------------------------------------- panels
@@ -389,8 +273,6 @@ public final class AppShell {
                 }
             }
             activePanel = panelList.get(target).id();
-            // Fase 0.4: glass overlay solo en el login (hero); main flat lo apaga.
-            setGlassOverlay("login".equals(activePanel));
         });
         ctx.presence.setPage("home".equals(id) || "settings".equals(id) ? id : null);
     }

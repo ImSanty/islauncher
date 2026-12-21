@@ -75,9 +75,9 @@ Label {
     -fx-max-height: 220; /* T5.12: el original mide por contenido (~220 en
        popups cortos); 520 estiraba el tab (sonda StackPane) */
     -fx-padding: 32 40 28 40; /* 2rem 2.5rem 1.75rem */
-    -fx-background-color: rgba(255, 255, 255, 0.06); /* aprox de linear-gradient(145deg, .1 → .02) */
+    -fx-background-color: -surface; /* sólido dark (rework UI: fuera glass) */
     -fx-background-radius: 24;
-    -fx-border-color: rgba(255, 255, 255, 0.08);
+    -fx-border-color: -border;
     -fx-border-radius: 24;
     -fx-border-width: 1;
 }
@@ -146,9 +146,9 @@ TextField:focused, PasswordField:focused {
 .login-tabs {
     -fx-max-width: 440; /* min(440px, 90vw): ventana mín. 980 → 90vw nunca manda */
     -fx-padding: 40 48 36 48; /* 2.5rem 3rem 2.25rem */
-    -fx-background-color: rgba(255, 255, 255, 0.055); /* aprox linear-gradient(145deg, .09 → .02) */
+    -fx-background-color: -surface; /* sólido dark (rework UI: fuera glass) */
     -fx-background-radius: 26;
-    -fx-border-color: rgba(255, 255, 255, 0.06);
+    -fx-border-color: -border;
     -fx-border-radius: 26;
     -fx-border-width: 1;
     -fx-alignment: center;
@@ -168,11 +168,11 @@ TextField:focused, PasswordField:focused {
     -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.55), 5, 0, 0, 2);
 }
 
-/* inputs: glass sobre el tab; el inset shadow no existe en JavaFX → omitido */
+/* inputs: superficie solida sobre el tab; el inset shadow no existe en JavaFX → omitido */
 .input-login TextField {
-    -fx-background-color: rgba(255, 255, 255, 0.06);
+    -fx-background-color: -surface-hover;
     -fx-background-radius: 14;
-    -fx-border-color: rgba(255, 255, 255, 0.12);
+    -fx-border-color: -border;
     -fx-border-radius: 14;
     -fx-border-width: 1;
     -fx-text-fill: #f5f5f5;
@@ -208,29 +208,29 @@ TextField:focused, PasswordField:focused {
 }
 
 .cancel, .cancel-home, .cancel-offline, .cancel-code-page {
-    -fx-background-color: rgba(255, 255, 255, 0.05);
+    -fx-background-color: -surface;
     -fx-text-fill: #f5f5f5;
-    -fx-border-color: rgba(255, 255, 255, 0.12);
+    -fx-border-color: -border;
     -fx-border-radius: 14;
     -fx-border-width: 1;
     -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.38), 13, 0, 0, 12);
 }
 .cancel:hover, .cancel-home:hover, .cancel-offline:hover, .cancel-code-page:hover {
-    -fx-background-color: rgba(255, 255, 255, 0.08);
-    -fx-border-color: rgba(255, 255, 255, 0.35);
+    -fx-background-color: -surface-hover;
+    -fx-border-color: rgba(245, 245, 245, 0.30);
 }
 
 /* -------------------------------------------------------------------- home */
-/* 1:1 de panels/home.css (1rem = 16px). JavaFX no tiene backdrop-filter ni
-   linear-gradient → el glass BLANCO del original (velo rgba(255,255,255,·)
-   sobre el overlay oscuro) se aproxima con rgba plano + borde 1px + radius;
-   box-shadow → dropshadow; text-transform/letter-spacing en código. */
+/* panels/home.css adaptado (1rem = 16px) + rework UI solid-dark: el glass
+   BLANCO del original (velo rgba sobre el fondo) se reemplaza por superficies
+   solidas (-surface/-surface-hover/-border); box-shadow → dropshadow;
+   text-transform/letter-spacing en código. */
 
-/* status server: card glass centrada arriba (original .status-server) */
+/* status server: card sólida arriba (rework UI: fuera glass) */
 .status-server {
-    -fx-background-color: rgba(255, 255, 255, 0.065); /* aprox linear-gradient(145deg, .1 → .03) */
+    -fx-background-color: -surface;
     -fx-background-radius: 16;
-    -fx-border-color: rgba(255, 255, 255, 0.08);
+    -fx-border-color: -border;
     -fx-border-radius: 16;
     -fx-border-width: 1;
     -fx-padding: 16 24; /* 1rem 1.5rem */
@@ -239,9 +239,9 @@ TextField:focused, PasswordField:focused {
     -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.55), 26, 0, 0, 20);
 }
 .server-status-icon-box {
-    -fx-background-color: rgba(255, 255, 255, 0.08); /* aprox linear-gradient(145deg, .12 → .04) */
+    -fx-background-color: -surface-hover;
     -fx-background-radius: 12;
-    -fx-border-color: rgba(255, 255, 255, 0.08);
+    -fx-border-color: -border;
     -fx-border-radius: 12;
     -fx-border-width: 1;
     -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.45), 16, 0, 0, 8);
@@ -280,23 +280,23 @@ TextField:focused, PasswordField:focused {
     -fx-effect: dropshadow(gaussian, rgba(255, 4, 9, 0.25), 18, 0, 0, 9);
 }
 
-/* novedades: barra de título full-width + cards glass blanco */
+/* novedades: barra de título full-width + cards solidas */
 .titre-tab-new {
     -fx-font-size: 22px; /* 1.4rem */
     -fx-font-weight: bold;
     -fx-padding: 12 40; /* 0.75rem 2.5rem */
-    -fx-background-color: rgba(255, 255, 255, 0.05); /* aprox linear-gradient(145deg, .08 → .02) */
+    -fx-background-color: -surface;
     -fx-background-radius: 14;
-    -fx-border-color: rgba(255, 255, 255, 0.05);
+    -fx-border-color: -border;
     -fx-border-radius: 14;
     -fx-border-width: 1;
     -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.5), 20, 0, 0, 10);
 }
 .news-list { -fx-padding: 16 0 8 0; }
 .news-block {
-    -fx-background-color: rgba(255, 255, 255, 0.05);
+    -fx-background-color: -surface;
     -fx-background-radius: 10;
-    -fx-border-color: rgba(255, 255, 255, 0.05);
+    -fx-border-color: -border;
     -fx-border-radius: 10;
     -fx-border-width: 1;
 }
@@ -309,17 +309,17 @@ TextField:focused, PasswordField:focused {
 .news-content-text { -fx-font-size: 19px; -fx-text-fill: #f5f5f5; } /* 1.2rem; p weight 100 → normal */
 .news-author { -fx-font-size: 13px; -fx-text-fill: #f5f5f5; } /* 0.8rem */
 
-/* sidebar: barra glass blanco horizontal abajo (player izq / play centro / gear der) */
+/* sidebar: barra solida horizontal abajo (player izq / play centro / gear der) */
 .sidebar {
-    -fx-background-color: rgba(255, 255, 255, 0.03); /* aprox linear-gradient(145deg, .05 → .01) */
+    -fx-background-color: -surface;
     -fx-padding: 12 32; /* 0.75rem 2rem */
     -fx-min-height: 95;
     -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.5), 18, 0, 0, 9);
 }
 .player-head {
-    -fx-background-color: rgba(255, 255, 255, 0.05); /* aprox linear-gradient(145deg, .08 → .02) */
+    -fx-background-color: -surface;
     -fx-background-radius: 14;
-    -fx-border-color: rgba(255, 255, 255, 0.05);
+    -fx-border-color: -border;
     -fx-border-radius: 14;
     -fx-border-width: 1;
     -fx-padding: 6 14; /* 0.35rem 0.9rem */
@@ -327,7 +327,7 @@ TextField:focused, PasswordField:focused {
     -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.35), 14, 0, 0, 7);
 }
 .player-head:hover {
-    -fx-border-color: rgba(255, 255, 255, 0.12);
+    -fx-border-color: rgba(245, 245, 245, 0.25);
     -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.45), 20, 0, 0, 10);
 }
 .player-head-image { -fx-pref-width: 48; -fx-pref-height: 48; } /* 3rem */
@@ -376,7 +376,7 @@ TextField:focused, PasswordField:focused {
 .progress-bar-container { -fx-min-width: 352; -fx-max-width: 416; } /* 22rem / 26rem */
 .progress-bar { -fx-pref-height: 26; }
 .progress-bar .track {
-    -fx-background-color: rgba(0, 0, 0, 0.6);
+    -fx-background-color: #1a1a1a;
     -fx-background-radius: 999;
     -fx-border-color: #0dd166;
     -fx-border-radius: 999;
@@ -390,12 +390,12 @@ TextField:focused, PasswordField:focused {
 .progress-bar.progress-bar-active { -fx-effect: dropshadow(gaussian, rgba(26, 199, 7, 0.35), 6, 0, 0, 0); }
 .info-starting-game-text { -fx-font-size: 15px; -fx-font-weight: bold; -fx-text-fill: #ffffff; }
 
-/* popup de instancias: overlay fullscreen oscuro + card glass centrada */
-.instance-popup { -fx-background-color: rgba(4, 6, 10, 0.8); -fx-padding: 32; }
+/* popup de instancias: overlay fullscreen solido oscuro + card solida centrada */
+.instance-popup { -fx-background-color: #121212; -fx-padding: 32; }
 .instances-tab {
-    -fx-background-color: rgba(255, 255, 255, 0.055); /* aprox linear-gradient(145deg, .09 → .02) */
+    -fx-background-color: -surface;
     -fx-background-radius: 28;
-    -fx-border-color: rgba(255, 255, 255, 0.06);
+    -fx-border-color: -border;
     -fx-border-radius: 28;
     -fx-border-width: 1;
     -fx-min-width: 280;
@@ -406,8 +406,11 @@ TextField:focused, PasswordField:focused {
 }
 .instances-title { -fx-font-size: 24px; -fx-font-weight: bold; } /* 1.5rem; uppercase en código */
 .close-popup {
-    -fx-background-color: rgba(255, 255, 255, 0.08); /* aprox linear-gradient(145deg, .12 → .04) */
+    -fx-background-color: -surface-hover;
     -fx-background-radius: 12;
+    -fx-border-color: -border;
+    -fx-border-radius: 12;
+    -fx-border-width: 1;
     -fx-min-width: 36; -fx-min-height: 36;
     -fx-max-width: 36; -fx-max-height: 36;
     -fx-alignment: center;
@@ -415,12 +418,12 @@ TextField:focused, PasswordField:focused {
     -fx-cursor: hand;
     -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.38), 12, 0, 0, 6);
 }
-.close-popup:hover { -fx-background-color: rgba(255, 255, 255, 0.12); }
+.close-popup:hover { -fx-border-color: rgba(245, 245, 245, 0.30); }
 
 .instance-elements {
-    -fx-background-color: rgba(255, 255, 255, 0.05); /* aprox linear-gradient(155deg, .08 → .02) */
+    -fx-background-color: -surface;
     -fx-background-radius: 16;
-    -fx-border-color: rgba(255, 255, 255, 0.12);
+    -fx-border-color: -border;
     -fx-border-radius: 16;
     -fx-border-width: 1;
     -fx-padding: 14 20; /* 0.9rem 1.25rem */
@@ -430,7 +433,7 @@ TextField:focused, PasswordField:focused {
     -fx-cursor: hand;
     -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.28), 6, 0, 0, 3);
 }
-.instance-elements:hover { -fx-background-color: rgba(255, 255, 255, 0.12); -fx-border-color: rgba(255, 255, 255, 0.3); }
+.instance-elements:hover { -fx-background-color: -surface-hover; -fx-border-color: rgba(245, 245, 245, 0.30); }
 .active-instance {
     -fx-background-color: #0dd166; /* aprox linear-gradient(145deg, #2edc68, element-color) */
     -fx-text-fill: #091204;
@@ -460,9 +463,9 @@ TextField:focused, PasswordField:focused {
     -fx-padding: 3 10;
 }
 .instance-action {
-    -fx-background-color: rgba(255, 255, 255, 0.06);
+    -fx-background-color: -surface;
     -fx-background-radius: 10;
-    -fx-border-color: rgba(255, 255, 255, 0.12);
+    -fx-border-color: -border;
     -fx-border-radius: 10;
     -fx-border-width: 1;
     -fx-text-fill: #f5f5f5;
@@ -471,27 +474,27 @@ TextField:focused, PasswordField:focused {
     -fx-cursor: hand;
 }
 .instance-action:hover {
-    -fx-background-color: rgba(255, 255, 255, 0.14);
-    -fx-border-color: rgba(255, 255, 255, 0.3);
+    -fx-background-color: -surface-hover;
+    -fx-border-color: rgba(245, 245, 245, 0.30);
 }
 
-/* form de creacion de instancia (PLAN-INSTANCES Fase 3): misma card glass,
+/* form de creacion de instancia (PLAN-INSTANCES Fase 3): misma card solida,
    mas alta/ancho que el popup de lista; se aplica junto a .instances-tab */
 .instance-form-tab {
     -fx-max-width: 560;
     -fx-max-height: 620;
 }
 
-/* combos oscuros (seleccion de version MC / loader / build) */
+/* combos oscuros solidos (seleccion de version MC / loader / build) */
 .dark-combo {
-    -fx-background-color: rgba(0, 0, 0, 0.4);
+    -fx-background-color: #262626;
     -fx-background-radius: 8;
     -fx-border-color: transparent;
     -fx-font-size: 15px;
     -fx-text-fill: #f5f5f5;
     -fx-prompt-text-fill: #8a8a8a;
 }
-.dark-combo:hover { -fx-background-color: rgba(0, 0, 0, 0.55); }
+.dark-combo:hover { -fx-background-color: #1f1f1f; }
 .dark-combo .list-cell { -fx-background-color: transparent; -fx-text-fill: #f5f5f5; }
 .dark-combo .arrow { -fx-background-color: #8a8a8a; }
 .dark-combo .text-field {
@@ -500,7 +503,9 @@ TextField:focused, PasswordField:focused {
     -fx-prompt-text-fill: #8a8a8a;
 }
 /* el dropdown del combo es un popup: se estila con .combo-box-popup */
-.combo-box-popup .list-view { -fx-background-color: #10141b; -fx-border-color: rgba(255, 255, 255, 0.15); }
+/* el popup del combo es una ventana aparte (sin los tokens -surface del scene
+   root) → hex literal equivalente a -surface/-border */
+.combo-box-popup .list-view { -fx-background-color: #323232; -fx-border-color: rgba(245, 245, 245, 0.10); }
 .combo-box-popup .list-cell {
     -fx-background-color: transparent;
     -fx-text-fill: #f5f5f5;
@@ -515,19 +520,19 @@ TextField:focused, PasswordField:focused {
 
 /* ---------------------------------------------------------------- settings */
 
-/* T5.8 1:1 del settings.css original: nav vertical 22% (glass + borde derecho
-   + sombra), titre-tab uppercase glass, settings-elements-box glass que agrupa
-   texto + fila, botones de acción verdes, grupos de opciones glass con active-*
-   verde, inputs oscuros rgba(0,0,0,0.4), slider línea blanca + thumbs verdes,
-   credits con icono SVG + arrow verde. JavaFX no tiene linear-gradient,
-   letter-spacing, text-transform ni backdrop-filter: el glass se aproxima con
-   rgba plano + borde y el uppercase va en código (T5.12 ajusta). */
+/* settings.css adaptado (T5.8) + rework UI solid-dark: nav vertical 22% con
+   superficie solida + borde derecho + sombra, titre-tab y settings-elements-box
+   solidos, botones de acción verdes, grupos de opciones solidos con active-*
+   verde, inputs oscuros solidos #262626, slider línea blanca + thumbs verdes,
+   credits con icono + arrow verde. JavaFX no tiene linear-gradient,
+   letter-spacing, text-transform ni backdrop-filter: el uppercase va en código
+   (T5.12 ajusta). */
 
 .nav-settings {
     -fx-pref-width: 282; /* 22% de 1280 */
     -fx-min-width: 240;
-    -fx-background-color: rgba(255, 255, 255, 0.05); /* aprox linear-gradient(155deg, .08 → .02) */
-    -fx-border-color: rgba(255, 255, 255, 0.04);
+    -fx-background-color: -surface;
+    -fx-border-color: -border;
     -fx-border-width: 0 1 0 0;
     -fx-padding: 32 0; /* 2rem 0 */
     -fx-alignment: center; /* flex column + align-items center */
@@ -544,18 +549,18 @@ TextField:focused, PasswordField:focused {
 .nav-settings-btn {
     -fx-text-fill: #f5f5f5;
     -fx-font-size: 16px; /* 1rem */
-    -fx-background-color: rgba(255, 255, 255, 0.035); /* aprox linear-gradient(145deg, .06 → .01) */
+    -fx-background-color: -surface;
     -fx-background-radius: 10;
     -fx-padding: 6 16; /* 0.4rem 1rem */
     -fx-pref-width: 197; /* 70% del nav */
     -fx-alignment: center; /* text-align center */
-    -fx-border-color: rgba(255, 255, 255, 0.05);
+    -fx-border-color: -border;
     -fx-border-radius: 10;
     -fx-border-width: 1;
     -fx-cursor: hand;
     -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.45), 34, 0, 0, 15);
 }
-.nav-settings-btn:hover { -fx-background-color: rgba(255, 255, 255, 0.06); } /* aprox brightness(1.05) */
+.nav-settings-btn:hover { -fx-background-color: -surface-hover; }
 .active-settings-BTN {
     -fx-background-color: #0dd166;
     -fx-border-color: #0dd166;
@@ -584,9 +589,9 @@ TextField:focused, PasswordField:focused {
     -fx-font-size: 18px; /* 1.1rem */
     -fx-font-weight: bold; /* 600 */
     -fx-padding: 8 32; /* 0.5rem 2rem */
-    -fx-background-color: rgba(255, 255, 255, 0.05); /* aprox linear-gradient(145deg, .08 → .02) */
+    -fx-background-color: -surface;
     -fx-background-radius: 8;
-    -fx-border-color: rgba(255, 255, 255, 0.04);
+    -fx-border-color: -border;
     -fx-border-radius: 8;
     -fx-border-width: 1;
     -fx-alignment: center; /* justify-content center */
@@ -594,9 +599,9 @@ TextField:focused, PasswordField:focused {
 }
 
 .settings-elements-box {
-    -fx-background-color: rgba(255, 255, 255, 0.055); /* aprox linear-gradient(145deg, .08 → .03) */
+    -fx-background-color: -surface;
     -fx-background-radius: 8;
-    -fx-border-color: rgba(255, 255, 255, 0.04);
+    -fx-border-color: -border;
     -fx-border-radius: 8;
     -fx-border-width: 1;
     -fx-padding: 20 32; /* 1.25rem 2rem */
@@ -624,13 +629,13 @@ TextField:focused, PasswordField:focused {
 .java-path-btn { -fx-padding: 5 32; } /* 0.3rem 2rem */
 .max-files-btn:hover, .size-btn:hover, .java-path-btn:hover { -fx-background-color: #2edc68; }
 
-/* grupos de opciones (console/rpc/close): glass + active-* verde */
+/* grupos de opciones (console/rpc/close): solidos + active-* verde */
 .close-btn, .console-btn, .rpc-btn {
     -fx-text-fill: #f5f5f5;
     -fx-font-size: 16px;
-    -fx-background-color: rgba(255, 255, 255, 0.03); /* aprox linear-gradient(145deg, .05 → .01) */
+    -fx-background-color: -surface;
     -fx-background-radius: 10;
-    -fx-border-color: rgba(255, 255, 255, 0.04);
+    -fx-border-color: -border;
     -fx-border-radius: 10;
     -fx-border-width: 1;
     -fx-padding: 16; /* 1rem */
@@ -638,14 +643,14 @@ TextField:focused, PasswordField:focused {
     -fx-cursor: hand;
     -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.45), 34, 0, 0, 15);
 }
-.close-btn:hover, .console-btn:hover, .rpc-btn:hover { -fx-background-color: rgba(255, 255, 255, 0.06); }
+.close-btn:hover, .console-btn:hover, .rpc-btn:hover { -fx-background-color: -surface-hover; }
 .active-close, .active-console, .active-rpc {
     -fx-background-color: #0dd166; /* el texto hereda #f5f5f5, como el original */
 }
 
-/* inputs oscuros (el original no cambia el fondo al focus) */
+/* inputs oscuros solidos (el original no cambia el fondo al focus) */
 .input-max-files, .input-resolution, .java-path-input-text {
-    -fx-background-color: rgba(0, 0, 0, 0.4);
+    -fx-background-color: #262626;
     -fx-background-radius: 8;
     -fx-text-fill: #f5f5f5;
     -fx-prompt-text-fill: #8a8a8a;
@@ -653,7 +658,7 @@ TextField:focused, PasswordField:focused {
     -fx-font-size: 16px;
 }
 .input-max-files:focused, .input-resolution:focused, .java-path-input-text:focused {
-    -fx-background-color: rgba(0, 0, 0, 0.4);
+    -fx-background-color: #262626;
 }
 .input-max-files {
     -fx-background-radius: 6;
@@ -690,9 +695,9 @@ TextField:focused, PasswordField:focused {
 /* credits */
 .credits-list { -fx-padding: 12 0 0 0; }
 .credit-item {
-    -fx-background-color: rgba(255, 255, 255, 0.05); /* aprox linear-gradient(145deg, .08 → .02) */
+    -fx-background-color: -surface;
     -fx-background-radius: 10;
-    -fx-border-color: rgba(255, 255, 255, 0.05);
+    -fx-border-color: -border;
     -fx-border-radius: 10;
     -fx-border-width: 1;
     -fx-padding: 16 24; /* 1rem 1.5rem */
@@ -700,9 +705,9 @@ TextField:focused, PasswordField:focused {
     -fx-cursor: hand;
     -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.45), 36, 0, 0, 18);
 }
-.credit-item:hover { -fx-background-color: rgba(255, 255, 255, 0.07); } /* aprox brightness(1.05) */
+.credit-item:hover { -fx-background-color: -surface-hover; }
 .credit-icon-box {
-    -fx-background-color: rgba(0, 0, 0, 0.35);
+    -fx-background-color: #262626;
     -fx-background-radius: 10;
     -fx-min-width: 48; -fx-min-height: 48; /* 3rem */
     -fx-pref-width: 48; -fx-pref-height: 48;
@@ -715,21 +720,21 @@ TextField:focused, PasswordField:focused {
 
 /* ---------------------------------------------------------------- accounts */
 
-/* 1:1 del bloque account tab: filas glass, selección = borde 2px verde (no
-   relleno, como .account-select del original), head 70px, add icon blanco
-   40px (hereda --color), delete 60x60 glass con glyph rojo #ff2c2c. */
+/* account tab adaptado (solid-dark): filas solidas, selección = borde 2px verde
+   (no relleno, como .account-select del original), head 70px, add icon blanco
+   40px, delete 60x60 solido con glyph rojo #ff2c2c. */
 
 .account, .add {
-    -fx-background-color: rgba(255, 255, 255, 0.045); /* aprox linear-gradient(145deg, .07 → .02) */
+    -fx-background-color: -surface;
     -fx-background-radius: 10;
-    -fx-border-color: rgba(255, 255, 255, 0.05);
+    -fx-border-color: -border;
     -fx-border-radius: 10;
     -fx-border-width: 1;
     -fx-padding: 8 12;
     -fx-alignment: center-left;
     -fx-cursor: hand;
 }
-.account:hover, .add:hover { -fx-border-color: rgba(255, 255, 255, 0.12); }
+.account:hover, .add:hover { -fx-border-color: rgba(245, 245, 245, 0.25); }
 .account-select {
     -fx-border-color: #0dd166;
     -fx-border-width: 2;
@@ -741,9 +746,9 @@ TextField:focused, PasswordField:focused {
 .add-profile { -fx-text-fill: #f5f5f5; -fx-font-size: 40px; } /* icon 2.5rem */
 .add-text-profile { -fx-font-size: 24px; } /* 1.5rem */
 .delete-profile {
-    -fx-background-color: rgba(255, 255, 255, 0.03); /* aprox linear-gradient(145deg, .05 → .01) */
+    -fx-background-color: -surface;
     -fx-background-radius: 10;
-    -fx-border-color: rgba(255, 255, 255, 0.04);
+    -fx-border-color: -border;
     -fx-border-radius: 10;
     -fx-border-width: 1;
     -fx-min-width: 60; -fx-min-height: 60;
@@ -754,7 +759,7 @@ TextField:focused, PasswordField:focused {
     -fx-cursor: hand;
     -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.45), 28, 0, 0, 12);
 }
-.delete-profile:hover { -fx-border-color: rgba(255, 255, 255, 0.12); }
+.delete-profile:hover { -fx-border-color: rgba(245, 245, 245, 0.25); }
 
 /* ------------------------------------------------------------------ splash */
 
