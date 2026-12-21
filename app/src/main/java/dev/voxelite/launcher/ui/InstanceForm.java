@@ -19,6 +19,7 @@ import javafx.scene.layout.VBox;
 
 import dev.voxelite.launcher.core.instance.InstanceStore;
 import dev.voxelite.launcher.core.instance.LocalInstance;
+import dev.voxelite.launcher.core.instance.ModpackImport;
 import dev.voxelite.launcher.core.launch.LoaderCatalog;
 import dev.voxelite.launcher.core.launch.MinecraftModels.VersionEntry;
 import dev.voxelite.launcher.core.net.Http;
@@ -51,6 +52,14 @@ public final class InstanceForm {
     private final Label iconLabel = new Label("sin icono");
     private final Button createButton = new Button("Crear");
     private final Button cancelButton = new Button("Cancelar");
+    private final HBox javaRow = new HBox(12);
+    private final HBox memoryRow = new HBox(12);
+    private final HBox iconRow = new HBox(12);
+    private final Label titleLabel = new Label();
+
+    /** Datos que la UI completa cuando el pack no trae version/loader (4.3). */
+    public record ImportSpec(String name, String minecraftVersion, String loaderType, String loaderBuild) {
+    }
 
     /** Builds por "<loader>|<mc>" (evita repetir fetch al cambiar de combobox). */
     private final Map<String, List<String>> buildCache = new LinkedHashMap<>();
@@ -58,6 +67,9 @@ public final class InstanceForm {
 
     private Consumer<LocalInstance> onCreated = instance -> {
     };
+    private Consumer<ImportSpec> onImport = spec -> {
+    };
+    private boolean importMode = false;
     private Consumer<String> onError = message -> {
     };
     private Runnable onCancel = () -> {
@@ -125,20 +137,23 @@ public final class InstanceForm {
         Motion.attachAll(cancelButton);
         Motion.attachAll(iconButton);
 
+        javaRow.getChildren().addAll(javaCustom, javaPathField);
+        memoryRow.getChildren().addAll(memoryCustom, memMinField, label("min"), memMaxField, label("max"));
+        iconRow.getChildren().addAll(iconButton, iconLabel);
+
         VBox form = new VBox(12,
             label("Nombre"), nameField,
             label("Version de Minecraft"), versionCombo,
             label("Loader"), loaderCombo,
             label("Version del loader"), buildCombo,
-            new HBox(12, javaCustom, javaPathField),
-            new HBox(12, memoryCustom, memMinField, label("min"), memMaxField, label("max")),
-            new HBox(12, iconButton, iconLabel));
+            javaRow, memoryRow, iconRow);
         form.setAlignment(Pos.TOP_LEFT);
 
         HBox actions = new HBox(12, cancelButton, createButton);
         actions.setAlignment(Pos.CENTER_RIGHT);
 
-        VBox tab = new VBox(16, title(), form, actions);
+        titleLabel.getStyleClass().add("instances-title");
+        VBox tab = new VBox(16, titleLabel, form, actions);
         tab.getStyleClass().add("instances-tab");
         tab.getStyleClass().add("instance-form-tab");
         overlay.getChildren().add(tab);
@@ -159,6 +174,11 @@ public final class InstanceForm {
         } : handler;
     }
 
+    public void onImport(Consumer<ImportSpec> handler) {
+        this.onImport = handler == null ? spec -> {
+        } : handler;
+    }
+
     public void onCancel(Runnable handler) {
         this.onCancel = handler == null ? () -> {
         } : handler;
@@ -169,7 +189,12 @@ public final class InstanceForm {
         this.serverNames = supplier == null ? List::of : supplier;
     }
 
+    /** Modo creacion (oculta/muestra las filas segun corresponda). */
     public void open() {
+        importMode = false;
+        titleLabel.setText("NUEVA INSTANCIA");
+        createButton.setText("Crear");
+        setExtrasVisible(true);
         nameField.clear();
         versionCombo.getItems().clear();
         versionCombo.setValue(null);
@@ -186,6 +211,50 @@ public final class InstanceForm {
         overlay.setVisible(true);
         overlay.setManaged(true);
         loadVersions();
+    }
+
+    /**
+     * Modo import (PLAN-INSTANCES 4.3/4.4): el pack ya esta preparado y falta
+     * completar version/loader (deteccion sin metadatos). Al confirmar emite
+     * `onImport` con los datos elegidos; quien arma el PackInfo final es quien
+     * llamo (mantiene los `files[]` del mrpack).
+     */
+    public void openImport(ModpackImport.PackInfo info) {
+        importMode = true;
+        titleLabel.setText("IMPORTAR INSTANCIA");
+        createButton.setText("Importar");
+        setExtrasVisible(false);
+        nameField.setText(info == null || info.name() == null ? "" : info.name());
+        versionCombo.getItems().clear();
+        versionCombo.setValue(info != null ? info.minecraftVersion() : null);
+        selectLoader(info != null ? info.loaderType() : null);
+        buildCombo.setValue(info != null && info.loaderBuild() != null ? info.loaderBuild() : "latest");
+        overlay.setVisible(true);
+        overlay.setManaged(true);
+        loadVersions();
+    }
+
+    private void selectLoader(String type) {
+        if (type == null) {
+            loaderCombo.getSelectionModel().selectFirst();
+            return;
+        }
+        for (int i = 0; i < LOADER_LABELS.size(); i++) {
+            if (type.equals(List.copyOf(LOADER_LABELS.keySet()).get(i))) {
+                loaderCombo.getSelectionModel().select(i);
+                return;
+            }
+        }
+        loaderCombo.getSelectionModel().selectFirst();
+    }
+
+    private void setExtrasVisible(boolean visible) {
+        javaRow.setVisible(visible);
+        javaRow.setManaged(visible);
+        memoryRow.setVisible(visible);
+        memoryRow.setManaged(visible);
+        iconRow.setVisible(visible);
+        iconRow.setManaged(visible);
     }
 
     public void close() {
@@ -289,6 +358,12 @@ public final class InstanceForm {
         }
         String javaPath = javaCustom.isSelected() && !javaPathField.getText().isBlank()
             ? javaPathField.getText().trim() : null;
+
+        if (importMode) {
+            onImport.accept(new ImportSpec(name, version, loaderType, build));
+            close();
+            return;
+        }
 
         InstanceStore.CreateSpec spec = new InstanceStore.CreateSpec(name, iconPath, null,
             version, loaderType, build, javaPath, null, min, max);

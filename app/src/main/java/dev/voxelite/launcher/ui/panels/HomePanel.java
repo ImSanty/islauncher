@@ -31,6 +31,7 @@ import javafx.scene.layout.VBox;
 import dev.voxelite.launcher.core.news.NewsItem;
 import dev.voxelite.launcher.core.config.RemoteConfig.InstanceEntry;
 import dev.voxelite.launcher.core.instance.LocalInstance;
+import dev.voxelite.launcher.core.instance.ModpackImport;
 import dev.voxelite.launcher.core.launch.Launch;
 import dev.voxelite.launcher.core.launch.LaunchListener;
 import dev.voxelite.launcher.core.launch.LaunchOptions;
@@ -39,6 +40,7 @@ import dev.voxelite.launcher.state.LauncherContext;
 import dev.voxelite.launcher.ui.AppShell;
 import dev.voxelite.launcher.ui.Fonts;
 import dev.voxelite.launcher.ui.InstanceForm;
+import dev.voxelite.launcher.ui.Popup;
 import dev.voxelite.launcher.ui.ImageUtil;
 import dev.voxelite.launcher.ui.Motion;
 
@@ -83,6 +85,12 @@ public final class HomePanel implements Panel {
     private VBox instancesList;
     private Region closePopup;
     private Button newInstanceButton;
+    private Button importFileButton;
+    private Button importFolderButton;
+    /** Popup de progreso del import (se arma en attach, como el InstanceForm). */
+    private Popup importProgress;
+    /** Pack preparado esperando que la UI complete version/loader (4.3). */
+    private ModpackImport.Prepared pendingImport;
 
     /** Dialog de creacion local (PLAN-INSTANCES Fase 3); se arma en attach (necesita ctx). */
     private InstanceForm instanceForm;
@@ -308,12 +316,20 @@ public final class HomePanel implements Panel {
         // .instances-tab p del original: text-transform uppercase
         Label instancesTitle = new Label("Instancias".toUpperCase());
         instancesTitle.getStyleClass().add("instances-title");
-        // PLAN-INSTANCES 3.4: accion de creacion local dentro del popup
+        // PLAN-INSTANCES 3.4/4.4: acciones de instancias locales dentro del popup
         newInstanceButton = new Button("Nueva instancia");
         newInstanceButton.getStyleClass().add("cancel");
         newInstanceButton.setOnAction(e -> openInstanceForm());
+        importFileButton = new Button("Importar...");
+        importFileButton.getStyleClass().add("cancel");
+        importFileButton.setOnAction(e -> importFromFile());
+        importFolderButton = new Button("Carpeta...");
+        importFolderButton.getStyleClass().add("cancel");
+        importFolderButton.setOnAction(e -> importFromFolder());
         Motion.attachAll(newInstanceButton);
-        HBox instanceActions = new HBox(newInstanceButton);
+        Motion.attachAll(importFileButton);
+        Motion.attachAll(importFolderButton);
+        HBox instanceActions = new HBox(12, newInstanceButton, importFileButton, importFolderButton);
         instanceActions.setAlignment(Pos.CENTER);
         VBox tabContent = new VBox(16, instancesTitle, instancesList, instanceActions);
         tabContent.setAlignment(Pos.CENTER);
@@ -344,13 +360,26 @@ public final class HomePanel implements Panel {
         panelRoot.getChildren().add(instanceForm.root());
         instanceForm.serverNames(this::serverInstanceNames);
         instanceForm.onError(message -> shell.popupOpen("Error", message, "red", true, true, false));
-        instanceForm.onCancel(this::renderInstancesPopup);
+        instanceForm.onCancel(this::cancelInstanceForm);
         instanceForm.onCreated(instance -> {
             instanceForm.close();
             ctx.launcherLog.info("Instancia local creada: " + instance.name());
             selectInstance(instance.name());
             renderInstancesPopup();
         });
+        // PLAN-INSTANCES 4.3: el pack sin metadatos se completa desde el form
+        instanceForm.onImport(spec -> {
+            ModpackImport.Prepared prepared = pendingImport;
+            pendingImport = null;
+            if (prepared == null) {
+                return;
+            }
+            installPrepared(prepared, new ModpackImport.PackInfo(spec.name(), spec.minecraftVersion(),
+                spec.loaderType(), spec.loaderBuild(), prepared.info().files(), prepared.info().warnings()));
+        });
+
+        importProgress = Popup.create();
+        panelRoot.getChildren().add(importProgress.root());
 
         shell.registerHomeStatusElements(serverStatusName, serverStatusText,
             statusPlayerContainer, playerCount, serverStatusIcon);
@@ -739,6 +768,104 @@ public final class HomePanel implements Panel {
     private void openInstanceForm() {
         hideInstancePopup();
         instanceForm.open();
+    }
+
+    /** Cancelar el form: si quedo un pack preparado Esperando datos, se libera. */
+    private void cancelInstanceForm() {
+        if (pendingImport != null) {
+            ModpackImport.discard(pendingImport);
+            pendingImport = null;
+        }
+        renderInstancesPopup();
+    }
+
+    // ---------------------------------------------------------------- import
+
+    private void importFromFile() {
+        javafx.stage.FileChooser chooser = new javafx.stage.FileChooser();
+        chooser.setTitle("Importar modpack");
+        chooser.getExtensionFilters().add(
+            new javafx.stage.FileChooser.ExtensionFilter("Modpacks", "*.mrpack", "*.zip"));
+        java.io.File file = chooser.showOpenDialog(window());
+        if (file != null) {
+            importFrom(file.toPath());
+        }
+    }
+
+    private void importFromFolder() {
+        javafx.stage.DirectoryChooser chooser = new javafx.stage.DirectoryChooser();
+        chooser.setTitle("Carpeta de instancia");
+        java.io.File dir = chooser.showDialog(window());
+        if (dir != null) {
+            importFrom(dir.toPath());
+        }
+    }
+
+    private javafx.stage.Window window() {
+        return instanceSelectControl.getScene() == null ? null : instanceSelectControl.getScene().getWindow();
+    }
+
+    /** Prepare + deteccion; si faltan metadatos se completa desde el form (4.3). */
+    private void importFrom(java.nio.file.Path source) {
+        hideInstancePopup();
+        ctx.exec(() -> {
+            try {
+                ModpackImport.Prepared prepared = ModpackImport.prepare(source);
+                ModpackImport.PackInfo info = prepared.info();
+                if (info.minecraftVersion() == null) {
+                    pendingImport = prepared;
+                    ctx.runLater(() -> instanceForm.openImport(info));
+                    return;
+                }
+                installPrepared(prepared, info);
+            } catch (Exception e) {
+                ctx.runLater(() -> shell.popupOpen("Error", errMsg(e), "red", true, true, false));
+            }
+        });
+    }
+
+    /** Instala el pack preparado con popup de progreso (cancel diferido: el Downloader no tiene hook). */
+    private void installPrepared(ModpackImport.Prepared prepared, ModpackImport.PackInfo info) {
+        List<String> notes = new ArrayList<>(info.warnings());
+        ctx.runLater(() -> importProgress.open("Importando",
+            "Preparando instancia " + info.name(), "var(--color)", true, false, false));
+        ctx.exec(() -> {
+            try {
+                LocalInstance created = ModpackImport.installPrepared(ctx.instanceStore(), prepared, info,
+                    serverInstanceNames(), new ModpackImport.Progress() {
+                        @Override
+                        public void error(String message) {
+                            notes.add(message);
+                        }
+
+                        @Override
+                        public void progress(long downloaded, long total, String element) {
+                            long percent = total > 0 ? Math.min(100, downloaded * 100 / total) : 0;
+                            ctx.runLater(() -> importProgress.open("Importando",
+                                "Descargando " + percent + "%", "var(--color)", true, false, false));
+                        }
+                    }, 5, 5 * 60 * 1000L);
+                ctx.runLater(() -> {
+                    importProgress.close();
+                    ctx.launcherLog.info("Instancia importada: " + created.name());
+                    if (!notes.isEmpty()) {
+                        shell.popupOpen("Import", String.join("\n", notes), "var(--color)", true, true, false);
+                    }
+                    selectInstance(created.name());
+                    renderInstancesPopup();
+                });
+            } catch (Exception e) {
+                ctx.runLater(() -> {
+                    importProgress.close();
+                    shell.popupOpen("Error", errMsg(e), "red", true, true, false);
+                });
+            }
+        });
+    }
+
+    private static String errMsg(Exception e) {
+        String msg = e.getMessage();
+        return msg != null && !msg.isBlank() ? msg : "Error desconocido";
     }
 
     private void hideInstancePopup() {
