@@ -359,9 +359,9 @@ TextField:focused, PasswordField:focused {
 .settings-btn {
     -fx-background-color: transparent;
     -fx-text-fill: #0dd166;
-    -fx-font-size: 48px; /* 3rem */
-    -fx-min-width: 48;
-    -fx-min-height: 48;
+    -fx-font-size: 20px; /* rework v3: hamburguesa, no engranaje 48px */
+    -fx-min-width: 40;
+    -fx-min-height: 40;
     -fx-alignment: center;
     -fx-cursor: hand;
 }
@@ -1099,20 +1099,20 @@ TextField:focused, PasswordField:focused {
 .play-cta:hover { -fx-background-color: #2edc68; }
 .play-cta:disabled { -fx-opacity: 0.45; -fx-effect: none; }
 
-/* Acciones por selección (ghost buttons sólidos). */
-.rail-button {
-    -fx-text-fill: #f5f5f5;
-    -fx-font-size: 13px;
-    -fx-padding: 9 14;
-    -fx-background-color: -surface;
-    -fx-background-radius: 10;
-    -fx-border-color: -border;
-    -fx-border-radius: 10;
-    -fx-border-width: 1;
+/* botón ⋯ de management sobre la tile (rework v3): abre el context menu
+   (Exportar/Duplicar/Eliminar) al clickar la instancia. */
+.tile-menu {
+    -fx-font-size: 16px;
+    -fx-text-fill: -text-muted;
+    -fx-padding: 2 8;
+    -fx-background-color: transparent;
+    -fx-background-radius: 8;
     -fx-cursor: hand;
 }
-.rail-button:hover { -fx-background-color: -surface-hover; }
-.rail-button:disabled { -fx-opacity: 0.4; }
+.tile-menu:hover {
+    -fx-background-color: rgba(245, 245, 245, 0.12);
+    -fx-text-fill: #f5f5f5;
+}
 
 /* Strip inferior: ticker de novedades + status bar. */
 .status-strip {

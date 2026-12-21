@@ -96,10 +96,7 @@ public final class HomePanel implements Panel {
     private Button newInstanceButton;
     private Button importFileButton;
     private Button importFolderButton;
-    // --- Fase 1 (PLAN-UI): rail de acciones + ticker de novedades + selección ---
-    private Button railDupButton;
-    private Button railExportButton;
-    private Button railDeleteButton;
+    // --- Fase 1 (PLAN-UI): ticker de novedades + selección ---
     private Label newsTicker;
     private Button newsBtn;
     private StackPane newsPopup;
@@ -307,10 +304,6 @@ public final class HomePanel implements Panel {
         instanceSelectLabel.setWrapText(true);
         instanceSelectControl = instanceSelectLabel;
 
-        railDupButton = railActionButton("Duplicar", this::duplicateInstance);
-        railExportButton = railActionButton("Exportar", this::exportInstance);
-        railDeleteButton = railActionButton("Eliminar", this::confirmDelete);
-
         progressBar = new ProgressBar(0);
         progressBar.setMaxWidth(Double.MAX_VALUE);
         progressBar.getStyleClass().add("progress-bar");
@@ -323,7 +316,8 @@ public final class HomePanel implements Panel {
         infoStartingBox.setVisible(false);
         infoStartingBox.setManaged(false);
 
-        settingsBtn = new Label("⚙");
+        // rework v3: hamburguesa (tres líneas) en vez del engranaje del original.
+        settingsBtn = new Label("☰");
         settingsBtn.getStyleClass().add("settings-btn");
 
         // ---- toolbar (top): acciones globales (Fase 1.1) ----
@@ -339,10 +333,16 @@ public final class HomePanel implements Panel {
         Motion.attachAll(newInstanceButton);
         Motion.attachAll(importFileButton);
         Motion.attachAll(importFolderButton);
+        // rework v3: el botón de novedades vive acá (izquierda), el ticker queda
+        // como aviso en el strip inferior.
+        newsBtn = new Button("Novedades");
+        newsBtn.getStyleClass().add("toolbar-button");
+        newsBtn.setOnAction(e -> showNewsPopup());
+        Motion.attachAll(newsBtn);
         Region toolbarSpacer = new Region();
         HBox.setHgrow(toolbarSpacer, Priority.ALWAYS);
         HBox toolbar = new HBox(8, newInstanceButton, importFileButton, importFolderButton,
-            toolbarSpacer, settingsBtn, playerHead);
+            newsBtn, toolbarSpacer, settingsBtn, playerHead);
         toolbar.getStyleClass().add("toolbar");
 
         // ---- center: instance view persistente + overlay de progreso (el status
@@ -372,24 +372,18 @@ public final class HomePanel implements Panel {
             }
         });
 
-        // ---- play panel (right): selección + CTA + status arriba; acciones abajo ----
-        VBox actionsBox = new VBox(8, railDupButton, railExportButton, railDeleteButton);
-        Region panelSpacer = new Region();
-        VBox.setVgrow(panelSpacer, Priority.ALWAYS);
-        VBox playPanel = new VBox(12, playSelected, playButton, instanceSelectLabel,
-            statusServer, panelSpacer, actionsBox);
+        // ---- play panel (right): selección + CTA + status (rework v3: las
+        // opciones de management viven en el click de la instancia) ----
+        VBox playPanel = new VBox(12, playSelected, playButton, instanceSelectLabel, statusServer);
         playPanel.getStyleClass().add("play-panel");
         playPanel.setAlignment(Pos.TOP_LEFT);
 
         // ---- strip (bottom): ticker de novedades (Fase 1.3) ----
         newsTicker = new Label("Novedades");
         newsTicker.getStyleClass().add("text-muted");
-        newsBtn = new Button("Novedades");
-        newsBtn.getStyleClass().add("toolbar-button");
-        newsBtn.setOnAction(e -> showNewsPopup());
         Region stripSpacer = new Region();
         HBox.setHgrow(stripSpacer, Priority.ALWAYS);
-        HBox statusStrip = new HBox(12, newsTicker, newsBtn, stripSpacer);
+        HBox statusStrip = new HBox(12, newsTicker, stripSpacer);
         statusStrip.getStyleClass().add("status-strip");
 
         // ---- popup de novedades (overlay; dialog colapsable completo = Fase 5) ----
@@ -864,9 +858,10 @@ public final class HomePanel implements Panel {
         Label badge = new Label(instance.isLocal() ? "LOCAL" : "SERVIDOR");
         badge.getStyleClass().add(instance.isLocal() ? "badge local" : "badge server");
 
-        VBox tile = new VBox(6, icon, name, badge);
+        VBox tileBody = new VBox(6, icon, name, badge);
+        tileBody.setAlignment(Pos.TOP_CENTER);
+        StackPane tile = new StackPane(tileBody);
         tile.getStyleClass().add("tile");
-        tile.setAlignment(Pos.TOP_CENTER);
         tile.setUserData(instance.name());
         if (instance.name() != null && instance.name().equals(instanceSelect)) {
             tile.getStyleClass().add("active");
@@ -890,6 +885,16 @@ public final class HomePanel implements Panel {
             MenuItem delete = new MenuItem("Eliminar");
             delete.setOnAction(e -> confirmDelete(instance.name()));
             menu.getItems().addAll(export, duplicate, new SeparatorMenuItem(), delete);
+            // rework v3: las opciones de management viven en el click de la
+            // instancia (botón ⋯ arriba a la derecha + context menu del tile).
+            Label menuBtn = new Label("⋯");
+            menuBtn.getStyleClass().add("tile-menu");
+            menuBtn.setOnMouseClicked(e -> {
+                menu.show(tile, e.getScreenX(), e.getScreenY());
+                e.consume(); /* no selecciona al abrir el menú */
+            });
+            StackPane.setAlignment(menuBtn, Pos.TOP_RIGHT);
+            tile.getChildren().add(menuBtn);
         }
         if (!menu.getItems().isEmpty()) {
             tile.setOnContextMenuRequested(e -> {
@@ -922,9 +927,6 @@ public final class HomePanel implements Panel {
      */
     private void updateRail(InstanceEntry selected) {
         boolean local = selected != null && selected.isLocal();
-        railDupButton.setDisable(!local);
-        railExportButton.setDisable(!local);
-        railDeleteButton.setDisable(!local);
         playButton.setDisable(selected == null);
 
         playSelectedName.setText(selected != null ? selected.name() : "Sin instancia");
@@ -953,21 +955,6 @@ public final class HomePanel implements Panel {
             }
         }
         return ImageUtil.defaultIcon();
-    }
-
-    /** Botón del rail que actúa sobre la instancia seleccionada (currentSelected). */
-    private Button railActionButton(String text, java.util.function.Consumer<String> action) {
-        Button button = new Button(text);
-        button.getStyleClass().add("rail-button");
-        button.setMaxWidth(Double.MAX_VALUE);
-        button.setOnAction(e -> {
-            String name = currentSelected;
-            if (name != null) {
-                action.accept(name);
-            }
-        });
-        Motion.attachAll(button);
-        return button;
     }
 
     private void showNewsPopup() {
