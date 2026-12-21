@@ -122,11 +122,10 @@ public final class E2eHarness {
             clickFX(shell.popup().okButton());
         }
 
-        clickFX(shell.homePanel.instanceSelectControl());
-        if (waitFor(() -> ui(() -> shell.homePanel.instancePopup().isVisible()), 8000)) {
-            Thread.sleep(600);
-            shotWin("VoxeliteLauncher", "16-instance-popup.png");
-        }
+        // Fase 1 (PLAN-UI): la lista de instancias es un view persistente en el
+        // centro (no hay popup); se captura el home tal cual.
+        Thread.sleep(600);
+        shotWin("VoxeliteLauncher", "16-instance-view.png");
         e2eMarker("shots-done");
     }
 
@@ -320,18 +319,37 @@ public final class E2eHarness {
             return;
         }
         e2eMarker("back-home " + storedAcc());
-        clickFX(homePanel.instanceSelectControl());
-        if (!waitFor(() -> ui(() -> homePanel.instancePopup().isVisible()), 5000)) {
-            e2eMarker("FAIL instance-popup");
-            return;
+        // Fase 1: la lista es un view persistente; se espera que renderice y se
+        // elige la primera fila clicable (las que llevan userData = nombre).
+        javafx.scene.Node row = null;
+        for (int i = 0; i < 40; i++) {
+            row = ui(() -> {
+                for (javafx.scene.Node n : homePanel.instancesList().getChildren()) {
+                    if (n.getUserData() instanceof String) {
+                        return n;
+                    }
+                }
+                return null;
+            });
+            if (row != null) {
+                break;
+            }
+            try {
+                Thread.sleep(250);
+            } catch (InterruptedException ie) {
+                Thread.currentThread().interrupt();
+                break;
+            }
         }
-        int instRows = ui(() -> homePanel.instancesList().getChildren().size());
-        e2eMarker("instance-popup " + instRows);
-        if (instRows >= 1) {
-            // rows filtradas por whitelist: puede haber una sola fila
-            int idx = instRows >= 2 ? 1 : 0;
-            clickFX(ui(() -> homePanel.instancesList().getChildren().get(idx)));
-            waitFor(() -> ui(() -> !homePanel.instancePopup().isVisible()), 4000);
+        e2eMarker("instance-view " + (row != null ? 1 : 0));
+        if (row != null) {
+            javafx.scene.Node chosen = row;
+            clickFX(chosen);
+            try {
+                Thread.sleep(400);
+            } catch (InterruptedException ie) {
+                Thread.currentThread().interrupt();
+            }
             e2eMarker("instance-chosen " + ui(() -> homePanel.instanceSelectLabel().getText()));
             // el poll de status (3 s) arranca con la instancia seleccionada
             waitFor(() -> {

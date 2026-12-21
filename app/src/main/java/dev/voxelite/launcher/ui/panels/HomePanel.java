@@ -22,6 +22,7 @@ import javafx.scene.control.Label;
 import javafx.scene.control.ProgressBar;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.image.ImageView;
+import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
@@ -82,12 +83,20 @@ public final class HomePanel implements Panel {
 
     private Label settingsBtn;
 
-    private StackPane instancePopup;
     private VBox instancesList;
-    private Region closePopup;
     private Button newInstanceButton;
     private Button importFileButton;
     private Button importFolderButton;
+    // --- Fase 1 (PLAN-UI): rail de acciones + ticker de novedades + selección ---
+    private Button railDupButton;
+    private Button railExportButton;
+    private Button railDeleteButton;
+    private Label newsTicker;
+    private Button newsBtn;
+    private StackPane newsPopup;
+    private Region newsClose;
+    /** Nombre de la instancia seleccionada (lo usan el rail y el launch). */
+    private volatile String currentSelected;
     /** Popup de progreso del import (se arma en attach, como el InstanceForm). */
     private Popup importProgress;
     /** Confirmacion de acciones destructivas (OK reutilizado como confirmar). */
@@ -147,8 +156,8 @@ public final class HomePanel implements Panel {
         return instanceSelectLabel;
     }
 
-    public StackPane instancePopup() {
-        return instancePopup;
+    public StackPane newsPopup() {
+        return newsPopup;
     }
 
     public VBox instancesList() {
@@ -216,67 +225,48 @@ public final class HomePanel implements Panel {
         // sin esto el VBox la estira full-width; con max=pref queda centrada (card ~320)
         statusServer.setMaxWidth(Region.USE_PREF_SIZE);
 
-        // ---- novedades: área full-width entre el status y la sidebar ----
+        // ---- novedades (Fase 1): ticker en el strip + popup overlay; el dialog
+        // completo con lista colapsable es Fase 5. newsList se sigue llenando
+        // (renderNewsList) y vive dentro del popup de novedades. ----
         newsList = new VBox(16);
         newsList.getStyleClass().add("news-list");
         newsList.setMaxWidth(Double.MAX_VALUE);
         ScrollPane newsScroll = new ScrollPane(newsList);
         newsScroll.setFitToWidth(true);
         newsScroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
-        // T5.12: el original oculta la vbar del news list; el ancho del
-        // ScrollBar no se controla por CSS (sonda: pref-width 0 ignorado por
-        // el skin) → NEVER oculta y mantiene el scroll con rueda.
-        newsScroll.setVbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
         newsScroll.getStyleClass().add("content-scroll");
 
-        Label newsTitle = new Label("Novedades");
-        newsTitle.getStyleClass().add("titre-tab-new");
-        newsTitle.setMaxWidth(Double.MAX_VALUE);
-        VBox.setMargin(newsTitle, new Insets(32, 0, 0, 0));
-        VBox newTab = new VBox(newsTitle, newsScroll);
-        newTab.getStyleClass().add("new-tab");
-        VBox.setVgrow(newsScroll, Priority.ALWAYS);
-
-        VBox homeBottom = new VBox(newTab);
-        homeBottom.getStyleClass().add("home-bottom");
-        homeBottom.setMaxWidth(Double.MAX_VALUE);
-        VBox.setVgrow(newTab, Priority.ALWAYS);
-        // margen alrededor de toda la zona de novedades (original: .home-bottom padding 0 2rem)
-        VBox.setMargin(homeBottom, new Insets(0, 32, 0, 32));
-
-        // ---- sidebar: barra horizontal abajo (player izq / play centro / gear der) ----
+        // ---- player head (toolbar derecha) ----
         playerHeadImage = new ImageView(ImageUtil.defaultHead());
-        playerHeadImage.setFitWidth(48);
-        playerHeadImage.setFitHeight(48);
+        playerHeadImage.setFitWidth(36);
+        playerHeadImage.setFitHeight(36);
         playerHeadImage.getStyleClass().add("player-head-image");
         playerHeadName = new Label("Player");
         playerHeadName.getStyleClass().add("player-head-name");
-        HBox playerHeadBox = new HBox(16, playerHeadImage, playerHeadName);
+        HBox playerHeadBox = new HBox(10, playerHeadImage, playerHeadName);
         playerHeadBox.getStyleClass().add("player-head");
         playerHeadBox.setAlignment(Pos.CENTER_LEFT);
         playerHead = playerHeadBox;
 
+        // ---- rail: launch (primary) + nombre de instancia + acciones por selección.
+        // playInstance = playButton (Label es Region) para que showStartingUi/listener
+        // (ocultar/mostrar el trigger de launch) sigan funcionando sin cambios. ----
         playButton = new Label("JUGAR");
-        playButton.getStyleClass().add("play-btn");
+        playButton.getStyleClass().add("rail-button launch");
+        playButton.setMaxWidth(Double.MAX_VALUE);
+        playButton.setOnMouseClicked(e -> startGame());
+        Motion.attachAll(playButton);
+        playInstance = playButton;
+
         instanceSelectLabel = new Label("Instancia");
         instanceSelectLabel.getStyleClass().add("instance-select-label");
-        Label arrow = Fonts.iconLabel("icon-arrow");
-        // T5.12: el original .instance-select solo trae el icon-arrow (el
-        // nombre de instancia no se pinta en home); la label queda separada
-        // (la sigue escribiendo selectInstance para el marker E2E).
-        HBox instanceSelectBox = new HBox(arrow);
-        instanceSelectBox.getStyleClass().add("instance-select");
-        instanceSelectBox.setAlignment(Pos.CENTER);
-        instanceSelectControl = instanceSelectBox;
+        instanceSelectLabel.setMaxWidth(Double.MAX_VALUE);
+        instanceSelectLabel.setWrapText(true);
+        instanceSelectControl = instanceSelectLabel;
 
-        // botón JUGAR + selector de instancia lado a lado (no superpuestos)
-        // el original usa position:absolute para el selector, pero en JavaFX
-        // es más simple y funcional tenerlos en un HBox horizontal
-        playInstance = new HBox(8, playButton, instanceSelectControl);
-        playInstance.getStyleClass().add("play-instance");
-        ((HBox) playInstance).setAlignment(Pos.CENTER);
-        // sin esto el HBox lo estira al ancho del centro de la sidebar
-        playInstance.setMaxWidth(Region.USE_PREF_SIZE);
+        railDupButton = railActionButton("Duplicar", this::duplicateInstance);
+        railExportButton = railActionButton("Exportar", this::exportInstance);
+        railDeleteButton = railActionButton("Eliminar", this::confirmDelete);
 
         progressBar = new ProgressBar(0);
         progressBar.setMaxWidth(Double.MAX_VALUE);
@@ -290,64 +280,81 @@ public final class HomePanel implements Panel {
         infoStartingBox.setVisible(false);
         infoStartingBox.setManaged(false);
 
-        StackPane playElements = new StackPane(playInstance, infoStartingBox);
-        playElements.getStyleClass().add("play-elements");
-
-        StackPane playCenter = new StackPane(playElements);
-        HBox.setHgrow(playCenter, Priority.ALWAYS);
-
         settingsBtn = new Label("⚙");
         settingsBtn.getStyleClass().add("settings-btn");
 
-        HBox sidebar = new HBox(32, playerHead, playCenter, settingsBtn);
-        sidebar.getStyleClass().add("sidebar");
-        sidebar.setAlignment(Pos.CENTER_LEFT);
-        sidebar.setMaxWidth(Double.MAX_VALUE);
-
-        VBox mainBody = new VBox(statusServer, homeBottom, sidebar);
-        mainBody.getStyleClass().add("home-body");
-        mainBody.setAlignment(Pos.TOP_CENTER);
-        VBox.setVgrow(homeBottom, Priority.ALWAYS);
-        VBox.setMargin(statusServer, new Insets(64, 0, 0, 0)); // original: margin-top 4rem
-
-        // ---- popup de instancias: overlay full-screen centrado ----
-        instancesList = new VBox(16);
-        instancesList.getStyleClass().add("instances-List");
-        instancesList.setMaxWidth(Double.MAX_VALUE);
-        closePopup = new Label("✕");
-        closePopup.getStyleClass().add("close-popup");
-        // .instances-tab p del original: text-transform uppercase
-        Label instancesTitle = new Label("Instancias".toUpperCase());
-        instancesTitle.getStyleClass().add("instances-title");
-        // PLAN-INSTANCES 3.4/4.4: acciones de instancias locales dentro del popup
+        // ---- toolbar (top): acciones globales (Fase 1.1) ----
         newInstanceButton = new Button("Nueva instancia");
-        newInstanceButton.getStyleClass().add("cancel");
+        newInstanceButton.getStyleClass().add("toolbar-button primary");
         newInstanceButton.setOnAction(e -> openInstanceForm());
-        importFileButton = new Button("Importar...");
-        importFileButton.getStyleClass().add("cancel");
+        importFileButton = new Button("Importar");
+        importFileButton.getStyleClass().add("toolbar-button");
         importFileButton.setOnAction(e -> importFromFile());
-        importFolderButton = new Button("Carpeta...");
-        importFolderButton.getStyleClass().add("cancel");
+        importFolderButton = new Button("Carpeta");
+        importFolderButton.getStyleClass().add("toolbar-button");
         importFolderButton.setOnAction(e -> importFromFolder());
         Motion.attachAll(newInstanceButton);
         Motion.attachAll(importFileButton);
         Motion.attachAll(importFolderButton);
-        HBox instanceActions = new HBox(12, newInstanceButton, importFileButton, importFolderButton);
-        instanceActions.setAlignment(Pos.CENTER);
-        VBox tabContent = new VBox(16, instancesTitle, instancesList, instanceActions);
-        tabContent.setAlignment(Pos.CENTER);
-        StackPane tabStack = new StackPane(tabContent, closePopup);
-        tabStack.getStyleClass().add("instances-tab");
+        Region toolbarSpacer = new Region();
+        HBox.setHgrow(toolbarSpacer, Priority.ALWAYS);
+        HBox toolbar = new HBox(8, newInstanceButton, importFileButton, importFolderButton,
+            toolbarSpacer, settingsBtn, playerHead);
+        toolbar.getStyleClass().add("toolbar");
 
-        StackPane.setAlignment(closePopup, Pos.TOP_RIGHT);
-        StackPane.setMargin(closePopup, new Insets(10));
+        // ---- center: server status + instance view persistente + overlay de progreso.
+        // La selección de instancia es DIRECTA acá (el popup deja de ser el picker). ----
+        instancesList = new VBox(10);
+        instancesList.getStyleClass().add("instances-List");
+        instancesList.setMaxWidth(Double.MAX_VALUE);
+        ScrollPane instanceScroll = new ScrollPane(instancesList);
+        instanceScroll.setFitToWidth(true);
+        instanceScroll.getStyleClass().add("content-scroll");
+        VBox instanceArea = new VBox(16, statusServer, instanceScroll);
+        instanceArea.getStyleClass().add("instance-area");
+        instanceArea.setAlignment(Pos.TOP_CENTER);
+        VBox.setVgrow(instanceScroll, Priority.ALWAYS);
+        StackPane centerStack = new StackPane(instanceArea, infoStartingBox);
 
-        instancePopup = new StackPane(tabStack);
-        instancePopup.getStyleClass().add("instance-popup");
-        instancePopup.setVisible(false);
-        instancePopup.setManaged(false);
+        // ---- rail (right): launch + acciones por selección (Fase 1.2) ----
+        VBox railActions = new VBox(8, railDupButton, railExportButton, railDeleteButton);
+        VBox rail = new VBox(10, playButton, instanceSelectLabel, railActions);
+        rail.getStyleClass().add("rail");
+        rail.setAlignment(Pos.TOP_CENTER);
 
-        root.getChildren().addAll(mainBody, instancePopup);
+        // ---- strip (bottom): ticker de novedades (Fase 1.3) ----
+        newsTicker = new Label("Novedades");
+        newsTicker.getStyleClass().add("text-muted");
+        newsBtn = new Button("Novedades");
+        newsBtn.getStyleClass().add("toolbar-button");
+        newsBtn.setOnAction(e -> showNewsPopup());
+        Region stripSpacer = new Region();
+        HBox.setHgrow(stripSpacer, Priority.ALWAYS);
+        HBox statusStrip = new HBox(12, newsTicker, newsBtn, stripSpacer);
+        statusStrip.getStyleClass().add("status-strip");
+
+        // ---- popup de novedades (overlay; dialog colapsable completo = Fase 5) ----
+        newsClose = new Label("✕");
+        newsClose.getStyleClass().add("close-popup");
+        Label newsTitle = new Label("Novedades");
+        newsTitle.getStyleClass().add("instances-title");
+        VBox newsContent = new VBox(12, newsTitle, newsScroll);
+        newsContent.setAlignment(Pos.TOP_CENTER);
+        VBox.setVgrow(newsScroll, Priority.ALWAYS);
+        StackPane newsStack = new StackPane(newsContent, newsClose);
+        StackPane.setAlignment(newsClose, Pos.TOP_RIGHT);
+        StackPane.setMargin(newsClose, new Insets(10));
+        newsPopup = new StackPane(newsStack);
+        newsPopup.getStyleClass().add("instance-popup");
+        newsPopup.setVisible(false);
+        newsPopup.setManaged(false);
+
+        BorderPane layout = new BorderPane();
+        layout.setTop(toolbar);
+        layout.setCenter(centerStack);
+        layout.setRight(rail);
+        layout.setBottom(statusStrip);
+        root.getChildren().addAll(layout, newsPopup);
         panelRoot = root;
         return root;
     }
@@ -368,7 +375,7 @@ public final class HomePanel implements Panel {
             instanceForm.close();
             ctx.launcherLog.info("Instancia local creada: " + instance.name());
             selectInstance(instance.name());
-            renderInstancesPopup();
+            renderInstanceView();
         });
         // PLAN-INSTANCES 4.3: el pack sin metadatos se completa desde el form
         instanceForm.onImport(spec -> {
@@ -416,12 +423,8 @@ public final class HomePanel implements Panel {
             shell.changePanel("settings");
             shell.focusAccountSettingsTab();
         });
-        playInstance.setOnMouseClicked(e -> startGame());
-        instanceSelectControl.setOnMouseClicked(e -> {
-            e.consume();
-            renderInstancesPopup();
-        });
-        closePopup.setOnMouseClicked(e -> hideInstancePopup());
+        // playButton (rail launch) ya quedó cableado a startGame() en build().
+        newsClose.setOnMouseClicked(e -> hideNewsPopup());
     }
 
     // ---------------------------------------------------------------- news
@@ -479,6 +482,11 @@ public final class HomePanel implements Panel {
     }
 
     private void renderNewsList(List<NewsItem> news, boolean failed) {
+        if (newsTicker != null) {
+            String first = news.isEmpty() || news.get(0).title() == null
+                ? "Novedades" : news.get(0).title();
+            newsTicker.setText(first);
+        }
         newsList.getChildren().clear();
         if (!news.isEmpty()) {
             for (NewsItem item : news) {
@@ -676,6 +684,7 @@ public final class HomePanel implements Panel {
                 String finalChosen = chosen;
 
                 ctx.runLater(() -> {
+                    currentSelected = finalChosen;
                     if (finalSelected != null) {
                         shell.setStatusTarget(finalSelected.name());
                         shell.setStatus(AppShell.statusJson(finalSelected), finalSelected.name());
@@ -684,17 +693,24 @@ public final class HomePanel implements Panel {
                         shell.setStatusTarget(null);
                         shell.setStatus(null, null);
                     }
+                    updateRail(finalSelected);
                 });
 
                 ctx.presence.setPlayerName(accountName);
                 ctx.presence.setInstanceName(finalSelected != null ? finalSelected.name() : null);
+                renderInstanceView();
             } catch (Exception e) {
                 ctx.launcherLog.error("instancesSelect: " + e.getMessage());
             }
         });
     }
 
-    private void renderInstancesPopup() {
+    /**
+     * Fase 1.4: la lista de instancias es un view persistente en el centro (ya no
+     * es un popup). Renderiza secciones Servidor/Local + rows, marca la
+     * seleccionada, actualiza el label del rail y el enablement de las acciones.
+     */
+    private void renderInstanceView() {
         ctx.exec(() -> {
             try {
                 JsonObject configClient = ctx.readConfigClient();
@@ -706,12 +722,13 @@ public final class HomePanel implements Panel {
                 List<InstanceEntry> instances = instancesCached();
 
                 ctx.runLater(() -> {
+                    currentSelected = instanceSelect;
                     instancesList.getChildren().clear();
-                    // PLAN-INSTANCES 6.1: secciones Servidor/Local (el header aparece
-                    // con la primera fila de cada seccion; la whitelist solo filtra
-                    // las del servidor — las locales no tienen whitelistActive).
+                    // PLAN-INSTANCES 6.1: secciones Servidor/Local (la whitelist
+                    // solo filtra las del servidor — las locales no tienen whitelistActive).
                     boolean serverHeader = false;
                     boolean localHeader = false;
+                    InstanceEntry selectedEntry = null;
                     for (InstanceEntry instance : instances) {
                         if (!instance.isLocal() && Boolean.TRUE.equals(instance.whitelistActive())) {
                             if (instance.whitelist() == null || !instance.whitelist().contains(accountName)) {
@@ -726,15 +743,56 @@ public final class HomePanel implements Panel {
                             localHeader = true;
                             instancesList.getChildren().add(sectionLabel("Local"));
                         }
+                        if (instance.name() != null && instance.name().equals(instanceSelect)) {
+                            selectedEntry = instance;
+                        }
                         instancesList.getChildren().add(instance.isLocal()
                             ? localRow(instance, instanceSelect) : serverRow(instance, instanceSelect));
                     }
-                    instancePopup.setVisible(true);
-                    instancePopup.setManaged(true);
+                    instanceSelectLabel.setText(selectedEntry != null ? selectedEntry.name() : "Instancia");
+                    updateRail(selectedEntry);
                 });
             } catch (Exception e) {
-                ctx.launcherLog.error("renderInstancesPopup: " + e.getMessage());
+                ctx.launcherLog.error("renderInstanceView: " + e.getMessage());
             }
+        });
+    }
+
+    /** Enablement del rail según la instancia seleccionada (Dup/Export/Eliminar solo locales). */
+    private void updateRail(InstanceEntry selected) {
+        boolean local = selected != null && selected.isLocal();
+        railDupButton.setDisable(!local);
+        railExportButton.setDisable(!local);
+        railDeleteButton.setDisable(!local);
+        playButton.setDisable(selected == null);
+    }
+
+    /** Botón del rail que actúa sobre la instancia seleccionada (currentSelected). */
+    private Button railActionButton(String text, java.util.function.Consumer<String> action) {
+        Button button = new Button(text);
+        button.getStyleClass().add("rail-button");
+        button.setMaxWidth(Double.MAX_VALUE);
+        button.setOnAction(e -> {
+            String name = currentSelected;
+            if (name != null) {
+                action.accept(name);
+            }
+        });
+        Motion.attachAll(button);
+        return button;
+    }
+
+    private void showNewsPopup() {
+        ctx.runLater(() -> {
+            newsPopup.setVisible(true);
+            newsPopup.setManaged(true);
+        });
+    }
+
+    private void hideNewsPopup() {
+        ctx.runLater(() -> {
+            newsPopup.setVisible(false);
+            newsPopup.setManaged(false);
         });
     }
 
@@ -772,20 +830,15 @@ public final class HomePanel implements Panel {
         if (instance.name() != null && instance.name().equals(instanceSelect)) {
             row.getStyleClass().add("active-instance");
         }
-        row.setOnMouseClicked(e -> selectInstance(instance.name()));
         Motion.attachAll(row);
         HBox.setHgrow(row, Priority.ALWAYS);
 
-        HBox actions = new HBox(8);
-        actions.setAlignment(Pos.CENTER_RIGHT);
-        actions.getChildren().addAll(
-            actionButton("Duplicar", e -> duplicateInstance(instance.name())),
-            actionButton("Exportar", e -> exportInstance(instance.name())),
-            actionButton("Eliminar", e -> confirmDelete(instance.name())));
-
-        HBox line = new HBox(10, row, actions);
+        // Fase 1.2: las acciones (duplicar/exportar/eliminar) viven en el rail y
+        // actúan sobre la instancia seleccionada; la fila solo selecciona.
+        HBox line = new HBox(10, row);
         line.getStyleClass().add("instance-row");
         line.setAlignment(Pos.CENTER_LEFT);
+        line.setOnMouseClicked(e -> selectInstance(instance.name()));
 
         LocalInstance local = instance.local();
         if (local != null && local.icon() != null && !local.icon().isBlank()) {
@@ -827,7 +880,7 @@ public final class HomePanel implements Panel {
                 LocalInstance copy = ctx.instanceStore().duplicate(name);
                 ctx.runLater(() -> {
                     ctx.launcherLog.info("Instancia duplicada: " + copy.name());
-                    renderInstancesPopup();
+                    renderInstanceView();
                 });
             } catch (Exception e) {
                 ctx.runLater(() -> shell.popupOpen("Error", errMsg(e), "red", true, true, false));
@@ -887,7 +940,7 @@ public final class HomePanel implements Panel {
                             selectInstance(next.name());
                         }
                     }
-                    renderInstancesPopup();
+                    renderInstanceView();
                 });
             } catch (Exception e) {
                 ctx.runLater(() -> shell.popupOpen("Error", errMsg(e), "red", true, true, false));
@@ -901,7 +954,8 @@ public final class HomePanel implements Panel {
                 JsonObject configClient = ctx.readConfigClient();
                 configClient.addProperty("instance_selct", name);
                 ctx.updateConfigClient(configClient);
-                hideInstancePopup();
+                currentSelected = name;
+                renderInstanceView();
 
                 List<InstanceEntry> instances = instancesCached();
                 InstanceEntry options = find(instances, name);
@@ -932,7 +986,6 @@ public final class HomePanel implements Panel {
     }
 
     private void openInstanceForm() {
-        hideInstancePopup();
         instanceForm.open();
     }
 
@@ -942,7 +995,7 @@ public final class HomePanel implements Panel {
             ModpackImport.discard(pendingImport);
             pendingImport = null;
         }
-        renderInstancesPopup();
+        renderInstanceView();
     }
 
     // ---------------------------------------------------------------- import
@@ -973,7 +1026,6 @@ public final class HomePanel implements Panel {
 
     /** Prepare + deteccion; si faltan metadatos se completa desde el form (4.3). */
     private void importFrom(java.nio.file.Path source) {
-        hideInstancePopup();
         ctx.exec(() -> {
             try {
                 ModpackImport.Prepared prepared = ModpackImport.prepare(source);
@@ -1018,7 +1070,7 @@ public final class HomePanel implements Panel {
                         shell.popupOpen("Import", String.join("\n", notes), "var(--color)", true, true, false);
                     }
                     selectInstance(created.name());
-                    renderInstancesPopup();
+                    renderInstanceView();
                 });
             } catch (Exception e) {
                 ctx.runLater(() -> {
@@ -1032,13 +1084,6 @@ public final class HomePanel implements Panel {
     private static String errMsg(Exception e) {
         String msg = e.getMessage();
         return msg != null && !msg.isBlank() ? msg : "Error desconocido";
-    }
-
-    private void hideInstancePopup() {
-        ctx.runLater(() -> {
-            instancePopup.setVisible(false);
-            instancePopup.setManaged(false);
-        });
     }
 
     private static InstanceEntry find(List<InstanceEntry> instances, String name) {
