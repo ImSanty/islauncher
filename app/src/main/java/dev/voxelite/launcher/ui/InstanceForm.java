@@ -1,0 +1,357 @@
+package dev.voxelite.launcher.ui;
+
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
+
+import javafx.geometry.Pos;
+import javafx.scene.control.Button;
+import javafx.scene.control.CheckBox;
+import javafx.scene.control.ComboBox;
+import javafx.scene.control.Label;
+import javafx.scene.control.TextField;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.StackPane;
+import javafx.scene.layout.VBox;
+
+import dev.voxelite.launcher.core.instance.InstanceStore;
+import dev.voxelite.launcher.core.instance.LocalInstance;
+import dev.voxelite.launcher.core.launch.LoaderCatalog;
+import dev.voxelite.launcher.core.launch.MinecraftModels.VersionEntry;
+import dev.voxelite.launcher.core.net.Http;
+import dev.voxelite.launcher.state.LauncherContext;
+
+/**
+ * Dialog de creacion de instancia local (PLAN-INSTANCES 3.3/3.4): nombre,
+ * version de Minecraft, loader + build, java/memoria opcionales e icono.
+ * Crea la carpeta + `instance.json` sin descargar nada (el primer launch baja
+ * vanilla + loader + assets). Las listas de versiones se traen async (worker)
+ * y se cachean en memoria; la UI se toca solo desde el hilo FX.
+ */
+public final class InstanceForm {
+
+    private static final Map<String, String> LOADER_LABELS = loaderLabels();
+
+    private final LauncherContext ctx;
+
+    private final StackPane overlay = new StackPane();
+    private final TextField nameField = new TextField();
+    private final ComboBox<String> versionCombo = new ComboBox<>();
+    private final ComboBox<String> loaderCombo = new ComboBox<>();
+    private final ComboBox<String> buildCombo = new ComboBox<>();
+    private final CheckBox javaCustom = new CheckBox("Java propio");
+    private final TextField javaPathField = new TextField();
+    private final CheckBox memoryCustom = new CheckBox("Memoria propia (GB)");
+    private final TextField memMinField = new TextField();
+    private final TextField memMaxField = new TextField();
+    private final Button iconButton = new Button("Icono...");
+    private final Label iconLabel = new Label("sin icono");
+    private final Button createButton = new Button("Crear");
+    private final Button cancelButton = new Button("Cancelar");
+
+    /** Builds por "<loader>|<mc>" (evita repetir fetch al cambiar de combobox). */
+    private final Map<String, List<String>> buildCache = new LinkedHashMap<>();
+    private String iconPath = null;
+
+    private Consumer<LocalInstance> onCreated = instance -> {
+    };
+    private Consumer<String> onError = message -> {
+    };
+    private Runnable onCancel = () -> {
+    };
+    private Supplier<List<String>> serverNames = List::of;
+
+    public InstanceForm(LauncherContext ctx) {
+        this.ctx = ctx;
+        overlay.getStyleClass().add("instance-popup");
+        overlay.setVisible(false);
+        overlay.setManaged(false);
+
+        nameField.getStyleClass().add("input-max-files");
+        nameField.setPromptText("Nombre de la instancia");
+        nameField.setMaxWidth(Double.MAX_VALUE);
+        HBox.setHgrow(nameField, Priority.ALWAYS);
+
+        dark(versionCombo);
+        dark(loaderCombo);
+        dark(buildCombo);
+
+        versionCombo.setEditable(true);
+        versionCombo.setPromptText("1.21.4");
+        versionCombo.setMaxWidth(Double.MAX_VALUE);
+        HBox.setHgrow(versionCombo, Priority.ALWAYS);
+        versionCombo.valueProperty().addListener((obs, old, value) -> loadBuilds());
+
+        loaderCombo.getItems().addAll(LOADER_LABELS.values());
+        loaderCombo.getSelectionModel().selectFirst();
+        loaderCombo.setMaxWidth(Double.MAX_VALUE);
+        HBox.setHgrow(loaderCombo, Priority.ALWAYS);
+        loaderCombo.valueProperty().addListener((obs, old, value) -> loadBuilds());
+
+        buildCombo.setEditable(true);
+        buildCombo.setValue("latest");
+        buildCombo.setMaxWidth(Double.MAX_VALUE);
+        HBox.setHgrow(buildCombo, Priority.ALWAYS);
+
+        javaPathField.getStyleClass().add("java-path-input-text");
+        javaPathField.setPromptText("ruta del ejecutable java");
+        javaPathField.setDisable(true);
+        javaCustom.selectedProperty().addListener((obs, old, value) -> javaPathField.setDisable(!value));
+
+        memMinField.getStyleClass().add("input-max-files");
+        memMaxField.getStyleClass().add("input-max-files");
+        memMinField.setDisable(true);
+        memMaxField.setDisable(true);
+        memoryCustom.selectedProperty().addListener((obs, old, value) -> {
+            memMinField.setDisable(!value);
+            memMaxField.setDisable(!value);
+        });
+
+        iconLabel.getStyleClass().add("java-path-txt");
+        iconButton.getStyleClass().add("cancel");
+        iconButton.setOnAction(e -> pickIcon());
+
+        createButton.getStyleClass().add("play-instance");
+        cancelButton.getStyleClass().add("cancel");
+        createButton.setOnAction(e -> create());
+        cancelButton.setOnAction(e -> {
+            close();
+            onCancel.run();
+        });
+        Motion.attachAll(createButton);
+        Motion.attachAll(cancelButton);
+        Motion.attachAll(iconButton);
+
+        VBox form = new VBox(12,
+            label("Nombre"), nameField,
+            label("Version de Minecraft"), versionCombo,
+            label("Loader"), loaderCombo,
+            label("Version del loader"), buildCombo,
+            new HBox(12, javaCustom, javaPathField),
+            new HBox(12, memoryCustom, memMinField, label("min"), memMaxField, label("max")),
+            new HBox(12, iconButton, iconLabel));
+        form.setAlignment(Pos.TOP_LEFT);
+
+        HBox actions = new HBox(12, cancelButton, createButton);
+        actions.setAlignment(Pos.CENTER_RIGHT);
+
+        VBox tab = new VBox(16, title(), form, actions);
+        tab.getStyleClass().add("instances-tab");
+        tab.getStyleClass().add("instance-form-tab");
+        overlay.getChildren().add(tab);
+    }
+
+    public StackPane root() {
+        Motion.attachAll(overlay);
+        return overlay;
+    }
+
+    public void onCreated(Consumer<LocalInstance> handler) {
+        this.onCreated = handler == null ? instance -> {
+        } : handler;
+    }
+
+    public void onError(Consumer<String> handler) {
+        this.onError = handler == null ? message -> {
+        } : handler;
+    }
+
+    public void onCancel(Runnable handler) {
+        this.onCancel = handler == null ? () -> {
+        } : handler;
+    }
+
+    /** Nombres de las instancias del servidor (colision bloqueada al crear). */
+    public void serverNames(Supplier<List<String>> supplier) {
+        this.serverNames = supplier == null ? List::of : supplier;
+    }
+
+    public void open() {
+        nameField.clear();
+        versionCombo.getItems().clear();
+        versionCombo.setValue(null);
+        loaderCombo.getSelectionModel().selectFirst();
+        buildCombo.setValue("latest");
+        buildCombo.getItems().clear();
+        javaCustom.setSelected(false);
+        javaPathField.clear();
+        memoryCustom.setSelected(false);
+        memMinField.clear();
+        memMaxField.clear();
+        iconPath = null;
+        iconLabel.setText("sin icono");
+        overlay.setVisible(true);
+        overlay.setManaged(true);
+        loadVersions();
+    }
+
+    public void close() {
+        overlay.setVisible(false);
+        overlay.setManaged(false);
+    }
+
+    // ---------------------------------------------------------------- datos
+
+    /** 3.1: manifest de Mojang (solo releases) en el worker. */
+    private void loadVersions() {
+        ctx.exec(() -> {
+            try {
+                List<VersionEntry> versions = LoaderCatalog.minecraft(Http::get, "release");
+                List<String> ids = versions.stream().map(VersionEntry::id).toList();
+                ctx.runLater(() -> {
+                    versionCombo.getItems().setAll(ids);
+                    if (!ids.isEmpty()) {
+                        versionCombo.getSelectionModel().selectFirst();
+                    }
+                });
+            } catch (Exception e) {
+                ctx.runLater(() -> onError.accept("No se pudieron cargar las versiones: " + message(e)));
+            }
+        });
+    }
+
+    /** 3.2: builds del loader para la version elegida (cache en memoria). */
+    private void loadBuilds() {
+        String type = loaderType();
+        String version = value(versionCombo);
+        if (type == null || version == null || version.isBlank()) {
+            ctx.runLater(() -> buildCombo.getItems().setAll(List.of("latest")));
+            return;
+        }
+        String key = type + "|" + version;
+        List<String> cached = buildCache.get(key);
+        if (cached != null) {
+            ctx.runLater(() -> fillBuilds(cached));
+            return;
+        }
+        ctx.exec(() -> {
+            try {
+                List<String> builds = LoaderCatalog.loaderBuilds(Http::get, type, version);
+                buildCache.put(key, builds);
+                ctx.runLater(() -> fillBuilds(builds));
+            } catch (Exception e) {
+                ctx.runLater(() -> {
+                    buildCombo.getItems().setAll(List.of("latest"));
+                    buildCombo.setValue("latest");
+                });
+            }
+        });
+    }
+
+    private void fillBuilds(List<String> builds) {
+        if (builds == null || builds.isEmpty()) {
+            buildCombo.getItems().setAll(List.of("latest"));
+            buildCombo.setValue("latest");
+            return;
+        }
+        buildCombo.getItems().setAll(builds);
+        buildCombo.setValue("latest");
+    }
+
+    private void pickIcon() {
+        javafx.stage.FileChooser chooser = new javafx.stage.FileChooser();
+        chooser.setTitle("Icono de la instancia");
+        chooser.getExtensionFilters().add(
+            new javafx.stage.FileChooser.ExtensionFilter("Imagenes", "*.png", "*.jpg", "*.jpeg", "*.gif"));
+        java.io.File file = chooser.showOpenDialog(overlay.getScene() == null ? null : overlay.getScene().getWindow());
+        if (file != null) {
+            iconPath = file.getAbsolutePath();
+            iconLabel.setText(file.getName());
+        }
+    }
+
+    private void create() {
+        String name = nameField.getText() == null ? "" : nameField.getText().trim();
+        String version = value(versionCombo);
+        if (name.isEmpty()) {
+            onError.accept("Ponele un nombre a la instancia");
+            return;
+        }
+        if (version == null || version.isBlank()) {
+            onError.accept("Elegi la version de Minecraft");
+            return;
+        }
+        String loaderType = loaderType();
+        String build = loaderType == null ? null : value(buildCombo);
+        Double min = null;
+        Double max = null;
+        if (memoryCustom.isSelected()) {
+            try {
+                min = Double.parseDouble(memMinField.getText().trim());
+                max = Double.parseDouble(memMaxField.getText().trim());
+            } catch (Exception e) {
+                onError.accept("La memoria debe ser numerica (GB)");
+                return;
+            }
+        }
+        String javaPath = javaCustom.isSelected() && !javaPathField.getText().isBlank()
+            ? javaPathField.getText().trim() : null;
+
+        InstanceStore.CreateSpec spec = new InstanceStore.CreateSpec(name, iconPath, null,
+            version, loaderType, build, javaPath, null, min, max);
+
+        ctx.exec(() -> {
+            try {
+                LocalInstance created = ctx.instanceStore().create(spec, serverNames.get());
+                ctx.runLater(() -> onCreated.accept(created));
+            } catch (Exception e) {
+                ctx.runLater(() -> onError.accept(message(e)));
+            }
+        });
+    }
+
+    /** Label del combo → tipo del engine ("none" → null = vanilla). */
+    private String loaderType() {
+        String label = loaderCombo.getValue();
+        if (label == null) {
+            return null;
+        }
+        for (var entry : LOADER_LABELS.entrySet()) {
+            if (entry.getValue().equals(label)) {
+                return "none".equals(entry.getKey()) ? null : entry.getKey();
+            }
+        }
+        return null;
+    }
+
+    /** Combo con el skin oscuro del tema (el dropdown se estila con .combo-box-popup). */
+    private static void dark(ComboBox<String> combo) {
+        combo.getStyleClass().add("dark-combo");
+    }
+
+    private static String value(ComboBox<String> combo) {
+        String value = combo.getValue();
+        return value == null ? null : value.trim();
+    }
+
+    private static String message(Exception e) {
+        String msg = e.getMessage();
+        return msg != null && !msg.isBlank() ? msg : "Error desconocido";
+    }
+
+    private static Label label(String text) {
+        Label label = new Label(text);
+        label.getStyleClass().add("java-path-txt");
+        return label;
+    }
+
+    private static Label title() {
+        Label title = new Label("NUEVA INSTANCIA");
+        title.getStyleClass().add("instances-title");
+        return title;
+    }
+
+    private static Map<String, String> loaderLabels() {
+        Map<String, String> labels = new LinkedHashMap<>();
+        labels.put("none", "Sin loader");
+        labels.put("forge", "Forge");
+        labels.put("neoforge", "NeoForge");
+        labels.put("fabric", "Fabric");
+        labels.put("legacyfabric", "Legacy Fabric");
+        labels.put("quilt", "Quilt");
+        return labels;
+    }
+}

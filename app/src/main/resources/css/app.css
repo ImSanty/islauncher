@@ -439,6 +439,44 @@ TextField:focused, PasswordField:focused {
 }
 .active-instance Label { -fx-text-fill: #091204; }
 
+/* form de creacion de instancia (PLAN-INSTANCES Fase 3): misma card glass,
+   mas alta/ancho que el popup de lista; se aplica junto a .instances-tab */
+.instance-form-tab {
+    -fx-max-width: 560;
+    -fx-max-height: 620;
+}
+
+/* combos oscuros (seleccion de version MC / loader / build) */
+.dark-combo {
+    -fx-background-color: rgba(0, 0, 0, 0.4);
+    -fx-background-radius: 8;
+    -fx-border-color: transparent;
+    -fx-font-size: 15px;
+    -fx-text-fill: #f5f5f5;
+    -fx-prompt-text-fill: #8a8a8a;
+}
+.dark-combo:hover { -fx-background-color: rgba(0, 0, 0, 0.55); }
+.dark-combo .list-cell { -fx-background-color: transparent; -fx-text-fill: #f5f5f5; }
+.dark-combo .arrow { -fx-background-color: #8a8a8a; }
+.dark-combo .text-field {
+    -fx-background-color: transparent;
+    -fx-text-fill: #f5f5f5;
+    -fx-prompt-text-fill: #8a8a8a;
+}
+/* el dropdown del combo es un popup: se estila con .combo-box-popup */
+.combo-box-popup .list-view { -fx-background-color: #10141b; -fx-border-color: rgba(255, 255, 255, 0.15); }
+.combo-box-popup .list-cell {
+    -fx-background-color: transparent;
+    -fx-text-fill: #f5f5f5;
+    -fx-font-size: 15px;
+    -fx-padding: 6 12;
+}
+.dark-list .list-cell:hover { -fx-background-color: rgba(255, 255, 255, 0.10); }
+.dark-list .list-cell:selected {
+    -fx-background-color: rgba(13, 209, 102, 0.35);
+    -fx-text-fill: #f5f5f5;
+}
+
 /* ---------------------------------------------------------------- settings */
 
 /* T5.8 1:1 del settings.css original: nav vertical 22% (glass + borde derecho

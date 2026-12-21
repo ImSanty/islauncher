@@ -17,6 +17,7 @@ import com.google.gson.stream.JsonWriter;
 
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
+import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.ProgressBar;
 import javafx.scene.control.ScrollPane;
@@ -37,6 +38,7 @@ import dev.voxelite.launcher.core.launch.MinecraftModels.DownloadFile;
 import dev.voxelite.launcher.state.LauncherContext;
 import dev.voxelite.launcher.ui.AppShell;
 import dev.voxelite.launcher.ui.Fonts;
+import dev.voxelite.launcher.ui.InstanceForm;
 import dev.voxelite.launcher.ui.ImageUtil;
 import dev.voxelite.launcher.ui.Motion;
 
@@ -80,6 +82,11 @@ public final class HomePanel implements Panel {
     private StackPane instancePopup;
     private VBox instancesList;
     private Region closePopup;
+    private Button newInstanceButton;
+
+    /** Dialog de creacion local (PLAN-INSTANCES Fase 3); se arma en attach (necesita ctx). */
+    private InstanceForm instanceForm;
+    private StackPane panelRoot;
 
     private LauncherContext ctx;
     private AppShell shell;
@@ -301,7 +308,14 @@ public final class HomePanel implements Panel {
         // .instances-tab p del original: text-transform uppercase
         Label instancesTitle = new Label("Instancias".toUpperCase());
         instancesTitle.getStyleClass().add("instances-title");
-        VBox tabContent = new VBox(16, instancesTitle, instancesList);
+        // PLAN-INSTANCES 3.4: accion de creacion local dentro del popup
+        newInstanceButton = new Button("Nueva instancia");
+        newInstanceButton.getStyleClass().add("cancel");
+        newInstanceButton.setOnAction(e -> openInstanceForm());
+        Motion.attachAll(newInstanceButton);
+        HBox instanceActions = new HBox(newInstanceButton);
+        instanceActions.setAlignment(Pos.CENTER);
+        VBox tabContent = new VBox(16, instancesTitle, instancesList, instanceActions);
         tabContent.setAlignment(Pos.CENTER);
         StackPane tabStack = new StackPane(tabContent, closePopup);
         tabStack.getStyleClass().add("instances-tab");
@@ -315,6 +329,7 @@ public final class HomePanel implements Panel {
         instancePopup.setManaged(false);
 
         root.getChildren().addAll(mainBody, instancePopup);
+        panelRoot = root;
         return root;
     }
 
@@ -322,6 +337,20 @@ public final class HomePanel implements Panel {
     public void attach(LauncherContext ctx, AppShell shell) {
         this.ctx = ctx;
         this.shell = shell;
+
+        // PLAN-INSTANCES 3.3/3.4: dialog de creacion local (se arma acá porque
+        // necesita ctx; el popup de lista ya esta en build()).
+        instanceForm = new InstanceForm(ctx);
+        panelRoot.getChildren().add(instanceForm.root());
+        instanceForm.serverNames(this::serverInstanceNames);
+        instanceForm.onError(message -> shell.popupOpen("Error", message, "red", true, true, false));
+        instanceForm.onCancel(this::renderInstancesPopup);
+        instanceForm.onCreated(instance -> {
+            instanceForm.close();
+            ctx.launcherLog.info("Instancia local creada: " + instance.name());
+            selectInstance(instance.name());
+            renderInstancesPopup();
+        });
 
         shell.registerHomeStatusElements(serverStatusName, serverStatusText,
             statusPlayerContainer, playerCount, serverStatusIcon);
@@ -694,6 +723,22 @@ public final class HomePanel implements Panel {
                 ctx.launcherLog.error("selectInstance: " + e.getMessage());
             }
         });
+    }
+
+    /** Nombres de las instancias del servidor (colision bloqueada al crear local). */
+    private List<String> serverInstanceNames() {
+        List<String> out = new ArrayList<>();
+        for (InstanceEntry instance : instancesCached()) {
+            if (!instance.isLocal() && instance.name() != null) {
+                out.add(instance.name());
+            }
+        }
+        return out;
+    }
+
+    private void openInstanceForm() {
+        hideInstancePopup();
+        instanceForm.open();
     }
 
     private void hideInstancePopup() {
