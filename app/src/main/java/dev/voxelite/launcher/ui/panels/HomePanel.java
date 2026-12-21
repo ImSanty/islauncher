@@ -79,9 +79,13 @@ public final class HomePanel implements Panel {
     private Label playerHeadName;
 
     private Region playInstance;
-    private Label playButton;
+    private Button playButton;
     private Region instanceSelectControl;
     private Label instanceSelectLabel;
+    /** Play panel (right, rework v2): selección visible con icono + badge. */
+    private ImageView playSelectedIcon;
+    private Label playSelectedName;
+    private Label playSelectedBadge;
     private Region infoStartingBox;
     private ProgressBar progressBar;
     private Label infoStartingText;
@@ -145,7 +149,7 @@ public final class HomePanel implements Panel {
     }
 
     // Accesorios para el harness E2E (Verificación Fase 4)
-    public Label playButton() {
+    public Button playButton() {
         return playButton;
     }
 
@@ -218,12 +222,12 @@ public final class HomePanel implements Panel {
 
         // ---- status server: card centrada arriba (original .status-server) ----
         serverStatusIcon = new ImageView(ImageUtil.defaultIcon());
-        serverStatusIcon.setFitWidth(44);
-        serverStatusIcon.setFitHeight(44);
+        serverStatusIcon.setFitWidth(36);
+        serverStatusIcon.setFitHeight(36);
         serverStatusIcon.getStyleClass().add("server-status-icon");
         Region iconBox = new Region();
         iconBox.getStyleClass().add("server-status-icon-box");
-        iconBox.setMinSize(56, 56);
+        iconBox.setMinSize(44, 44);
         StackPane iconStack = new StackPane(iconBox, serverStatusIcon);
 
         serverStatusName = new Label("Minecraft");
@@ -241,12 +245,12 @@ public final class HomePanel implements Panel {
         playerCountBox.setAlignment(Pos.CENTER);
         statusPlayerContainer = playerCountBox;
 
-        HBox statusServer = new HBox(12, iconStack, serverStatusInfos, statusPlayerContainer);
+        HBox statusServer = new HBox(10, iconStack, serverStatusInfos, statusPlayerContainer);
         statusServer.getStyleClass().add("status-server");
         statusServer.setAlignment(Pos.CENTER_LEFT);
         HBox.setHgrow(serverStatusInfos, Priority.ALWAYS);
-        // sin esto el VBox la estira full-width; con max=pref queda centrada (card ~320)
-        statusServer.setMaxWidth(Region.USE_PREF_SIZE);
+        // rework v2: el status vive en el play panel → llena el ancho del panel
+        statusServer.setMaxWidth(Double.MAX_VALUE);
 
         // ---- novedades (Fase 1): ticker en el strip + popup overlay; el dialog
         // completo con lista colapsable es Fase 5. newsList se sigue llenando
@@ -271,18 +275,34 @@ public final class HomePanel implements Panel {
         playerHeadBox.setAlignment(Pos.CENTER_LEFT);
         playerHead = playerHeadBox;
 
-        // ---- rail: launch (primary) + nombre de instancia + acciones por selección.
-        // playInstance = playButton (Label es Region) para que showStartingUi/listener
+        // ---- play panel (right, rework v2): selección visible (icono + nombre +
+        // badge), CTA grande de launch, status del server y acciones por selección.
+        // playInstance = playButton (Button es Region) para que showStartingUi/listener
         // (ocultar/mostrar el trigger de launch) sigan funcionando sin cambios. ----
-        playButton = new Label("JUGAR");
-        playButton.getStyleClass().add("rail-button launch");
+        playSelectedIcon = new ImageView(ImageUtil.defaultIcon());
+        playSelectedIcon.setFitWidth(56);
+        playSelectedIcon.setFitHeight(56);
+        playSelectedIcon.getStyleClass().add("play-selected-icon");
+        playSelectedName = new Label("Sin instancia");
+        playSelectedName.getStyleClass().add("play-selected-name");
+        playSelectedBadge = new Label("—");
+        playSelectedBadge.getStyleClass().add("badge");
+        VBox selText = new VBox(4, playSelectedName, playSelectedBadge);
+        selText.setAlignment(Pos.CENTER_LEFT);
+        HBox playSelected = new HBox(12, playSelectedIcon, selText);
+        playSelected.getStyleClass().add("play-selected");
+        playSelected.setAlignment(Pos.CENTER_LEFT);
+
+        // CTA real (Button, no Label): verde, alto, para nuevos jugadores.
+        playButton = new Button("▶  JUGAR");
+        playButton.getStyleClass().add("play-cta");
         playButton.setMaxWidth(Double.MAX_VALUE);
-        playButton.setOnMouseClicked(e -> startGame());
+        playButton.setOnAction(e -> startGame());
         Motion.attachAll(playButton);
         playInstance = playButton;
 
-        instanceSelectLabel = new Label("Instancia");
-        instanceSelectLabel.getStyleClass().add("instance-select-label");
+        instanceSelectLabel = new Label("Elegí una instancia");
+        instanceSelectLabel.getStyleClass().add("play-selected-sub");
         instanceSelectLabel.setMaxWidth(Double.MAX_VALUE);
         instanceSelectLabel.setWrapText(true);
         instanceSelectControl = instanceSelectLabel;
@@ -325,17 +345,16 @@ public final class HomePanel implements Panel {
             toolbarSpacer, settingsBtn, playerHead);
         toolbar.getStyleClass().add("toolbar");
 
-        // ---- center: server status + instance view persistente + overlay de progreso.
-        // La selección de instancia es DIRECTA acá (el popup deja de ser el picker). ----
+        // ---- center: instance view persistente + overlay de progreso (el status
+        // del server se mudó al play panel). La selección es DIRECTA acá. ----
         instancesList = new VBox(10);
         instancesList.getStyleClass().add("instances-List");
         instancesList.setMaxWidth(Double.MAX_VALUE);
         ScrollPane instanceScroll = new ScrollPane(instancesList);
         instanceScroll.setFitToWidth(true);
         instanceScroll.getStyleClass().add("content-scroll");
-        VBox instanceArea = new VBox(16, statusServer, instanceScroll);
+        VBox instanceArea = new VBox(instanceScroll);
         instanceArea.getStyleClass().add("instance-area");
-        instanceArea.setAlignment(Pos.TOP_CENTER);
         VBox.setVgrow(instanceScroll, Priority.ALWAYS);
         StackPane centerStack = new StackPane(instanceArea, infoStartingBox);
         // Fase 2.4: drag-drop de .mrpack/.zip/carpeta sobre el view → import.
@@ -353,11 +372,14 @@ public final class HomePanel implements Panel {
             }
         });
 
-        // ---- rail (right): launch + acciones por selección (Fase 1.2) ----
-        VBox railActions = new VBox(8, railDupButton, railExportButton, railDeleteButton);
-        VBox rail = new VBox(10, playButton, instanceSelectLabel, railActions);
-        rail.getStyleClass().add("rail");
-        rail.setAlignment(Pos.TOP_CENTER);
+        // ---- play panel (right): selección + CTA + status arriba; acciones abajo ----
+        VBox actionsBox = new VBox(8, railDupButton, railExportButton, railDeleteButton);
+        Region panelSpacer = new Region();
+        VBox.setVgrow(panelSpacer, Priority.ALWAYS);
+        VBox playPanel = new VBox(12, playSelected, playButton, instanceSelectLabel,
+            statusServer, panelSpacer, actionsBox);
+        playPanel.getStyleClass().add("play-panel");
+        playPanel.setAlignment(Pos.TOP_LEFT);
 
         // ---- strip (bottom): ticker de novedades (Fase 1.3) ----
         newsTicker = new Label("Novedades");
@@ -386,10 +408,11 @@ public final class HomePanel implements Panel {
         newsPopup.setVisible(false);
         newsPopup.setManaged(false);
 
+        HBox.setHgrow(instanceArea, Priority.ALWAYS);
+        HBox main = new HBox(instanceArea, playPanel);
         BorderPane layout = new BorderPane();
         layout.setTop(toolbar);
-        layout.setCenter(centerStack);
-        layout.setRight(rail);
+        layout.setCenter(main);
         layout.setBottom(statusStrip);
         root.getChildren().addAll(layout, newsPopup);
         panelRoot = root;
@@ -829,14 +852,14 @@ public final class HomePanel implements Panel {
         if (icon == null) {
             icon = new ImageView(ImageUtil.defaultIcon());
         }
-        icon.setFitWidth(48);
-        icon.setFitHeight(48);
+        icon.setFitWidth(64);
+        icon.setFitHeight(64);
         icon.getStyleClass().add("tile-icon");
 
         Label name = new Label(instance.name());
         name.getStyleClass().add("tile-name");
         name.setWrapText(true);
-        name.setPrefWidth(84);
+        name.setPrefWidth(96);
 
         Label badge = new Label(instance.isLocal() ? "LOCAL" : "SERVIDOR");
         badge.getStyleClass().add(instance.isLocal() ? "badge local" : "badge server");
@@ -877,15 +900,15 @@ public final class HomePanel implements Panel {
         return tile;
     }
 
-    /** Fase 2.2: seccion colapsable (header que muestra/oculta sus tiles). */
+    /** Fase 2.2: seccion colapsable (header con count que muestra/oculta sus tiles). */
     private VBox sectionBox(String name, FlowPane tiles) {
-        Label header = new Label("▾ " + name.toUpperCase());
+        Label header = new Label("▾ " + name.toUpperCase() + " · " + tiles.getChildren().size());
         header.getStyleClass().add("section-header");
         header.setOnMouseClicked(e -> {
             boolean show = !tiles.isVisible();
             tiles.setVisible(show);
             tiles.setManaged(show);
-            header.setText((show ? "▾ " : "▸ ") + name.toUpperCase());
+            header.setText((show ? "▾ " : "▸ ") + name.toUpperCase() + " · " + tiles.getChildren().size());
         });
         Motion.attachAll(header);
         VBox box = new VBox(6, header, tiles);
@@ -893,13 +916,43 @@ public final class HomePanel implements Panel {
         return box;
     }
 
-    /** Enablement del rail según la instancia seleccionada (Dup/Export/Eliminar solo locales). */
+    /**
+     * Estado del play panel según la instancia seleccionada: selección visible
+     * (icono + nombre + badge), CTA habilitado y Dup/Export/Eliminar solo locales.
+     */
     private void updateRail(InstanceEntry selected) {
         boolean local = selected != null && selected.isLocal();
         railDupButton.setDisable(!local);
         railExportButton.setDisable(!local);
         railDeleteButton.setDisable(!local);
         playButton.setDisable(selected == null);
+
+        playSelectedName.setText(selected != null ? selected.name() : "Sin instancia");
+        playSelectedBadge.getStyleClass().removeAll("local", "server");
+        if (selected != null) {
+            playSelectedBadge.getStyleClass().add(local ? "local" : "server");
+            playSelectedBadge.setText(local ? "LOCAL" : "SERVIDOR");
+            playSelectedIcon.setImage(selectedIcon(selected));
+        } else {
+            playSelectedBadge.setText("—");
+            playSelectedIcon.setImage(ImageUtil.defaultIcon());
+        }
+        instanceSelectLabel.setText(selected != null ? selected.name() : "Elegí una instancia");
+    }
+
+    /** Icono de la instancia seleccionada para el play panel (56px; default si no hay). */
+    private static javafx.scene.image.Image selectedIcon(InstanceEntry instance) {
+        LocalInstance local = instance.local();
+        if (local != null && local.icon() != null && !local.icon().isBlank()) {
+            try {
+                javafx.scene.image.Image image = new javafx.scene.image.Image(local.icon());
+                if (!image.isError()) {
+                    return image;
+                }
+            } catch (Exception ignore) {
+            }
+        }
+        return ImageUtil.defaultIcon();
     }
 
     /** Botón del rail que actúa sobre la instancia seleccionada (currentSelected). */

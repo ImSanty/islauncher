@@ -226,30 +226,26 @@ TextField:focused, PasswordField:focused {
    solidas (-surface/-surface-hover/-border); box-shadow → dropshadow;
    text-transform/letter-spacing en código. */
 
-/* status server: card sólida arriba (rework UI: fuera glass) */
+/* status server: card compacta dentro del play panel (rework v2) */
 .status-server {
     -fx-background-color: -surface;
-    -fx-background-radius: 16;
+    -fx-background-radius: 14;
     -fx-border-color: -border;
-    -fx-border-radius: 16;
+    -fx-border-radius: 14;
     -fx-border-width: 1;
-    -fx-padding: 16 24; /* 1rem 1.5rem */
-    -fx-min-width: 320; /* 20rem */
-    -fx-min-height: 64; /* 4rem */
-    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.55), 26, 0, 0, 20);
+    -fx-padding: 12 16;
 }
 .server-status-icon-box {
     -fx-background-color: -surface-hover;
-    -fx-background-radius: 12;
+    -fx-background-radius: 10;
     -fx-border-color: -border;
-    -fx-border-radius: 12;
+    -fx-border-radius: 10;
     -fx-border-width: 1;
-    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.45), 16, 0, 0, 8);
 }
-.server-status-icon { -fx-pref-width: 44; -fx-pref-height: 44; }
+.server-status-icon { -fx-pref-width: 36; -fx-pref-height: 36; }
 .server-status-name {
-    -fx-font-size: 24px; /* 1.5rem */
-    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.45), 4, 0, 0, 2);
+    -fx-font-size: 15px;
+    -fx-font-weight: bold;
 }
 .server-status-text {
     -fx-font-size: 10px; /* 0.6rem */
@@ -263,17 +259,16 @@ TextField:focused, PasswordField:focused {
 }
 
 .status-player-count {
-    -fx-background-color: rgba(26, 199, 7, 0.15); /* aprox linear-gradient(145deg, .22 → .08) */
-    -fx-background-radius: 12;
+    -fx-background-color: rgba(26, 199, 7, 0.15);
+    -fx-background-radius: 10;
     -fx-border-color: rgba(26, 199, 7, 0.35);
-    -fx-border-radius: 12;
+    -fx-border-radius: 10;
     -fx-border-width: 1;
-    -fx-padding: 8 20;
-    -fx-min-width: 48; /* 3rem */
-    -fx-min-height: 48; /* 3rem */
-    -fx-effect: dropshadow(gaussian, rgba(26, 199, 7, 0.25), 18, 0, 0, 9);
+    -fx-padding: 6 12;
+    -fx-min-width: 40;
+    -fx-min-height: 40;
 }
-.player-count { -fx-font-size: 24px; -fx-font-weight: bold; -fx-text-fill: #f5f5f5; }
+.player-count { -fx-font-size: 16px; -fx-font-weight: bold; -fx-text-fill: #f5f5f5; }
 .status-player-count.offline {
     -fx-background-color: rgba(255, 4, 9, 0.15);
     -fx-border-color: rgba(255, 4, 9, 0.35);
@@ -1066,27 +1061,57 @@ TextField:focused, PasswordField:focused {
 }
 .toolbar-button.primary:hover { -fx-background-color: #2edc68; }
 
-/* Rail derecho de acciones context-dependent (Launch, Kill, Edit, ...). */
-.rail {
-    -fx-padding: 10 8;
-    -fx-spacing: 8;
-    -fx-alignment: top-center;
+/* Play panel derecho (rework v2): selección + CTA grande + status + acciones.
+   Columna fija con borde izquierdo; las cards internas son -surface. */
+.play-panel {
+    -fx-padding: 16;
+    -fx-spacing: 12;
+    -fx-min-width: 320;
+    -fx-pref-width: 320;
+    -fx-max-width: 320;
+    -fx-border-color: -border;
+    -fx-border-width: 0 0 0 1;
 }
+.play-selected {
+    -fx-background-color: -surface;
+    -fx-border-color: -border;
+    -fx-border-width: 1;
+    -fx-background-radius: 14;
+    -fx-border-radius: 14;
+    -fx-padding: 12;
+}
+.play-selected-icon { -fx-min-width: 56; -fx-min-height: 56; }
+.play-selected-name { -fx-font-size: 17px; -fx-font-weight: bold; -fx-text-fill: #f5f5f5; }
+.play-selected-sub { -fx-font-size: 12px; -fx-text-fill: -text-muted; }
+
+/* CTA de launch: botón real, verde, alto — el elemento más visible del home
+   (feedback: "JUGAR era solo una label, poco intuitiva para nuevos jugadores"). */
+.play-cta {
+    -fx-background-color: -element-color;
+    -fx-text-fill: #0d1f14;
+    -fx-font-size: 22px;
+    -fx-font-weight: bold;
+    -fx-min-height: 64;
+    -fx-background-radius: 14;
+    -fx-cursor: hand;
+    -fx-effect: dropshadow(gaussian, rgba(13, 209, 102, 0.35), 18, 0, 0, 8);
+}
+.play-cta:hover { -fx-background-color: #2edc68; }
+.play-cta:disabled { -fx-opacity: 0.45; -fx-effect: none; }
+
+/* Acciones por selección (ghost buttons sólidos). */
 .rail-button {
     -fx-text-fill: #f5f5f5;
     -fx-font-size: 13px;
-    -fx-padding: 8 14;
-    -fx-background-color: transparent;
-    -fx-background-radius: 8;
+    -fx-padding: 9 14;
+    -fx-background-color: -surface;
+    -fx-background-radius: 10;
+    -fx-border-color: -border;
+    -fx-border-radius: 10;
+    -fx-border-width: 1;
     -fx-cursor: hand;
 }
-.rail-button:hover { -fx-background-color: rgba(245, 245, 245, 0.10); }
-.rail-button.launch {
-    -fx-background-color: -element-color;
-    -fx-text-fill: #0d1f14;
-    -fx-font-weight: bold;
-}
-.rail-button.launch:hover { -fx-background-color: #2edc68; }
+.rail-button:hover { -fx-background-color: -surface-hover; }
 .rail-button:disabled { -fx-opacity: 0.4; }
 
 /* Strip inferior: ticker de novedades + status bar. */
@@ -1102,11 +1127,11 @@ TextField:focused, PasswordField:focused {
 
 /* Instance view: grid de tiles (icono + nombre) con secciones colapsables. */
 .tile {
-    -fx-padding: 12 8;
+    -fx-padding: 14 10;
     -fx-spacing: 6;
     -fx-alignment: top-center;
     -fx-background-color: transparent;
-    -fx-background-radius: 10;
+    -fx-background-radius: 12;
     -fx-cursor: hand;
 }
 .tile:hover { -fx-background-color: rgba(245, 245, 245, 0.06); }
@@ -1116,9 +1141,9 @@ TextField:focused, PasswordField:focused {
     -fx-border-width: 1;
     -fx-border-radius: 10;
 }
-.tile-icon { -fx-min-width: 48; -fx-min-height: 48; }
+.tile-icon { -fx-min-width: 64; -fx-min-height: 64; }
 .tile-name {
-    -fx-font-size: 12px;
+    -fx-font-size: 13px;
     -fx-text-fill: #f5f5f5;
     -fx-alignment: center;
     -fx-text-alignment: center;
