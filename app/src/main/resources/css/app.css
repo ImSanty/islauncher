@@ -1022,3 +1022,120 @@ TextField:focused, PasswordField:focused {
 .scroll-bar:vertical .arrow-button .arrow, .scroll-bar:horizontal .arrow-button .arrow {
     -fx-opacity: 0;
 }
+
+/* ================================================= UI rewrite (PLAN-UI, op A)
+   Superficies flat para el main UI. Los tokens -surface/-surface-hover/-border/
+   -text-muted vienen de base.css (GENERADO desde theme.json). El glass se
+   conserva solo en overlays (.popup, login card, splash); el main es flat-dark
+   para densidad y RAM (JavaFX no tiene backdrop-filter). */
+
+.surface {
+    -fx-background-color: -surface;
+    -fx-border-color: -border;
+    -fx-border-width: 1;
+    -fx-background-radius: 10;
+    -fx-border-radius: 10;
+}
+.surface-hover:hover { -fx-background-color: -surface-hover; }
+
+/* Toolbar superior: acciones globales (Nueva instancia, Importar, Cuentas,
+   Settings, Update). Horizontal, sin fondo propio (hereda el panel). */
+.toolbar {
+    -fx-padding: 8 12;
+    -fx-spacing: 6;
+    -fx-alignment: center-left;
+}
+.toolbar-button {
+    -fx-text-fill: #f5f5f5;
+    -fx-font-size: 13px;
+    -fx-padding: 6 12;
+    -fx-background-color: transparent;
+    -fx-background-radius: 8;
+    -fx-cursor: hand;
+}
+.toolbar-button:hover { -fx-background-color: rgba(245, 245, 245, 0.10); }
+.toolbar-button.primary {
+    -fx-background-color: -element-color;
+    -fx-text-fill: #0d1f14;
+    -fx-font-weight: bold;
+}
+.toolbar-button.primary:hover { -fx-background-color: #2edc68; }
+
+/* Rail derecho de acciones context-dependent (Launch, Kill, Edit, ...). */
+.rail {
+    -fx-padding: 10 8;
+    -fx-spacing: 8;
+    -fx-alignment: top-center;
+}
+.rail-button {
+    -fx-text-fill: #f5f5f5;
+    -fx-font-size: 13px;
+    -fx-padding: 8 14;
+    -fx-background-color: transparent;
+    -fx-background-radius: 8;
+    -fx-cursor: hand;
+}
+.rail-button:hover { -fx-background-color: rgba(245, 245, 245, 0.10); }
+.rail-button.launch {
+    -fx-background-color: -element-color;
+    -fx-text-fill: #0d1f14;
+    -fx-font-weight: bold;
+}
+.rail-button.launch:hover { -fx-background-color: #2edc68; }
+.rail-button:disabled { -fx-opacity: 0.4; }
+
+/* Strip inferior: ticker de novedades + status bar. */
+.status-strip {
+    -fx-padding: 8 16;
+    -fx-spacing: 12;
+    -fx-alignment: center-left;
+    -fx-background-color: -surface;
+    -fx-border-color: -border;
+    -fx-border-width: 1 0 0 0;
+}
+.status-strip .text-muted { -fx-text-fill: -text-muted; }
+
+/* Instance view: grid de tiles (icono + nombre) con secciones colapsables. */
+.tile {
+    -fx-padding: 12 8;
+    -fx-spacing: 6;
+    -fx-alignment: top-center;
+    -fx-background-color: transparent;
+    -fx-background-radius: 10;
+    -fx-cursor: hand;
+}
+.tile:hover { -fx-background-color: rgba(245, 245, 245, 0.06); }
+.tile:selected {
+    -fx-background-color: rgba(13, 209, 102, 0.16);
+    -fx-border-color: -element-color;
+    -fx-border-width: 1;
+    -fx-border-radius: 10;
+}
+.tile-icon { -fx-min-width: 48; -fx-min-height: 48; }
+.tile-name {
+    -fx-font-size: 12px;
+    -fx-text-fill: #f5f5f5;
+    -fx-alignment: center;
+    -fx-text-alignment: center;
+}
+
+/* Group headers de sección (Servidor / Local): colapsables. */
+.section-header {
+    -fx-padding: 6 4;
+    -fx-font-size: 12px;
+    -fx-font-weight: bold;
+    -fx-text-fill: -text-muted;
+    -fx-cursor: hand;
+}
+.section-header:hover { -fx-text-fill: #f5f5f5; }
+
+/* Badges compactos sobre tiles (server/local, whitelist, status). */
+.badge {
+    -fx-font-size: 10px;
+    -fx-padding: 2 6;
+    -fx-background-radius: 6;
+    -fx-text-fill: #f5f5f5;
+    -fx-background-color: rgba(245, 245, 245, 0.14);
+}
+.badge.local { -fx-background-color: rgba(13, 209, 102, 0.28); }
+.badge.server { -fx-background-color: rgba(90, 140, 255, 0.28); }
