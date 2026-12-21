@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import dev.voxelite.launcher.core.auth.AuthUser;
+import dev.voxelite.launcher.core.launch.MinecraftModels.DownloadFile;
 
 /**
  * Opciones del Launch engine (T3.11), defaults literales de `Launch.Launch(opt)`
@@ -41,6 +42,16 @@ public final class LaunchOptions {
     public JavaOptions java = new JavaOptions(null, null, "jre");
     public ScreenOptions screen = new ScreenOptions(null, null, false);
     public MemoryOptions memory = new MemoryOptions("1G", "2G");
+
+    /**
+     * Assets locales de la instancia (PLAN-INSTANCES 2.1/2.2): archivos ya
+     * presentes en el disco (mods, config, ...) como DownloadFile con hash null
+     * → `Bundle.checkBundle` los saltea (no se descargan ni se hashean). Las
+     * rutas son relativas a `path` (igual que el manifest del servidor). Se
+     * incluyen en `verifyList` cuando verify=true para que checkFiles no los
+     * borre.
+     */
+    public List<DownloadFile> localAssets = new ArrayList<>();
 
     /**
      * Normalización de `Launch.Launch()`: `path.resolve()` con slashes, `mcp`

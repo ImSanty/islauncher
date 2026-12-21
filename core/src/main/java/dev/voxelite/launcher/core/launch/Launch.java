@@ -218,6 +218,9 @@ public final class Launch {
         all.addAll(gameAssetsOther);
         all.addAll(gameAssets);
         all.addAll(gameJava.files());
+        // PLAN-INSTANCES 2.1: assets locales (mods/config/...) entran al bundle;
+        // ya existen en disco y no traen hash → checkBundle los saltea sin descargar.
+        all.addAll(options.localAssets);
 
         List<DownloadFile> filesList = bundle.checkBundle(all);
         if (!filesList.isEmpty()) {
@@ -309,6 +312,9 @@ public final class Launch {
             verifyList.addAll(resolvedAssetsOther);
             verifyList.addAll(resolvedAssets);
             verifyList.addAll(resolvedJavaFiles);
+            // PLAN-INSTANCES 2.4: los assets locales se listan en verifyList para
+            // que checkFiles no borre los mods de la instancia local.
+            verifyList.addAll(resolve(options.localAssets, options));
             bundle.checkFiles(verifyList);
         }
 

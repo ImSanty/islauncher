@@ -29,6 +29,7 @@ import javafx.scene.layout.VBox;
 
 import dev.voxelite.launcher.core.news.NewsItem;
 import dev.voxelite.launcher.core.config.RemoteConfig.InstanceEntry;
+import dev.voxelite.launcher.core.instance.LocalInstance;
 import dev.voxelite.launcher.core.launch.Launch;
 import dev.voxelite.launcher.core.launch.LaunchListener;
 import dev.voxelite.launcher.core.launch.LaunchOptions;
@@ -533,18 +534,22 @@ public final class HomePanel implements Panel {
 
     // ---------------------------------------------------------------- instancias
 
-    /** T2.4: lista de instancias cacheada (fetch + cache en el primer uso). */
+    /**
+     * T2.4 + PLAN-INSTANCES 1.4: lista unificada. La parte del servidor se
+     * cachea igual que antes (un fetch vacío NO se cachea: la próxima llamada
+     * reintenta en vez de envenenar la sesión); las locales se leen de disco en
+     * cada llamada (listado de carpetas, barato) para que crear/importar se vean
+     * al instante sin invalidar la cache de red.
+     */
     private List<InstanceEntry> instancesCached() {
         List<InstanceEntry> cached = cachedInstances;
         if (cached == null) {
             cached = ctx.remote.getInstanceList();
-            // un fetch vacío (fallo de red transitorio) NO se cachea: la
-            // próxima llamada reintenta en vez de envenenar la sesión.
             if (!cached.isEmpty()) {
                 cachedInstances = cached;
             }
         }
-        return cached;
+        return ctx.instanceStore().unified(cached);
     }
 
     private void instancesSelect() {
@@ -762,6 +767,9 @@ public final class HomePanel implements Panel {
                 showStartingUi();
 
                 baseGamePath = opt.path;
+                if (options.isLocal()) {
+                    ctx.instanceStore().touchLaunch(options.name());
+                }
                 // el getter del launch usa el timeout del launch (5 min por default);
                 // los fetch de manifests/JavaResolver no deben morir en los 15 s de Http
                 new Launch(url -> dev.voxelite.launcher.core.net.Http.get(url,
@@ -814,6 +822,23 @@ public final class HomePanel implements Panel {
         double minMem = doubleOrNull(javaMemory, "min", 1);
         double maxMem = doubleOrNull(javaMemory, "max", 2);
         opt.memory = new LaunchOptions.MemoryOptions((int) (minMem * 1024) + "M", (int) (maxMem * 1024) + "M");
+
+        // PLAN-INSTANCES 2.3: overrides por instancia local (java y memoria) +
+        // assets locales escaneados de disco. verify queda false (la proyeccion
+        // ya lo trae) para que checkFiles no borre los mods de la instancia.
+        LocalInstance local = options.local();
+        if (local != null) {
+            if (local.java() != null && local.java().path() != null && !local.java().path().isBlank()) {
+                opt.java = new LaunchOptions.JavaOptions(local.java().path(), local.java().version(), "jre");
+            }
+            if (local.memory() != null && local.memory().max() != null && local.memory().max() > 0) {
+                double min = local.memory().min() != null ? local.memory().min() : local.memory().max();
+                opt.memory = new LaunchOptions.MemoryOptions((int) (min * 1024) + "M",
+                    (int) (local.memory().max() * 1024) + "M");
+            }
+            opt.verify = false;
+            opt.localAssets = ctx.instanceStore().localAssets(options.name());
+        }
         return opt;
     }
 

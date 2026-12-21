@@ -63,6 +63,50 @@ class BundleTest {
             checkEvents.toString());
     }
 
+    /** PLAN-INSTANCES 2.1/2.5: assets locales (hash null) se saltean, no se descargan. */
+    @Test
+    void localAssetsSinHashSeSaltean(@TempDir Path root) throws Exception {
+        LaunchOptions options = new LaunchOptions();
+        options.path = fwd(root);
+        options.instance = "Local";
+
+        Files.createDirectories(root.resolve("instances/Local/mods"));
+        Files.write(root.resolve("instances/Local/mods/mod.jar"), "jar".getBytes());
+        Files.createDirectories(root.resolve("instances/Local/config"));
+        Files.write(root.resolve("instances/Local/config/b.txt"), "cfg".getBytes());
+
+        List<DownloadFile> local = List.of(
+            new DownloadFile(null, 3L, "instances/Local/mods/mod.jar", null, null, null, null, null),
+            new DownloadFile(null, 3L, "instances/Local/config/b.txt", null, null, null, null, null));
+
+        assertEquals(List.of(), new Bundle(options).checkBundle(local));
+    }
+
+    /** PLAN-INSTANCES 2.4: con verify, los assets locales quedan en verifyList (no se borran). */
+    @Test
+    void checkFilesConservaLocalAssets(@TempDir Path root) throws Exception {
+        LaunchOptions options = new LaunchOptions();
+        options.path = fwd(root);
+        options.instance = "Local";
+
+        String base = fwd(root) + "/instances/Local";
+        Files.createDirectories(root.resolve("instances/Local/mods"));
+        Files.write(root.resolve("instances/Local/mods/mod.jar"), "jar".getBytes());
+        Files.createDirectories(root.resolve("instances/Local/saves"));
+        Files.write(root.resolve("instances/Local/saves/level.dat"), "x".getBytes());
+        Files.write(root.resolve("instances/Local/sin-listar.txt"), "x".getBytes());
+
+        List<DownloadFile> bundle = List.of(
+            new DownloadFile(null, 3L, base + "/mods/mod.jar", null, null, null, null, null),
+            new DownloadFile(null, 1L, base + "/saves/level.dat", null, null, null, null, null));
+
+        new Bundle(options).checkFiles(bundle);
+
+        assertTrue(Files.exists(root.resolve("instances/Local/mods/mod.jar")));
+        assertTrue(Files.exists(root.resolve("instances/Local/saves/level.dat")));
+        assertFalse(Files.exists(root.resolve("instances/Local/sin-listar.txt")));
+    }
+
     @Test
     void totalSizeSumaSizes(@TempDir Path root) {
         LaunchOptions options = new LaunchOptions();

@@ -20,6 +20,7 @@ import dev.voxelite.launcher.core.auth.AuthUser;
 import dev.voxelite.launcher.core.config.LauncherConfig;
 import dev.voxelite.launcher.core.config.RemoteConfig;
 import dev.voxelite.launcher.core.db.VdbDatabase;
+import dev.voxelite.launcher.core.instance.InstanceStore;
 import dev.voxelite.launcher.core.log.Logger;
 import dev.voxelite.launcher.rpc.Presence;
 import dev.voxelite.launcher.ui.AppShell;
@@ -147,6 +148,16 @@ public final class LauncherContext {
 
     public String runtimePath() {
         return gamePath() + "/runtime";
+    }
+
+    /**
+     * Store de instancias locales (PLAN-INSTANCES Fase 1): `<gamePath>/instances`
+     * con warn al Logger del launcher. Se construye por llamada porque gamePath()
+     * depende de config.dataDirectory() (que puede cambiar desde Ajustes).
+     */
+    public InstanceStore instanceStore() {
+        return new InstanceStore(java.nio.file.Path.of(gamePath(), "instances"),
+            launcherLog::warn);
     }
 
     public static AuthUser toUser(JsonObject data) {
