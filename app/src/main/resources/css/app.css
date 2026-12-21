@@ -439,6 +439,42 @@ TextField:focused, PasswordField:focused {
 }
 .active-instance Label { -fx-text-fill: #091204; }
 
+/* instancias locales en el popup (PLAN-INSTANCES Fase 6): secciones, badge y
+   acciones por fila */
+.instance-section {
+    -fx-font-size: 12px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #8a8a8a;
+    -fx-padding: 4 4 0 4;
+}
+.instance-row { -fx-alignment: center-left; }
+.instance-badge {
+    -fx-background-color: rgba(13, 209, 102, 0.18);
+    -fx-background-radius: 10;
+    -fx-border-color: rgba(13, 209, 102, 0.45);
+    -fx-border-radius: 10;
+    -fx-border-width: 1;
+    -fx-text-fill: #0dd166;
+    -fx-font-size: 11px;
+    -fx-font-weight: bold;
+    -fx-padding: 3 10;
+}
+.instance-action {
+    -fx-background-color: rgba(255, 255, 255, 0.06);
+    -fx-background-radius: 10;
+    -fx-border-color: rgba(255, 255, 255, 0.12);
+    -fx-border-radius: 10;
+    -fx-border-width: 1;
+    -fx-text-fill: #f5f5f5;
+    -fx-font-size: 12px;
+    -fx-padding: 5 10;
+    -fx-cursor: hand;
+}
+.instance-action:hover {
+    -fx-background-color: rgba(255, 255, 255, 0.14);
+    -fx-border-color: rgba(255, 255, 255, 0.3);
+}
+
 /* form de creacion de instancia (PLAN-INSTANCES Fase 3): misma card glass,
    mas alta/ancho que el popup de lista; se aplica junto a .instances-tab */
 .instance-form-tab {

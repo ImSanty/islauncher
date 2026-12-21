@@ -31,6 +31,7 @@ import javafx.scene.layout.VBox;
 import dev.voxelite.launcher.core.news.NewsItem;
 import dev.voxelite.launcher.core.config.RemoteConfig.InstanceEntry;
 import dev.voxelite.launcher.core.instance.LocalInstance;
+import dev.voxelite.launcher.core.instance.ModpackExport;
 import dev.voxelite.launcher.core.instance.ModpackImport;
 import dev.voxelite.launcher.core.launch.Launch;
 import dev.voxelite.launcher.core.launch.LaunchListener;
@@ -89,6 +90,8 @@ public final class HomePanel implements Panel {
     private Button importFolderButton;
     /** Popup de progreso del import (se arma en attach, como el InstanceForm). */
     private Popup importProgress;
+    /** Confirmacion de acciones destructivas (OK reutilizado como confirmar). */
+    private Popup confirmPopup;
     /** Pack preparado esperando que la UI complete version/loader (4.3). */
     private ModpackImport.Prepared pendingImport;
 
@@ -380,6 +383,8 @@ public final class HomePanel implements Panel {
 
         importProgress = Popup.create();
         panelRoot.getChildren().add(importProgress.root());
+        confirmPopup = Popup.create();
+        panelRoot.getChildren().add(confirmPopup.root());
 
         shell.registerHomeStatusElements(serverStatusName, serverStatusText,
             statusPlayerContainer, playerCount, serverStatusIcon);
@@ -702,29 +707,190 @@ public final class HomePanel implements Panel {
 
                 ctx.runLater(() -> {
                     instancesList.getChildren().clear();
+                    // PLAN-INSTANCES 6.1: secciones Servidor/Local (el header aparece
+                    // con la primera fila de cada seccion; la whitelist solo filtra
+                    // las del servidor — las locales no tienen whitelistActive).
+                    boolean serverHeader = false;
+                    boolean localHeader = false;
                     for (InstanceEntry instance : instances) {
-                        if (Boolean.TRUE.equals(instance.whitelistActive())) {
+                        if (!instance.isLocal() && Boolean.TRUE.equals(instance.whitelistActive())) {
                             if (instance.whitelist() == null || !instance.whitelist().contains(accountName)) {
                                 continue;
                             }
                         }
-                        Label row = new Label(instance.name());
-                        row.setId(instance.name());
-                        row.getStyleClass().add("instance-elements");
-                        row.setUserData(instance.name());
-                        row.setMaxWidth(Double.MAX_VALUE); // pill full-width (original .instance-elements)
-                        if (instance.name() != null && instance.name().equals(instanceSelect)) {
-                            row.getStyleClass().add("active-instance");
+                        if (!instance.isLocal() && !serverHeader) {
+                            serverHeader = true;
+                            instancesList.getChildren().add(sectionLabel("Servidor"));
                         }
-                        row.setOnMouseClicked(e -> selectInstance(instance.name()));
-                        Motion.attachAll(row); /* T5.10: hover/press de .instance-elements */
-                        instancesList.getChildren().add(row);
+                        if (instance.isLocal() && !localHeader) {
+                            localHeader = true;
+                            instancesList.getChildren().add(sectionLabel("Local"));
+                        }
+                        instancesList.getChildren().add(instance.isLocal()
+                            ? localRow(instance, instanceSelect) : serverRow(instance, instanceSelect));
                     }
                     instancePopup.setVisible(true);
                     instancePopup.setManaged(true);
                 });
             } catch (Exception e) {
                 ctx.launcherLog.error("renderInstancesPopup: " + e.getMessage());
+            }
+        });
+    }
+
+    private static Label sectionLabel(String text) {
+        Label label = new Label(text.toUpperCase());
+        label.getStyleClass().add("instance-section");
+        return label;
+    }
+
+    /** Fila de instancia del servidor (pill simple, verbatim del original). */
+    private Region serverRow(InstanceEntry instance, String instanceSelect) {
+        Label row = new Label(instance.name());
+        row.setId(instance.name());
+        row.getStyleClass().add("instance-elements");
+        row.setUserData(instance.name());
+        row.setMaxWidth(Double.MAX_VALUE);
+        if (instance.name() != null && instance.name().equals(instanceSelect)) {
+            row.getStyleClass().add("active-instance");
+        }
+        row.setOnMouseClicked(e -> selectInstance(instance.name()));
+        Motion.attachAll(row);
+        return row;
+    }
+
+    /**
+     * Fila de instancia local (PLAN-INSTANCES 6.1/6.2): badge + acciones
+     * duplicar/exportar/eliminar (confirm). El icono se muestra si la instancia
+     * tiene uno (instance.json.icon).
+     */
+    private Region localRow(InstanceEntry instance, String instanceSelect) {
+        Label row = new Label(instance.name());
+        row.setId(instance.name());
+        row.getStyleClass().add("instance-elements");
+        row.setUserData(instance.name());
+        if (instance.name() != null && instance.name().equals(instanceSelect)) {
+            row.getStyleClass().add("active-instance");
+        }
+        row.setOnMouseClicked(e -> selectInstance(instance.name()));
+        Motion.attachAll(row);
+        HBox.setHgrow(row, Priority.ALWAYS);
+
+        HBox actions = new HBox(8);
+        actions.setAlignment(Pos.CENTER_RIGHT);
+        actions.getChildren().addAll(
+            actionButton("Duplicar", e -> duplicateInstance(instance.name())),
+            actionButton("Exportar", e -> exportInstance(instance.name())),
+            actionButton("Eliminar", e -> confirmDelete(instance.name())));
+
+        HBox line = new HBox(10, row, actions);
+        line.getStyleClass().add("instance-row");
+        line.setAlignment(Pos.CENTER_LEFT);
+
+        LocalInstance local = instance.local();
+        if (local != null && local.icon() != null && !local.icon().isBlank()) {
+            ImageView icon = iconView(local.icon());
+            if (icon != null) {
+                line.getChildren().add(0, icon);
+            }
+        }
+        Label badge = new Label("LOCAL");
+        badge.getStyleClass().add("instance-badge");
+        line.getChildren().add(badge);
+        return line;
+    }
+
+    /** Icono de la instancia (archivo local); null si no existe o no es imagen. */
+    private static ImageView iconView(String path) {
+        try {
+            javafx.scene.image.Image image = new javafx.scene.image.Image(path);
+            ImageView view = new ImageView(image);
+            view.setFitWidth(28);
+            view.setFitHeight(28);
+            return view;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private Button actionButton(String text, java.util.function.Consumer<javafx.event.ActionEvent> handler) {
+        Button button = new Button(text);
+        button.getStyleClass().add("instance-action");
+        button.setOnAction(handler::accept);
+        Motion.attachAll(button);
+        return button;
+    }
+
+    private void duplicateInstance(String name) {
+        ctx.exec(() -> {
+            try {
+                LocalInstance copy = ctx.instanceStore().duplicate(name);
+                ctx.runLater(() -> {
+                    ctx.launcherLog.info("Instancia duplicada: " + copy.name());
+                    renderInstancesPopup();
+                });
+            } catch (Exception e) {
+                ctx.runLater(() -> shell.popupOpen("Error", errMsg(e), "red", true, true, false));
+            }
+        });
+    }
+
+    private void exportInstance(String name) {
+        javafx.stage.FileChooser chooser = new javafx.stage.FileChooser();
+        chooser.setTitle("Exportar instancia");
+        chooser.getExtensionFilters().add(
+            new javafx.stage.FileChooser.ExtensionFilter("Modrinth pack (*.mrpack)", "*.mrpack"));
+        chooser.getExtensionFilters().add(
+            new javafx.stage.FileChooser.ExtensionFilter("Zip de instancia (*.zip)", "*.zip"));
+        java.io.File file = chooser.showSaveDialog(window());
+        if (file == null) {
+            return;
+        }
+        java.nio.file.Path dest = file.toPath();
+        ctx.exec(() -> {
+            try {
+                if (dest.toString().toLowerCase().endsWith(".mrpack")) {
+                    ModpackExport.exportMrpack(ctx.instanceStore(), name, dest);
+                } else {
+                    ModpackExport.exportZip(ctx.instanceStore(), name, dest);
+                }
+                ctx.runLater(() -> shell.popupOpen("Export",
+                    "Instancia exportada a " + dest.getFileName(), "var(--color)", true, true, false));
+            } catch (Exception e) {
+                ctx.runLater(() -> shell.popupOpen("Error", errMsg(e), "red", true, true, false));
+            }
+        });
+    }
+
+    /** Confirmacion antes de borrar (Popup con OK reutilizado como confirmar). */
+    private void confirmDelete(String name) {
+        confirmPopup.open("Eliminar",
+            "Se elimina la instancia local '" + name + "' con todos sus datos. Presiona OK para confirmar.",
+            "red", true, true, false);
+        confirmPopup.okButton().setOnAction(e -> {
+            confirmPopup.close();
+            deleteInstance(name);
+        });
+    }
+
+    private void deleteInstance(String name) {
+        ctx.exec(() -> {
+            try {
+                ctx.instanceStore().delete(name);
+                String selected = str(ctx.readConfigClient(), "instance_selct");
+                ctx.runLater(() -> {
+                    ctx.launcherLog.info("Instancia eliminada: " + name);
+                    if (name.equals(selected)) {
+                        // deja seleccionada la primera disponible de la lista unificada
+                        InstanceEntry next = LoginPanel.firstNonWhitelist(instancesCached());
+                        if (next != null) {
+                            selectInstance(next.name());
+                        }
+                    }
+                    renderInstancesPopup();
+                });
+            } catch (Exception e) {
+                ctx.runLater(() -> shell.popupOpen("Error", errMsg(e), "red", true, true, false));
             }
         });
     }
