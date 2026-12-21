@@ -212,6 +212,19 @@ public class RemoteConfig {
         String status,
         Loader loadder,
         /** JSON completo del entry, para el Launch engine (Fase 3). */
-        JsonObject raw) {
+        JsonObject raw,
+        /** Metadata de una instancia local (`instance.json`); null en las del servidor. */
+        dev.voxelite.launcher.core.instance.LocalInstance local) {
+
+        /** Constructor de las instancias del servidor (sin metadata local). */
+        public InstanceEntry(String name, String url, Boolean verify, List<String> ignored,
+            Boolean whitelistActive, List<String> whitelist, String status, Loader loadder, JsonObject raw) {
+            this(name, url, verify, ignored, whitelistActive, whitelist, status, loadder, raw, null);
+        }
+
+        /** true si la entry es una instancia local (PLAN-INSTANCES Fase 1). */
+        public boolean isLocal() {
+            return local != null;
+        }
     }
 }
