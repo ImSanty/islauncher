@@ -835,7 +835,9 @@ public final class HomePanel implements Panel {
                     currentSelected = finalChosen;
                     if (finalSelected != null) {
                         shell.setStatusTarget(finalSelected.name());
-                        shell.setStatus(AppShell.statusJson(finalSelected), finalSelected.name());
+                        // el label de la card es el nombre del server del status
+                        // (nameServer), no el nombre de la instancia.
+                        shell.setStatus(AppShell.statusJson(finalSelected), null);
                     } else {
                         shell.setStatusTarget(null);
                         shell.setStatus(null, null);
@@ -1287,7 +1289,7 @@ public final class HomePanel implements Panel {
                 InstanceEntry options = find(instances, name);
                 if (options != null) {
                     shell.setStatusTarget(options.name());
-                    shell.setStatus(AppShell.statusJson(options), options.name());
+                    shell.setStatus(AppShell.statusJson(options), null);
                     Integer sel = intOrNull(ctx.readConfigClient(), "account_selected");
                     JsonObject latest = sel != null ? ctx.db.readData("accounts", sel).orElse(null) : null;
                     ctx.presence.setPlayerName(str(latest, "name"));
