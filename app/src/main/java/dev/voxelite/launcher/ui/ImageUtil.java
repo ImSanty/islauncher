@@ -43,6 +43,8 @@ public final class ImageUtil {
     // ImageViews; la init está sincronizada (doble-check) para no duplicar.
     private static Image defaultHead;
     private static Image defaultIcon;
+    private static Image defaultVanilla;
+    private static Image defaultSnapshot;
 
     public static Image defaultHead() {
         Image img = defaultHead;
@@ -66,6 +68,37 @@ public final class ImageUtil {
                 if (img == null) {
                     img = resource("/images/icon.png");
                     defaultIcon = img;
+                }
+            }
+        }
+        return img;
+    }
+
+    // Tile default por version de Minecraft (2026-12-22): latest_release → block
+    // de grass, latest_snapshot → mesa de trabajo (PNG entregados por el usuario,
+    // fondo negro keyeado a transparente). Mismo patrón de cache que defaultIcon.
+    public static Image defaultVanilla() {
+        Image img = defaultVanilla;
+        if (img == null) {
+            synchronized (ImageUtil.class) {
+                img = defaultVanilla;
+                if (img == null) {
+                    img = resource("/images/default/vanilla.png");
+                    defaultVanilla = img;
+                }
+            }
+        }
+        return img;
+    }
+
+    public static Image defaultSnapshot() {
+        Image img = defaultSnapshot;
+        if (img == null) {
+            synchronized (ImageUtil.class) {
+                img = defaultSnapshot;
+                if (img == null) {
+                    img = resource("/images/default/snapshot.png");
+                    defaultSnapshot = img;
                 }
             }
         }

@@ -937,7 +937,7 @@ public final class HomePanel implements Panel {
             } catch (Exception ignore) {
             }
         }
-        ImageView icon = new ImageView(custom != null ? custom : ImageUtil.defaultIcon());
+        ImageView icon = new ImageView(custom != null ? custom : defaultIconFor(instance));
         icon.setFitWidth(84);
         icon.setFitHeight(84);
 
@@ -1164,6 +1164,22 @@ public final class HomePanel implements Panel {
                 }
             } catch (Exception ignore) {
             }
+        }
+        return defaultIconFor(instance);
+    }
+
+    /**
+     * Icono default de una instancia sin icono custom (2026-12-22): por version
+     * de Minecraft — latest_release → block de grass (vanilla), latest_snapshot →
+     * mesa de trabajo (snapshot); el resto queda con el icono del launcher.
+     */
+    private static javafx.scene.image.Image defaultIconFor(InstanceEntry instance) {
+        String version = instance.loadder() != null ? instance.loadder().minecraftVersion() : null;
+        if ("latest_release".equals(version)) {
+            return ImageUtil.defaultVanilla();
+        }
+        if ("latest_snapshot".equals(version)) {
+            return ImageUtil.defaultSnapshot();
         }
         return ImageUtil.defaultIcon();
     }
