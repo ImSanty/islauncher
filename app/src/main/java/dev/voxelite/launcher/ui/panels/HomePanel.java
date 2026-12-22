@@ -106,6 +106,7 @@ public final class HomePanel implements Panel {
     private StackPane dlPop;
     private VBox dlRows;
     private volatile boolean launchActive;
+    private volatile boolean gameRunning;
     private Button newsBtn;
     private StackPane newsPopup;
     private Region newsClose;
@@ -1474,6 +1475,7 @@ public final class HomePanel implements Panel {
     /** UI de "starting" (verbatim del startGame original; Batch 3 #38). */
     private void showStartingUi() {
         launchActive = true;
+        gameRunning = false;
         synchronized (dlLog) {
             dlLog.clear(); /* el log del flyout es del launch actual */
         }
@@ -1518,16 +1520,23 @@ public final class HomePanel implements Panel {
         ctx.runLater(() -> {
             dlRows.getChildren().clear();
             if (launchActive) {
-                String phase = "download".equals(currentPhase) ? "Descargando"
-                    : ("verify".equals(currentPhase) ? "Verificando" : "Preparando");
-                int percent = (int) Math.round(Math.max(0, Math.min(100, lastPercent)));
-                Label pct = new Label(phase + " " + percent + "%");
+                String pctText;
+                if (gameRunning) {
+                    /* el proceso del juego ya emite stdout → "Jugando", no el % */
+                    pctText = "Jugando";
+                } else {
+                    String phase = "download".equals(currentPhase) ? "Descargando"
+                        : ("verify".equals(currentPhase) ? "Verificando" : "Preparando");
+                    int percent = (int) Math.round(Math.max(0, Math.min(100, lastPercent)));
+                    pctText = phase + " " + percent + "%";
+                }
+                Label pct = new Label(pctText);
                 pct.getStyleClass().add("dl-percent");
                 StringBuilder sub = new StringBuilder();
                 if (currentSelected != null) {
                     sub.append(currentSelected);
                 }
-                String speedText = formatSpeed(getEffectiveSpeed());
+                String speedText = gameRunning ? null : formatSpeed(getEffectiveSpeed());
                 if (speedText != null) {
                     if (sub.length() > 0) {
                         sub.append(" · ");
@@ -1537,7 +1546,7 @@ public final class HomePanel implements Panel {
                 Label info = new Label(sub.length() == 0 ? "En curso" : sub.toString());
                 info.getStyleClass().add("text-muted");
                 dlRows.getChildren().addAll(pct, info);
-                dlStatus.setText(phase + " " + percent + "%");
+                dlStatus.setText(pctText);
                 dlStatus.setVisible(true);
                 dlStatus.setManaged(true);
             } else {
@@ -1726,6 +1735,8 @@ public final class HomePanel implements Panel {
                 }
                 shell.taskbarReset();
                 ctx.runLater(() -> infoStartingText.setText(keepLauncherVisible ? "Jugando..." : "Iniciando..."));
+                gameRunning = true; /* flyout/toolbar: "Jugando" en vez del % */
+                refreshDlPopUi();
                 consoleState("running", "Minecraft en ejecución");
                 consoleLog(line, "stdout", "game");
             }
