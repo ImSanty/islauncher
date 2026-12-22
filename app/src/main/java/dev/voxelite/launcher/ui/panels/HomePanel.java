@@ -105,7 +105,6 @@ public final class HomePanel implements Panel {
     private Label newsTicker;
     // --- rework v4: iconos de toolbar derecha (novedades + descargas flyout) ---
     private Button dlBtn;
-    private Label dlStatus;
     private StackPane dlPop;
     private VBox dlRows;
     private volatile boolean launchActive;
@@ -390,18 +389,16 @@ public final class HomePanel implements Panel {
         dlBtn.getStyleClass().addAll("toolbar-button", "icon-circle");
         dlBtn.setOnAction(e -> toggleDlPop());
         Motion.attachAll(dlBtn);
-        dlStatus = new Label("");
-        dlStatus.getStyleClass().add("text-muted");
-        dlStatus.setVisible(false);
-        dlStatus.setManaged(false);
         settingsBtn = new Button("", iconView("menu", 16));
         settingsBtn.getStyleClass().add("toolbar-button");
         settingsBtn.setOnAction(e -> shell.changePanel("settings"));
         Motion.attachAll(settingsBtn);
         Region toolbarSpacer = new Region();
         HBox.setHgrow(toolbarSpacer, Priority.ALWAYS);
+        /* el estado va DENTRO del bubble del botón de descargas (texto del
+           botón), no como label aparte al lado. */
         HBox toolbar = new HBox(8, newInstanceButton, importFileButton, importFolderButton,
-            toolbarSpacer, newsBtn, dlBtn, dlStatus, settingsBtn, playerHead);
+            toolbarSpacer, newsBtn, dlBtn, settingsBtn, playerHead);
         toolbar.getStyleClass().add("toolbar");
 
         // ---- center: instance view persistente + overlay de progreso (el status
@@ -1613,15 +1610,12 @@ public final class HomePanel implements Panel {
                 Label info = new Label(sub.length() == 0 ? "En curso" : sub.toString());
                 info.getStyleClass().add("text-muted");
                 dlRows.getChildren().addAll(pct, info);
-                dlStatus.setText(pctText);
-                dlStatus.setVisible(true);
-                dlStatus.setManaged(true);
+                dlBtn.setText(pctText);
             } else {
                 Label idle = new Label("Sin descargas activas");
                 idle.getStyleClass().add("text-muted");
                 dlRows.getChildren().add(idle);
-                dlStatus.setVisible(false);
-                dlStatus.setManaged(false);
+                dlBtn.setText("");
             }
             // log de archivos del launch (start → Descargando, end → Listo)
             List<DlRow> rows;
