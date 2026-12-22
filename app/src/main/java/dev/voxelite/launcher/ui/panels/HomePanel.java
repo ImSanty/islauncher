@@ -152,6 +152,28 @@ public final class HomePanel implements Panel {
     private record DownloadEntry(DownloadFile file, String label) {
     }
 
+    /** fila del log de descargas del flyout (label + estado). */
+    private record DlRow(String label, String state) {
+    }
+
+    private final List<DlRow> dlLog = Collections.synchronizedList(new ArrayList<>());
+
+    /** Registra/actualiza la fila del log de descargas (start → Descargando, end → Listo). */
+    private void trackDownloadRow(String label, String state) {
+        synchronized (dlLog) {
+            for (int i = 0; i < dlLog.size(); i++) {
+                if (dlLog.get(i).label().equals(label)) {
+                    dlLog.set(i, new DlRow(label, state));
+                    return;
+                }
+            }
+            dlLog.add(new DlRow(label, state));
+            if (dlLog.size() > 80) {
+                dlLog.remove(0);
+            }
+        }
+    }
+
     // Accesorios para el harness E2E (Verificación Fase 4)
     public Button playButton() {
         return playButton;
@@ -1439,6 +1461,9 @@ public final class HomePanel implements Panel {
     /** UI de "starting" (verbatim del startGame original; Batch 3 #38). */
     private void showStartingUi() {
         launchActive = true;
+        synchronized (dlLog) {
+            dlLog.clear(); /* el log del flyout es del launch actual */
+        }
         ctx.runLater(() -> {
             playInstance.setVisible(false);
             playInstance.setManaged(false);
@@ -1479,36 +1504,61 @@ public final class HomePanel implements Panel {
     private void refreshDlPopUi() {
         ctx.runLater(() -> {
             dlRows.getChildren().clear();
-            if (!launchActive) {
+            if (launchActive) {
+                String phase = "download".equals(currentPhase) ? "Descargando"
+                    : ("verify".equals(currentPhase) ? "Verificando" : "Preparando");
+                int percent = (int) Math.round(Math.max(0, Math.min(100, lastPercent)));
+                Label pct = new Label(phase + " " + percent + "%");
+                pct.getStyleClass().add("dl-percent");
+                StringBuilder sub = new StringBuilder();
+                if (currentSelected != null) {
+                    sub.append(currentSelected);
+                }
+                String speedText = formatSpeed(getEffectiveSpeed());
+                if (speedText != null) {
+                    if (sub.length() > 0) {
+                        sub.append(" · ");
+                    }
+                    sub.append(speedText);
+                }
+                Label info = new Label(sub.length() == 0 ? "En curso" : sub.toString());
+                info.getStyleClass().add("text-muted");
+                dlRows.getChildren().addAll(pct, info);
+                dlStatus.setText(phase + " " + percent + "%");
+                dlStatus.setVisible(true);
+                dlStatus.setManaged(true);
+            } else {
                 Label idle = new Label("Sin descargas activas");
                 idle.getStyleClass().add("text-muted");
                 dlRows.getChildren().add(idle);
                 dlStatus.setVisible(false);
                 dlStatus.setManaged(false);
-                return;
             }
-            String phase = "download".equals(currentPhase) ? "Descargando"
-                : ("verify".equals(currentPhase) ? "Verificando" : "Preparando");
-            int percent = (int) Math.round(Math.max(0, Math.min(100, lastPercent)));
-            Label pct = new Label(phase + " " + percent + "%");
-            pct.getStyleClass().add("dl-percent");
-            StringBuilder sub = new StringBuilder();
-            if (currentSelected != null) {
-                sub.append(currentSelected);
+            // log de archivos del launch (start → Descargando, end → Listo)
+            List<DlRow> rows;
+            synchronized (dlLog) {
+                rows = List.copyOf(dlLog);
             }
-            String speedText = formatSpeed(getEffectiveSpeed());
-            if (speedText != null) {
-                if (sub.length() > 0) {
-                    sub.append(" · ");
+            if (!rows.isEmpty()) {
+                VBox logBox = new VBox(2);
+                for (DlRow r : rows) {
+                    Label file = new Label(r.label());
+                    file.getStyleClass().add("dl-log-label");
+                    file.setWrapText(true);
+                    file.setMaxWidth(Double.MAX_VALUE);
+                    HBox.setHgrow(file, Priority.ALWAYS);
+                    Label state = new Label(r.state());
+                    state.getStyleClass().add("Listo".equals(r.state()) ? "dl-log-state done" : "dl-log-state");
+                    HBox row = new HBox(8, file, state);
+                    row.setAlignment(Pos.CENTER_LEFT);
+                    logBox.getChildren().add(row);
                 }
-                sub.append(speedText);
+                ScrollPane logScroll = new ScrollPane(logBox);
+                logScroll.setFitToWidth(true);
+                logScroll.setPrefHeight(160);
+                logScroll.getStyleClass().add("content-scroll");
+                dlRows.getChildren().add(logScroll);
             }
-            Label info = new Label(sub.length() == 0 ? "En curso" : sub.toString());
-            info.getStyleClass().add("text-muted");
-            dlRows.getChildren().addAll(pct, info);
-            dlStatus.setText(phase + " " + percent + "%");
-            dlStatus.setVisible(true);
-            dlStatus.setManaged(true);
         });
     }
 
@@ -1523,6 +1573,9 @@ public final class HomePanel implements Panel {
             public void download(String status, DownloadFile file) {
                 String key = normalizeDownloadKey(file);
                 String label = formatDownloadLabel(file);
+                if (label != null) {
+                    trackDownloadRow(label, "start".equals(status) ? "Descargando" : "Listo");
+                }
                 if ("start".equals(status)) {
                     if (key != null) {
                         if (downloadLogKeys.contains(key)) {
