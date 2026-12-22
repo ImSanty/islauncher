@@ -199,6 +199,10 @@ public final class HomePanel implements Panel {
         return settingsBtn;
     }
 
+    public Button dlBtn() {
+        return dlBtn;
+    }
+
     public Label serverStatusText() {
         return serverStatusText;
     }
@@ -426,11 +430,14 @@ public final class HomePanel implements Panel {
         dlCard.getStyleClass().add("dl-pop");
         StackPane dlStack = new StackPane(dlCard);
         StackPane.setAlignment(dlCard, Pos.TOP_RIGHT);
-        StackPane.setMargin(dlCard, new Insets(8, 8, 0, 0));
+        // abajo del toolbar (56) para no tapar los iconos
+        StackPane.setMargin(dlCard, new Insets(56, 8, 0, 8));
         dlPop = new StackPane(dlStack);
         dlPop.setVisible(false);
         dlPop.setManaged(false);
         dlPop.setMouseTransparent(true);
+        // click fuera de la card cierra el flyout (dropdown estándar)
+        dlPop.setOnMouseClicked(e -> hideDlPop());
 
         HBox.setHgrow(instanceArea, Priority.ALWAYS);
         HBox main = new HBox(instanceArea, playPanel);
@@ -1453,9 +1460,18 @@ public final class HomePanel implements Panel {
             boolean show = !dlPop.isVisible();
             dlPop.setVisible(show);
             dlPop.setManaged(show);
+            dlPop.setMouseTransparent(!show); /* visible: intercepta clicks fuera */
             if (show) {
                 refreshDlPopUi();
             }
+        });
+    }
+
+    private void hideDlPop() {
+        ctx.runLater(() -> {
+            dlPop.setVisible(false);
+            dlPop.setManaged(false);
+            dlPop.setMouseTransparent(true);
         });
     }
 

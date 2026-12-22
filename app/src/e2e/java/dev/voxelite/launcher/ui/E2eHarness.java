@@ -126,6 +126,13 @@ public final class E2eHarness {
         // centro (no hay popup); se captura el home tal cual.
         Thread.sleep(600);
         shotWin("VoxeliteLauncher", "16-instance-view.png");
+
+        // rework v4: flyout de descargas (icono ↓ abre/cierra)
+        clickFX(shell.homePanel.dlBtn());
+        Thread.sleep(400);
+        shotWin("VoxeliteLauncher", "17-dlpop.png");
+        clickFX(shell.homePanel.dlBtn());
+
         e2eMarker("shots-done");
     }
 
