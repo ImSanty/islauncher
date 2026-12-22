@@ -1083,9 +1083,8 @@ TextField:focused, PasswordField:focused {
     -fx-padding: 18;
     -fx-min-width: 240;
     /* el StackPane padre estira los hijos sin max → el flyout tapaba la ventana */
-    -fx-max-width: 400;
-    -fx-max-height: 520; /* flyout largo: el log de verificación/descarga se lee
-                          sin scroll constante (ventana 720 + toolbar) */
+    -fx-max-width: 480;
+    -fx-max-height: 360; /* wide-and-short: más filas por pantalla, menos scroll */
     -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.5), 24, 0, 0, 10);
 }
 .dl-percent { -fx-font-size: 18px; -fx-font-weight: bold; -fx-text-fill: #f5f5f5; }

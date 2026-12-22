@@ -1569,7 +1569,7 @@ public final class HomePanel implements Panel {
                 }
                 ScrollPane logScroll = new ScrollPane(logBox);
                 logScroll.setFitToWidth(true);
-                logScroll.setPrefHeight(360);
+                logScroll.setPrefHeight(240);
                 logScroll.getStyleClass().add("content-scroll");
                 dlRows.getChildren().add(logScroll);
             }
