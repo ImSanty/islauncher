@@ -1091,6 +1091,7 @@ TextField:focused, PasswordField:focused {
 .dl-log-label { -fx-font-size: 11px; -fx-text-fill: -text-muted; }
 .dl-log-state { -fx-font-size: 11px; -fx-text-fill: -text-muted; }
 .dl-log-state.done { -fx-text-fill: #0dd166; }
+.dl-log-state.ok { -fx-text-fill: rgba(13, 209, 102, 0.65); }
 
 /* Play panel derecho (rework v2): selección + CTA grande + status + acciones.
    Columna fija con borde izquierdo; las cards internas son -surface. */

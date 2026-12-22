@@ -24,6 +24,10 @@ public final class Bundle {
 
     public interface Listener {
         void check(long checked, long total, String element);
+
+        /** Archivo verificado ok (fast pass sin hash o hash coincidente). */
+        default void verified(DownloadFile file) {
+        }
     }
 
     /** `CHECK_CONCURRENCY` del original. */
@@ -82,6 +86,8 @@ public final class Bundle {
                 } else {
                     toHash.add(f);
                 }
+            } else {
+                listener.verified(f);
             }
         }
 
@@ -103,6 +109,8 @@ public final class Bundle {
                             String localHash = Utils.getFileHash(Path.of(f.path()));
                             if (!localHash.equals(f.sha1())) {
                                 toDownload.add(f);
+                            } else {
+                                listener.verified(f);
                             }
                         } catch (Exception e) {
                             toDownload.add(f);

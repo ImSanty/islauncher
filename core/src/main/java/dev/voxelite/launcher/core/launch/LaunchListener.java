@@ -27,6 +27,12 @@ public interface LaunchListener {
     default void check(long progress, long size, String element) {
     }
 
+    /** Archivo que pasó la verificación del bundle (hash ok) — log por archivo
+     *  de la UI (flyout de descargas); agregado, no cambia la semántica del
+     *  `check` original. */
+    default void verified(DownloadFile file) {
+    }
+
     default void estimated(double seconds) {
     }
 

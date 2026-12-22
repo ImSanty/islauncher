@@ -210,7 +210,17 @@ public final class Launch {
         }
 
         Bundle bundle = new Bundle(options);
-        bundle.setListener((checked, total, element) -> listener.check(checked, total, element));
+        bundle.setListener(new Bundle.Listener() {
+            @Override
+            public void check(long checked, long total, String element) {
+                listener.check(checked, total, element);
+            }
+
+            @Override
+            public void verified(DownloadFile file) {
+                listener.verified(file);
+            }
+        });
 
         List<DownloadFile> all = new ArrayList<>();
         all.addAll(gameLibraries);

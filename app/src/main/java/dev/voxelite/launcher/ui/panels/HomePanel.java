@@ -1561,7 +1561,8 @@ public final class HomePanel implements Panel {
                     file.setMaxWidth(Double.MAX_VALUE);
                     HBox.setHgrow(file, Priority.ALWAYS);
                     Label state = new Label(r.state());
-                    state.getStyleClass().add("Listo".equals(r.state()) ? "dl-log-state done" : "dl-log-state");
+                    state.getStyleClass().add("Listo".equals(r.state()) ? "dl-log-state done"
+                            : ("Verificado".equals(r.state()) ? "dl-log-state ok" : "dl-log-state"));
                     HBox row = new HBox(8, file, state);
                     row.setAlignment(Pos.CENTER_LEFT);
                     logBox.getChildren().add(row);
@@ -1646,6 +1647,15 @@ public final class HomePanel implements Panel {
                 uiProgress = progress;
                 uiSize = size;
                 throttleProgressUi();
+            }
+
+            @Override
+            public void verified(DownloadFile file) {
+                String label = formatDownloadLabel(file);
+                if (label != null) {
+                    trackDownloadRow(label, "Verificado");
+                }
+                throttleProgressUi(); /* el fast pass no emite check → refresca */
             }
 
             @Override
