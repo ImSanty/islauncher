@@ -31,7 +31,8 @@ public final class Motion {
             "settings-btn", "player-head", "play-instance", "instance-select",
             "close-popup", "instance-elements", "nav-settings-btn", "credit-item",
             "account", "add", "delete-profile", "console-btn", "rpc-btn",
-            "close-btn", "max-files-btn", "size-btn", "java-path-btn");
+            "close-btn", "max-files-btn", "size-btn", "java-path-btn",
+            "tile-play"); /* chips de las tiles: hover/press con respuesta */
 
     private static final Interpolator EASE = Interpolator.SPLINE(0.25, 0.1, 0.25, 1);
 

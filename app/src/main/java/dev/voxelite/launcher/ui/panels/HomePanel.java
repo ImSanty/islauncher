@@ -28,8 +28,10 @@ import javafx.scene.image.ImageView;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.MouseButton;
 import javafx.scene.input.TransferMode;
+import javafx.animation.RotateTransition;
 import javafx.scene.shape.Circle;
 import javafx.scene.shape.Rectangle;
+import javafx.util.Duration;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
@@ -958,11 +960,15 @@ public final class HomePanel implements Panel {
             chipBg.getStyleClass().add("tile-play-bg-stop");
             chip = new StackPane(chipBg, iconView("stop", 14));
         } else if (starting) {
-            /* estado intermedio (verify/download), igual que "Iniciando..." del
-               CTA: verde apagado sin icono, solo en el tile de la instancia. */
-            Circle chipBg = new Circle(14);
-            chipBg.getStyleClass().add("tile-play-bg-starting");
-            chip = new StackPane(chipBg);
+            /* estado loading: arco girando (spinner), solo en el tile de la
+               instancia lanzada; el chip verde plano no se leía como carga. */
+            Circle ring = new Circle(11);
+            ring.getStyleClass().add("tile-loading-ring");
+            chip = new StackPane(ring);
+            RotateTransition spin = new RotateTransition(Duration.millis(900), ring);
+            spin.setByAngle(360);
+            spin.setCycleCount(javafx.animation.Animation.INDEFINITE);
+            spin.play();
         } else {
             Circle chipBg = new Circle(14);
             chipBg.getStyleClass().add("tile-play-bg");

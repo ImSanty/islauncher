@@ -1211,7 +1211,14 @@ TextField:focused, PasswordField:focused {
 .tile-sel { -fx-fill: transparent; -fx-stroke: rgba(245, 245, 245, 0.45); -fx-stroke-width: 1.5; }
 .tile-sel.on { -fx-fill: -element-color; -fx-stroke: -element-color; }
 .tile-play-bg { -fx-fill: -element-color; }
-.tile-play-bg-starting { -fx-fill: #26a65b; }
+/* spinner del estado loading: arco ~2/3 de circunferencia que rota */
+.tile-loading-ring {
+    -fx-fill: transparent;
+    -fx-stroke: #26a65b;
+    -fx-stroke-width: 3;
+    -fx-stroke-dash-array: 46 23;
+    -fx-stroke-line-cap: round;
+}
 .tile-play-bg-stop { -fx-fill: #f25573; }
 .tile-play:hover .tile-play-bg { -fx-fill: #2edc68; }
 .tile-play:hover .tile-play-bg-stop { -fx-fill: #f77c93; }
