@@ -32,7 +32,8 @@ public final class Motion {
             "close-popup", "instance-elements", "nav-settings-btn", "credit-item",
             "account", "add", "delete-profile", "console-btn", "rpc-btn",
             "close-btn", "max-files-btn", "size-btn", "java-path-btn",
-            "tile-play"); /* chips de las tiles: hover/press con respuesta */
+            "tile-play", /* chip de play: hover/press con respuesta */
+            "tile"); /* tile completo de instancia: hover/press con respuesta */
 
     private static final Interpolator EASE = Interpolator.SPLINE(0.25, 0.1, 0.25, 1);
 
@@ -68,6 +69,21 @@ public final class Motion {
     }
 
     private static void hook(Node n) {
+        if (n.getStyleClass().contains("tile")) {
+            /* tile completo (card + nombre + subtítulo): escala, no translate
+               — el lift de 4px apenas se percibe y el fondo hover es sutil. */
+            n.setOnMouseEntered(e -> {
+                HOVER.put(n, true);
+                move(n, 0, 1.04);
+            });
+            n.setOnMouseExited(e -> {
+                HOVER.put(n, false);
+                move(n, 0, 1);
+            });
+            n.setOnMousePressed(e -> move(n, 0, 0.97));
+            n.setOnMouseReleased(e -> move(n, 0, Boolean.TRUE.equals(HOVER.get(n)) ? 1.04 : 1));
+            return;
+        }
         if (n.getStyleClass().contains("tile-play")) {
             /* chip de tile: feedback por escala (crecer en hover, achicar en
                press). En 28px el translateY apenas se percibe y achicar 4% es
