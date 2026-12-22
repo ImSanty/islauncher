@@ -947,14 +947,22 @@ public final class HomePanel implements Panel {
         // y cierra la instancia, igual que el CTA del play panel; SOLO en el tile
         // de la instancia lanzada (runningInstance), no en todas las visibles.
         StackPane chip;
-        boolean running = gameRunning && instance.name() != null
-                && instance.name().equals(runningInstance);
+        String iname = instance.name();
+        boolean running = gameRunning && iname != null && iname.equals(runningInstance);
+        boolean starting = launchActive && !gameRunning && iname != null
+                && iname.equals(runningInstance);
         if (running) {
             Rectangle chipBg = new Rectangle(28, 28);
             chipBg.setArcWidth(8);
             chipBg.setArcHeight(8);
             chipBg.getStyleClass().add("tile-play-bg-stop");
             chip = new StackPane(chipBg, iconView("stop", 14));
+        } else if (starting) {
+            /* estado intermedio (verify/download), igual que "Iniciando..." del
+               CTA: verde apagado sin icono, solo en el tile de la instancia. */
+            Circle chipBg = new Circle(14);
+            chipBg.getStyleClass().add("tile-play-bg-starting");
+            chip = new StackPane(chipBg);
         } else {
             Circle chipBg = new Circle(14);
             chipBg.getStyleClass().add("tile-play-bg");
@@ -973,6 +981,9 @@ public final class HomePanel implements Panel {
                     stopGame();
                 }
                 return; /* no relanzar otra instancia con una en curso */
+            }
+            if (launchActive) {
+                return; /* verify/download en curso: click sin efecto */
             }
             startGame(instance.name());
         });
@@ -1011,6 +1022,9 @@ public final class HomePanel implements Panel {
                 if (instance.name() != null && instance.name().equals(runningInstance)) {
                     stopGame();
                 }
+                return;
+            }
+            if (launchActive) {
                 return;
             }
             if (e.getClickCount() >= 2) {
@@ -1528,6 +1542,7 @@ public final class HomePanel implements Panel {
             /* el CTA ya no se oculta en el launch: en verify/download muestra
                "Iniciando..." y en "running" se vuelve STOP (rosa + cuadrado). */
             setStartingLook();
+            renderInstanceView(); /* tiles: chip intermedio en la lanzada */
             infoStartingBox.setVisible(true);
             infoStartingBox.setManaged(true);
             progressBar.setVisible(true);
