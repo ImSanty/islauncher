@@ -1553,16 +1553,16 @@ public final class HomePanel implements Panel {
                 rows = List.copyOf(dlLog);
             }
             if (!rows.isEmpty()) {
-                VBox logBox = new VBox(2);
+                VBox logBox = new VBox(3);
                 for (DlRow r : rows) {
-                    Label file = new Label(r.label());
+                    Label file = new Label(shortLogLabel(r.label()));
                     file.getStyleClass().add("dl-log-label");
-                    file.setWrapText(true);
                     file.setMaxWidth(Double.MAX_VALUE);
                     HBox.setHgrow(file, Priority.ALWAYS);
                     Label state = new Label(r.state());
                     state.getStyleClass().add("Listo".equals(r.state()) ? "dl-log-state done"
                             : ("Verificado".equals(r.state()) ? "dl-log-state ok" : "dl-log-state"));
+                    state.setMinWidth(Region.USE_PREF_SIZE); /* no se encoge */
                     HBox row = new HBox(8, file, state);
                     row.setAlignment(Pos.CENTER_LEFT);
                     logBox.getChildren().add(row);
@@ -1574,6 +1574,20 @@ public final class HomePanel implements Panel {
                 dlRows.getChildren().add(logScroll);
             }
         });
+    }
+
+    /** Label legible del log del flyout: nombre de archivo (la ruta relativa
+     *  completa hacía filas de 3 líneas ilegibles); elipsis si es largo. */
+    private String shortLogLabel(String label) {
+        if (label == null) {
+            return "";
+        }
+        int slash = Math.max(label.lastIndexOf('/'), label.lastIndexOf('\\'));
+        String name = slash >= 0 ? label.substring(slash + 1) : label;
+        if (name.length() > 26) {
+            name = name.substring(0, 16) + "..." + name.substring(name.length() - 8);
+        }
+        return name;
     }
 
     /**

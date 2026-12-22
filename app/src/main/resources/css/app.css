@@ -1088,7 +1088,7 @@ TextField:focused, PasswordField:focused {
     -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.5), 24, 0, 0, 10);
 }
 .dl-percent { -fx-font-size: 16px; -fx-font-weight: bold; -fx-text-fill: #f5f5f5; }
-.dl-log-label { -fx-font-size: 11px; -fx-text-fill: -text-muted; }
+.dl-log-label { -fx-font-size: 12px; -fx-text-fill: -text-muted; }
 .dl-log-state { -fx-font-size: 11px; -fx-text-fill: -text-muted; }
 .dl-log-state.done { -fx-text-fill: #0dd166; }
 .dl-log-state.ok { -fx-text-fill: rgba(13, 209, 102, 0.65); }
