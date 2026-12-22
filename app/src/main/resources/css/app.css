@@ -1080,17 +1080,17 @@ TextField:focused, PasswordField:focused {
     -fx-border-width: 1;
     -fx-background-radius: 14;
     -fx-border-radius: 14;
-    -fx-padding: 16;
+    -fx-padding: 18;
     -fx-min-width: 240;
     /* el StackPane padre estira los hijos sin max → el flyout tapaba la ventana */
-    -fx-max-width: 300;
+    -fx-max-width: 400;
     -fx-max-height: 520; /* flyout largo: el log de verificación/descarga se lee
                           sin scroll constante (ventana 720 + toolbar) */
     -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.5), 24, 0, 0, 10);
 }
-.dl-percent { -fx-font-size: 16px; -fx-font-weight: bold; -fx-text-fill: #f5f5f5; }
-.dl-log-label { -fx-font-size: 12px; -fx-text-fill: -text-muted; }
-.dl-log-state { -fx-font-size: 11px; -fx-text-fill: -text-muted; }
+.dl-percent { -fx-font-size: 18px; -fx-font-weight: bold; -fx-text-fill: #f5f5f5; }
+.dl-log-label { -fx-font-size: 13px; -fx-text-fill: -text-muted; }
+.dl-log-state { -fx-font-size: 12px; -fx-text-fill: -text-muted; }
 .dl-log-state.done { -fx-text-fill: #0dd166; }
 .dl-log-state.ok { -fx-text-fill: rgba(13, 209, 102, 0.65); }
 
