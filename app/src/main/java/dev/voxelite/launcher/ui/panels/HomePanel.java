@@ -1514,8 +1514,9 @@ public final class HomePanel implements Panel {
             dlLog.clear(); /* el log del flyout es del launch actual */
         }
         ctx.runLater(() -> {
-            /* el CTA ya no se oculta en el launch: en verify/download el click
-               se ignora y en "running" se vuelve STOP (rojo + cuadrado). */
+            /* el CTA ya no se oculta en el launch: en verify/download muestra
+               "Iniciando..." y en "running" se vuelve STOP (rosa + cuadrado). */
+            setStartingLook();
             infoStartingBox.setVisible(true);
             infoStartingBox.setManaged(true);
             progressBar.setVisible(true);
@@ -1655,19 +1656,32 @@ public final class HomePanel implements Panel {
         }
     }
 
-    /** CTA con el juego corriendo: rojo + cuadrado de stop (cierra la instancia). */
+    /** CTA estado "Iniciando..." (verde apagado, sin icono) durante verify/download. */
+    private void setStartingLook() {
+        playButton.getStyleClass().remove("play-cta");
+        playButton.getStyleClass().remove("play-cta-stop");
+        if (!playButton.getStyleClass().contains("play-cta-starting")) {
+            playButton.getStyleClass().add("play-cta-starting");
+        }
+        playButton.setText("Iniciando...");
+        playButton.setGraphic(null);
+    }
+
+    /** CTA con el juego corriendo: rosa + cuadrado de stop (cierra la instancia). */
     private void setStopLook() {
         playButton.getStyleClass().remove("play-cta");
+        playButton.getStyleClass().remove("play-cta-starting");
         if (!playButton.getStyleClass().contains("play-cta-stop")) {
             playButton.getStyleClass().add("play-cta-stop");
         }
-        playButton.setText("");
-        playButton.setGraphic(iconView("stop", 20));
+        playButton.setText("Detener");
+        playButton.setGraphic(iconView("stop", 16));
     }
 
     /** CTA vuelve a JUGAR verde cuando el juego cerró o hubo error. */
     private void setPlayLook() {
         playButton.getStyleClass().remove("play-cta-stop");
+        playButton.getStyleClass().remove("play-cta-starting");
         if (!playButton.getStyleClass().contains("play-cta")) {
             playButton.getStyleClass().add("play-cta");
         }

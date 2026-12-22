@@ -1130,18 +1130,28 @@ TextField:focused, PasswordField:focused {
 }
 .play-cta:hover { -fx-background-color: #2edc68; }
 .play-cta:disabled { -fx-opacity: 0.45; -fx-effect: none; }
-/* estado "running": el CTA se vuelve stop rojo con cuadrado (cierra el juego) */
+/* estados del CTA como Modrinth: Starting (verde apagado, sin icono) y
+   Stop (rosa con cuadrado, cierra el juego) */
+.play-cta-starting {
+    -fx-background-color: #26a65b;
+    -fx-text-fill: #06240f;
+    -fx-font-size: 22px;
+    -fx-font-weight: bold;
+    -fx-min-height: 64;
+    -fx-background-radius: 14;
+    -fx-cursor: default;
+}
 .play-cta-stop {
-    -fx-background-color: #e5484d;
+    -fx-background-color: #f25573;
     -fx-text-fill: #ffffff;
     -fx-font-size: 22px;
     -fx-font-weight: bold;
     -fx-min-height: 64;
     -fx-background-radius: 14;
     -fx-cursor: hand;
-    -fx-effect: dropshadow(gaussian, rgba(229, 72, 77, 0.35), 18, 0, 0, 8);
+    -fx-effect: dropshadow(gaussian, rgba(242, 85, 115, 0.35), 18, 0, 0, 8);
 }
-.play-cta-stop:hover { -fx-background-color: #f2555a; }
+.play-cta-stop:hover { -fx-background-color: #f77c93; }
 
 /* Context menu oscuro (rework v4): modena es claro y rompe el tema; el menú
    de la tile (click derecho) lleva iconos SVG en los MenuItem. */
