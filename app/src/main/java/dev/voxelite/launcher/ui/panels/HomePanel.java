@@ -108,6 +108,7 @@ public final class HomePanel implements Panel {
     private VBox dlRows;
     private volatile boolean launchActive;
     private volatile boolean gameRunning;
+    private volatile String runningInstance;
     private volatile Launch currentLaunch;
     private Button newsBtn;
     private StackPane newsPopup;
@@ -943,9 +944,12 @@ public final class HomePanel implements Panel {
         StackPane.setMargin(sel, new Insets(8));
 
         // con el juego corriendo el chip de play se vuelve stop rojo (cuadrado)
-        // y cierra la instancia, igual que el CTA del play panel.
+        // y cierra la instancia, igual que el CTA del play panel; SOLO en el tile
+        // de la instancia lanzada (runningInstance), no en todas las visibles.
         StackPane chip;
-        if (gameRunning) {
+        boolean running = gameRunning && instance.name() != null
+                && instance.name().equals(runningInstance);
+        if (running) {
             Rectangle chipBg = new Rectangle(28, 28);
             chipBg.setArcWidth(8);
             chipBg.setArcHeight(8);
@@ -965,8 +969,10 @@ public final class HomePanel implements Panel {
             }
             e.consume();
             if (gameRunning) {
-                stopGame();
-                return;
+                if (running) {
+                    stopGame();
+                }
+                return; /* no relanzar otra instancia con una en curso */
             }
             startGame(instance.name());
         });
@@ -1002,7 +1008,9 @@ public final class HomePanel implements Panel {
                 return;
             }
             if (gameRunning) {
-                stopGame();
+                if (instance.name() != null && instance.name().equals(runningInstance)) {
+                    stopGame();
+                }
                 return;
             }
             if (e.getClickCount() >= 2) {
@@ -1387,6 +1395,9 @@ public final class HomePanel implements Panel {
                     ? ctx.db.readData("accounts", accountSelected).orElse(null)
                     : null;
                 InstanceEntry options = find(instances, force != null ? force : str(configClient, "instance_selct"));
+                if (options != null) {
+                    runningInstance = options.name(); /* solo su tile muestra stop */
+                }
                 if (force != null) {
                     configClient.addProperty("instance_selct", force);
                     ctx.updateConfigClient(configClient);
