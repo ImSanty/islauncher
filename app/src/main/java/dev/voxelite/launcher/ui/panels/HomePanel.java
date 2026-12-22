@@ -75,6 +75,7 @@ public final class HomePanel implements Panel {
     private Label serverStatusName;
     private Label serverStatusText;
     private Region statusPlayerContainer;
+    private HBox statusServerCard;
     private Label playerCount;
 
     private VBox newsList;
@@ -287,6 +288,10 @@ public final class HomePanel implements Panel {
         HBox.setHgrow(serverStatusInfos, Priority.ALWAYS);
         // rework v2: el status vive en el play panel → llena el ancho del panel
         statusServer.setMaxWidth(Double.MAX_VALUE);
+        statusServerCard = statusServer;
+        // el status por instancia solo se muestra si la instancia comparte server
+        statusServer.setVisible(false);
+        statusServer.setManaged(false);
 
         // ---- novedades (Fase 1): ticker en el strip + popup overlay; el dialog
         // completo con lista colapsable es Fase 5. newsList se sigue llenando
@@ -833,6 +838,7 @@ public final class HomePanel implements Panel {
                         shell.setStatusTarget(null);
                         shell.setStatus(null, null);
                     }
+                    updateStatusVisibility(finalSelected);
                     updateRail(finalSelected);
                 });
 
@@ -1240,6 +1246,22 @@ public final class HomePanel implements Panel {
         });
     }
 
+    /**
+     * El status por instancia no es forzoso: la card del server solo se muestra
+     * si la instancia comparte `status` con ip (server real). Sin eso, la row
+     * placeholder ("Server - 0 ms") no aporta → se oculta y se libera del layout.
+     */
+    private void updateStatusVisibility(InstanceEntry entry) {
+        if (statusServerCard == null) {
+            return;
+        }
+        JsonObject st = entry != null ? AppShell.statusJson(entry) : null;
+        boolean show = st != null && st.has("ip") && !st.get("ip").isJsonNull()
+            && !st.get("ip").getAsString().isBlank();
+        statusServerCard.setVisible(show);
+        statusServerCard.setManaged(show);
+    }
+
     private void selectInstance(String name) {
         ctx.exec(() -> {
             try {
@@ -1260,6 +1282,7 @@ public final class HomePanel implements Panel {
                     ctx.presence.setInstanceName(options.name());
                     ctx.runLater(() -> instanceSelectLabel.setText(options.name()));
                 }
+                ctx.runLater(() -> updateStatusVisibility(options));
             } catch (Exception e) {
                 ctx.launcherLog.error("selectInstance: " + e.getMessage());
             }
