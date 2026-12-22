@@ -107,6 +107,7 @@ public final class HomePanel implements Panel {
     private VBox dlRows;
     private volatile boolean launchActive;
     private volatile boolean gameRunning;
+    private volatile Launch currentLaunch;
     private Button newsBtn;
     private StackPane newsPopup;
     private Region newsClose;
@@ -329,7 +330,21 @@ public final class HomePanel implements Panel {
         playButton = new Button("JUGAR", iconView("play", 16));
         playButton.getStyleClass().add("play-cta");
         playButton.setMaxWidth(Double.MAX_VALUE);
-        playButton.setOnAction(e -> startGame());
+        // con el juego corriendo el CTA se vuelve STOP (rojo, cuadrado) y lo
+        // pulsado destruye el proceso; en verify/download el click se ignora.
+        playButton.setOnAction(e -> {
+            if (gameRunning) {
+                Launch l = currentLaunch;
+                if (l != null) {
+                    l.closeGame();
+                }
+                return;
+            }
+            if (launchActive) {
+                return;
+            }
+            startGame();
+        });
         Motion.attachAll(playButton);
         playInstance = playButton;
 
@@ -1402,8 +1417,10 @@ public final class HomePanel implements Panel {
                 }
                 // el getter del launch usa el timeout del launch (5 min por default);
                 // los fetch de manifests/JavaResolver no deben morir en los 15 s de Http
-                new Launch(url -> dev.voxelite.launcher.core.net.Http.get(url,
-                    java.time.Duration.ofMillis(opt.timeout)), newLaunchListener(closeLauncher)).launch(opt);
+                Launch launch = new Launch(url -> dev.voxelite.launcher.core.net.Http.get(url,
+                    java.time.Duration.ofMillis(opt.timeout)), newLaunchListener(closeLauncher));
+                currentLaunch = launch;
+                launch.launch(opt);
             } catch (Exception e) {
                 ctx.launcherLog.error("startGame: " + e.getMessage());
                 shell.popupOpen("Error", e.getMessage(), "red", true, true, false);
@@ -1480,8 +1497,8 @@ public final class HomePanel implements Panel {
             dlLog.clear(); /* el log del flyout es del launch actual */
         }
         ctx.runLater(() -> {
-            playInstance.setVisible(false);
-            playInstance.setManaged(false);
+            /* el CTA ya no se oculta en el launch: en verify/download el click
+               se ignora y en "running" se vuelve STOP (rojo + cuadrado). */
             infoStartingBox.setVisible(true);
             infoStartingBox.setManaged(true);
             progressBar.setVisible(true);
@@ -1613,6 +1630,26 @@ public final class HomePanel implements Panel {
         return name;
     }
 
+    /** CTA con el juego corriendo: rojo + cuadrado de stop (cierra la instancia). */
+    private void setStopLook() {
+        playButton.getStyleClass().remove("play-cta");
+        if (!playButton.getStyleClass().contains("play-cta-stop")) {
+            playButton.getStyleClass().add("play-cta-stop");
+        }
+        playButton.setText("");
+        playButton.setGraphic(iconView("stop", 20));
+    }
+
+    /** CTA vuelve a JUGAR verde cuando el juego cerró o hubo error. */
+    private void setPlayLook() {
+        playButton.getStyleClass().remove("play-cta-stop");
+        if (!playButton.getStyleClass().contains("play-cta")) {
+            playButton.getStyleClass().add("play-cta");
+        }
+        playButton.setText("JUGAR");
+        playButton.setGraphic(iconView("play", 16));
+    }
+
     /**
      * Listener del Launch engine (verbatim del startGame original; Batch 3 #38).
      * `closeLauncher` via parámetro: lo leen close()/error().
@@ -1734,9 +1771,14 @@ public final class HomePanel implements Panel {
                     ctx.presence.setSuspended(true);
                 }
                 shell.taskbarReset();
-                ctx.runLater(() -> infoStartingText.setText(keepLauncherVisible ? "Jugando..." : "Iniciando..."));
-                gameRunning = true; /* flyout/toolbar: "Jugando" en vez del % */
-                refreshDlPopUi();
+                ctx.runLater(() -> {
+                    infoStartingText.setText(keepLauncherVisible ? "Jugando..." : "Iniciando...");
+                    if (!gameRunning) {
+                        gameRunning = true; /* flyout/toolbar: "Jugando" en vez del % */
+                        setStopLook();
+                        refreshDlPopUi();
+                    }
+                });
                 consoleState("running", "Minecraft en ejecución");
                 consoleLog(line, "stdout", "game");
             }
@@ -1745,6 +1787,7 @@ public final class HomePanel implements Panel {
             public void close(int exitCode) {
                 stopPreparingTicker();
                 launchActive = false;
+                gameRunning = false;
                 refreshDlPopUi();
                 if ("close-launcher".equals(closeLauncher)) {
                     shell.mainWindowShow();
@@ -1758,6 +1801,7 @@ public final class HomePanel implements Panel {
                     playInstance.setManaged(true);
                     progressBar.getStyleClass().remove("progress-bar-active");
                     infoStartingText.setText("Verificando");
+                    setPlayLook();
                 });
                 consoleLog("Proceso de juego finalizado con código " + exitCode, "status", "game");
                 consoleState("closed", exitCode == 0
@@ -1769,6 +1813,7 @@ public final class HomePanel implements Panel {
             public void error(String message) {
                 stopPreparingTicker();
                 launchActive = false;
+                gameRunning = false;
                 refreshDlPopUi();
                 FormattedError formatted = formatLauncherError(message, lastDownloadEntry);
                 shell.popupOpen("Error", formatted.html, "red", false, true, false);
@@ -1784,6 +1829,7 @@ public final class HomePanel implements Panel {
                     playInstance.setManaged(true);
                     progressBar.getStyleClass().remove("progress-bar-active");
                     infoStartingText.setText("Verificando");
+                    setPlayLook();
                 });
                 consoleLog(formatted.debug != null ? formatted.debug : message, "error", "launcher");
                 consoleState("error", formatted.rawMessage != null && !formatted.rawMessage.isEmpty()

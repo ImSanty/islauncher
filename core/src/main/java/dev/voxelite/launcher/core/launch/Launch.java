@@ -35,6 +35,18 @@ public final class Launch {
     private final VersionResolver.Getter getter;
     private final LaunchListener listener;
 
+    /** Proceso del juego en ejecución; lo destruye {@link #closeGame()} (stop). */
+    private volatile Process gameProcess;
+
+    /** Detiene el proceso del juego; el `waitFor` de start() termina y emite
+     *  close(exitCode) como en cualquier cierre normal. */
+    public void closeGame() {
+        Process p = gameProcess;
+        if (p != null) {
+            p.destroy();
+        }
+    }
+
     public Launch(LaunchListener listener) {
         this(Http::get, listener);
     }
@@ -96,6 +108,7 @@ public final class Launch {
             ProcessBuilder pb = new ProcessBuilder(command);
             pb.directory(Path.of(logs).toFile());
             Process process = pb.start();
+            gameProcess = process;
             Thread out = streamReader(process.getInputStream(), "minecraft-stdout");
             Thread err = streamReader(process.getErrorStream(), "minecraft-stderr");
             out.start();
