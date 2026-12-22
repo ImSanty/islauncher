@@ -1569,7 +1569,7 @@ public final class HomePanel implements Panel {
                 }
                 ScrollPane logScroll = new ScrollPane(logBox);
                 logScroll.setFitToWidth(true);
-                logScroll.setPrefHeight(160);
+                logScroll.setPrefHeight(360);
                 logScroll.getStyleClass().add("content-scroll");
                 dlRows.getChildren().add(logScroll);
             }
@@ -1584,8 +1584,22 @@ public final class HomePanel implements Panel {
         }
         int slash = Math.max(label.lastIndexOf('/'), label.lastIndexOf('\\'));
         String name = slash >= 0 ? label.substring(slash + 1) : label;
-        if (name.length() > 26) {
-            name = name.substring(0, 16) + "..." + name.substring(name.length() - 8);
+        if (name.length() > 24) {
+            name = name.substring(0, 14) + "..." + name.substring(name.length() - 8);
+        }
+        // carpeta inmediata delante: nombres repetidos (LICENSE x3) se
+        // distinguían solo así; si queda largo, vuelve al nombre solo.
+        int pSlash = slash > 0 ? Math.max(label.lastIndexOf('/', slash - 1),
+                label.lastIndexOf('\\', slash - 1)) : -1;
+        String parent = pSlash >= 0 ? label.substring(pSlash + 1, slash) : "";
+        if (!parent.isEmpty()) {
+            if (parent.length() > 16) {
+                parent = parent.substring(0, 14) + "...";
+            }
+            String display = parent + "/" + name;
+            if (display.length() <= 40) {
+                return display;
+            }
         }
         return name;
     }
