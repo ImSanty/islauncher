@@ -1147,6 +1147,9 @@ TextField:focused, PasswordField:focused {
     -fx-background-radius: 8;
     -fx-padding: 6 10;
 }
+/* modena pinta el label del item en negro (tema claro) → sobre fondo oscuro
+   el texto quedaba invisible; el fill va en el label, no solo en el item. */
+.menu-item .label { -fx-text-fill: #f5f5f5; }
 .menu-item:focused { -fx-background-color: -surface-hover; }
 .menu-item:focused .label { -fx-text-fill: #f5f5f5; }
 .context-menu .separator { -fx-background-color: -border; }
