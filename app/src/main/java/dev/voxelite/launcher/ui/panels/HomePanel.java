@@ -27,6 +27,7 @@ import javafx.scene.control.SeparatorMenuItem;
 import javafx.scene.image.ImageView;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.TransferMode;
+import javafx.scene.shape.Circle;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
@@ -90,7 +91,7 @@ public final class HomePanel implements Panel {
     private ProgressBar progressBar;
     private Label infoStartingText;
 
-    private Label settingsBtn;
+    private Button settingsBtn;
 
     private VBox instancesList;
     private Button newInstanceButton;
@@ -194,7 +195,7 @@ public final class HomePanel implements Panel {
         return null;
     }
 
-    public Label settingsBtn() {
+    public Button settingsBtn() {
         return settingsBtn;
     }
 
@@ -297,7 +298,7 @@ public final class HomePanel implements Panel {
         playSelected.setAlignment(Pos.CENTER_LEFT);
 
         // CTA real (Button, no Label): verde, alto, para nuevos jugadores.
-        playButton = new Button("▶  JUGAR");
+        playButton = new Button("JUGAR", iconView("play", 16));
         playButton.getStyleClass().add("play-cta");
         playButton.setMaxWidth(Double.MAX_VALUE);
         playButton.setOnAction(e -> startGame());
@@ -322,10 +323,6 @@ public final class HomePanel implements Panel {
         infoStartingBox.setVisible(false);
         infoStartingBox.setManaged(false);
 
-        // rework v3: hamburguesa (tres líneas) en vez del engranaje del original.
-        settingsBtn = new Label("☰");
-        settingsBtn.getStyleClass().add("settings-btn");
-
         // ---- toolbar (top): acciones globales (Fase 1.1) ----
         newInstanceButton = new Button("Nueva instancia");
         newInstanceButton.getStyleClass().add("toolbar-button primary");
@@ -339,13 +336,13 @@ public final class HomePanel implements Panel {
         Motion.attachAll(newInstanceButton);
         Motion.attachAll(importFileButton);
         Motion.attachAll(importFolderButton);
-        // rework v4: novedades + descargas son iconos junto a los ajustes (derecha);
-        // el ticker queda como aviso en el strip inferior.
-        newsBtn = new Button("🔔");
+        // rework v4: novedades + descargas son iconos SVG junto a los ajustes
+        // (derecha); el ticker queda como aviso en el strip inferior.
+        newsBtn = new Button("", iconView("bell", 16));
         newsBtn.getStyleClass().add("toolbar-button");
         newsBtn.setOnAction(e -> showNewsPopup());
         Motion.attachAll(newsBtn);
-        dlBtn = new Button("↓");
+        dlBtn = new Button("", iconView("download", 16));
         dlBtn.getStyleClass().addAll("toolbar-button", "icon-circle");
         dlBtn.setOnAction(e -> toggleDlPop());
         Motion.attachAll(dlBtn);
@@ -353,6 +350,10 @@ public final class HomePanel implements Panel {
         dlStatus.getStyleClass().add("text-muted");
         dlStatus.setVisible(false);
         dlStatus.setManaged(false);
+        settingsBtn = new Button("", iconView("menu", 16));
+        settingsBtn.getStyleClass().add("toolbar-button");
+        settingsBtn.setOnAction(e -> shell.changePanel("settings"));
+        Motion.attachAll(settingsBtn);
         Region toolbarSpacer = new Region();
         HBox.setHgrow(toolbarSpacer, Priority.ALWAYS);
         HBox toolbar = new HBox(8, newInstanceButton, importFileButton, importFolderButton,
@@ -501,7 +502,6 @@ public final class HomePanel implements Panel {
         newsPoll = ctx.scheduleFixed(this::news, 60000);
         instancesSelect();
 
-        settingsBtn.setOnMouseClicked(e -> shell.changePanel("settings"));
         playerHead.setOnMouseClicked(e -> {
             shell.changePanel("settings");
             shell.focusAccountSettingsTab();
@@ -866,39 +866,72 @@ public final class HomePanel implements Panel {
      * doble-click lanza; click derecho abre el context menu (locales: Exportar/
      * Duplicar/Eliminar). Las del servidor no tienen icono → default.
      */
+    /**
+     * Tile estilo Modrinth (rework v4): card oscura con icono grande, círculo de
+     * selección arriba a la derecha y chip de play abajo a la derecha; nombre +
+     * subtítulo (versión · loader) debajo. Click selecciona, doble-click y chip
+     * lanzan, click derecho abre el menú de opciones con iconos SVG.
+     */
     private Region instanceTile(InstanceEntry instance, String instanceSelect) {
-        ImageView icon = null;
+        javafx.scene.image.Image custom = null;
         LocalInstance local = instance.local();
         if (local != null && local.icon() != null && !local.icon().isBlank()) {
-            icon = iconView(local.icon());
+            try {
+                javafx.scene.image.Image img = new javafx.scene.image.Image(local.icon());
+                if (!img.isError()) {
+                    custom = img;
+                }
+            } catch (Exception ignore) {
+            }
         }
-        if (icon == null) {
-            icon = new ImageView(ImageUtil.defaultIcon());
+        ImageView icon = new ImageView(custom != null ? custom : ImageUtil.defaultIcon());
+        icon.setFitWidth(72);
+        icon.setFitHeight(72);
+
+        boolean selectedTile = instance.name() != null && instance.name().equals(instanceSelect);
+
+        Circle sel = new Circle(7);
+        sel.getStyleClass().add("tile-sel");
+        if (selectedTile) {
+            sel.getStyleClass().add("on");
         }
-        icon.setFitWidth(64);
-        icon.setFitHeight(64);
-        icon.getStyleClass().add("tile-icon");
+        StackPane.setAlignment(sel, Pos.TOP_RIGHT);
+        StackPane.setMargin(sel, new Insets(6));
+
+        Circle chipBg = new Circle(13);
+        chipBg.getStyleClass().add("tile-play-bg");
+        StackPane chip = new StackPane(chipBg, iconView("play", 12));
+        chip.getStyleClass().add("tile-play");
+        StackPane.setAlignment(chip, Pos.BOTTOM_RIGHT);
+        StackPane.setMargin(chip, new Insets(6));
+        chip.setOnMouseClicked(e -> {
+            e.consume();
+            startGame(instance.name());
+        });
+        Motion.attachAll(chip);
+
+        StackPane card = new StackPane(icon, sel, chip);
+        card.getStyleClass().add("tile-card");
 
         Label name = new Label(instance.name());
         name.getStyleClass().add("tile-name");
         name.setWrapText(true);
-        name.setPrefWidth(96);
+        name.setPrefWidth(104);
+        Label sub = new Label(instanceSubtitle(instance));
+        sub.getStyleClass().add("tile-sub");
+        sub.setWrapText(true);
+        sub.setPrefWidth(104);
 
-        Label badge = new Label(instance.isLocal() ? "LOCAL" : "SERVIDOR");
-        badge.getStyleClass().add(instance.isLocal() ? "badge local" : "badge server");
-
-        VBox tileBody = new VBox(6, icon, name, badge);
-        tileBody.setAlignment(Pos.TOP_CENTER);
-        StackPane tile = new StackPane(tileBody);
+        VBox tile = new VBox(6, card, name, sub);
         tile.getStyleClass().add("tile");
         tile.setUserData(instance.name());
-        if (instance.name() != null && instance.name().equals(instanceSelect)) {
+        if (selectedTile) {
             tile.getStyleClass().add("active");
         }
 
         tile.setOnMouseClicked(e -> {
             if (e.getClickCount() >= 2) {
-                startGame(); /* Fase 2.4: doble-click lanza la seleccionada */
+                startGame(instance.name());
             } else {
                 selectInstance(instance.name());
             }
@@ -906,32 +939,63 @@ public final class HomePanel implements Panel {
         Motion.attachAll(tile);
 
         ContextMenu menu = new ContextMenu();
+        menu.getItems().add(menuItem("Jugar", "play-green", () -> startGame(instance.name())));
         if (instance.isLocal()) {
-            MenuItem export = new MenuItem("Exportar");
-            export.setOnAction(e -> exportInstance(instance.name()));
-            MenuItem duplicate = new MenuItem("Duplicar");
-            duplicate.setOnAction(e -> duplicateInstance(instance.name()));
-            MenuItem delete = new MenuItem("Eliminar");
-            delete.setOnAction(e -> confirmDelete(instance.name()));
-            menu.getItems().addAll(export, duplicate, new SeparatorMenuItem(), delete);
-            // rework v3: las opciones de management viven en el click de la
-            // instancia (botón ⋯ arriba a la derecha + context menu del tile).
-            Label menuBtn = new Label("⋯");
-            menuBtn.getStyleClass().add("tile-menu");
-            menuBtn.setOnMouseClicked(e -> {
-                menu.show(tile, e.getScreenX(), e.getScreenY());
-                e.consume(); /* no selecciona al abrir el menú */
-            });
-            StackPane.setAlignment(menuBtn, Pos.TOP_RIGHT);
-            tile.getChildren().add(menuBtn);
+            menu.getItems().add(menuItem("Abrir carpeta", "folder", () -> openFolder(instance.name())));
+            menu.getItems().add(menuItem("Duplicar", "copy", () -> duplicateInstance(instance.name())));
+            menu.getItems().add(menuItem("Exportar", "archive", () -> exportInstance(instance.name())));
+            menu.getItems().add(new SeparatorMenuItem());
+            menu.getItems().add(menuItem("Eliminar", "trash", () -> confirmDelete(instance.name())));
         }
-        if (!menu.getItems().isEmpty()) {
-            tile.setOnContextMenuRequested(e -> {
-                menu.show(tile, e.getScreenX(), e.getScreenY());
-                e.consume();
-            });
-        }
+        tile.setOnContextMenuRequested(e -> {
+            menu.show(tile, e.getScreenX(), e.getScreenY());
+            e.consume();
+        });
         return tile;
+    }
+
+    /** Icono SVG rasterizado (resources/icons) a un tamaño de display. */
+    private static ImageView iconView(String name, double size) {
+        ImageView iv = new ImageView(ImageUtil.icon(name));
+        iv.setFitWidth(size);
+        iv.setFitHeight(size);
+        return iv;
+    }
+
+    private static MenuItem menuItem(String text, String icon, Runnable action) {
+        MenuItem item = new MenuItem(text);
+        item.setGraphic(iconView(icon, 15));
+        item.setOnAction(e -> action.run());
+        return item;
+    }
+
+    /** Abre la carpeta de la instancia local (Desktop.OPEN del SO). */
+    private void openFolder(String name) {
+        try {
+            java.nio.file.Path dir = ctx.instanceStore().pathOf(name);
+            java.awt.Desktop desktop = java.awt.Desktop.getDesktop();
+            if (desktop.isSupported(java.awt.Desktop.Action.OPEN)) {
+                desktop.open(dir.toFile());
+            }
+        } catch (Exception e) {
+            shell.popupOpen("Error", errMsg(e), "red", true, true, false);
+        }
+    }
+
+    /** Subtítulo de la tile: versión · loader; fallback Local/Servidor. */
+    private static String instanceSubtitle(InstanceEntry instance) {
+        StringBuilder sb = new StringBuilder();
+        if (instance.loadder() != null && instance.loadder().minecraftVersion() != null) {
+            sb.append(instance.loadder().minecraftVersion());
+            String loader = instance.loadder().loadderType();
+            if (loader != null && !"none".equals(loader)) {
+                sb.append(" · ").append(loader);
+            }
+        }
+        if (sb.length() == 0) {
+            sb.append(instance.isLocal() ? "Local" : "Servidor");
+        }
+        return sb.toString();
     }
 
     /** Fase 2.2: seccion colapsable (header con count que muestra/oculta sus tiles). */
@@ -1000,18 +1064,6 @@ public final class HomePanel implements Panel {
         });
     }
 
-    /** Icono de la instancia (archivo local); null si no existe o no es imagen. */
-    private static ImageView iconView(String path) {
-        try {
-            javafx.scene.image.Image image = new javafx.scene.image.Image(path);
-            ImageView view = new ImageView(image);
-            view.setFitWidth(28);
-            view.setFitHeight(28);
-            return view;
-        } catch (Exception e) {
-            return null;
-        }
-    }
 
 
     private void duplicateInstance(String name) {
@@ -1238,6 +1290,12 @@ public final class HomePanel implements Panel {
     // ---------------------------------------------------------------- startGame
 
     private void startGame() {
+        startGame(null);
+    }
+
+    /** Launch de la instancia seleccionada; `force` lanza una instancia puntual
+     * (doble-click / chip de play / menú) y sincroniza instance_selct. */
+    private void startGame(String force) {
         ctx.exec(() -> {
             try {
                 JsonObject configClient = ctx.readConfigClient();
@@ -1253,7 +1311,13 @@ public final class HomePanel implements Panel {
                 JsonObject authenticatorData = accountSelected != null
                     ? ctx.db.readData("accounts", accountSelected).orElse(null)
                     : null;
-                InstanceEntry options = find(instances, str(configClient, "instance_selct"));
+                InstanceEntry options = find(instances, force != null ? force : str(configClient, "instance_selct"));
+                if (force != null) {
+                    configClient.addProperty("instance_selct", force);
+                    ctx.updateConfigClient(configClient);
+                    currentSelected = force;
+                    renderInstanceView();
+                }
 
                 if (options == null) {
                     shell.popupOpen("Error", "Instancia no encontrada.", "red", true, true, false);

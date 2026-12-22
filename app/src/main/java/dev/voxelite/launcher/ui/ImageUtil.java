@@ -28,6 +28,15 @@ public final class ImageUtil {
         return new Image(ImageUtil.class.getResource(path).toExternalForm());
     }
 
+    // rework v4: iconos SVG (lucide, ISC) rasterizados a PNG en resources/icons;
+    // cache simple — son estáticos y se comparten entre ImageViews.
+    private static final java.util.Map<String, Image> icons =
+        new java.util.concurrent.ConcurrentHashMap<>();
+
+    public static Image icon(String name) {
+        return icons.computeIfAbsent(name, n -> resource("/icons/" + n + ".png"));
+    }
+
     // T3.4 (PLAN-OPTIMIZACION): las imágenes chicas estáticas (steve default,
     // icon) se cachean — antes se re-decodeaban en cada llamada (home, status,
     // cuentas). Image es inmutable tras el load y seguro de compartir entre

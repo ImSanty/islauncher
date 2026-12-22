@@ -1124,20 +1124,25 @@ TextField:focused, PasswordField:focused {
 .play-cta:hover { -fx-background-color: #2edc68; }
 .play-cta:disabled { -fx-opacity: 0.45; -fx-effect: none; }
 
-/* botón ⋯ de management sobre la tile (rework v3): abre el context menu
-   (Exportar/Duplicar/Eliminar) al clickar la instancia. */
-.tile-menu {
-    -fx-font-size: 16px;
-    -fx-text-fill: -text-muted;
-    -fx-padding: 2 8;
+/* Context menu oscuro (rework v4): modena es claro y rompe el tema; el menú
+   de la tile (click derecho) lleva iconos SVG en los MenuItem. */
+.context-menu {
+    -fx-background-color: -surface;
+    -fx-border-color: -border;
+    -fx-border-width: 1;
+    -fx-background-radius: 12;
+    -fx-border-radius: 12;
+    -fx-padding: 6;
+}
+.menu-item {
+    -fx-text-fill: #f5f5f5;
     -fx-background-color: transparent;
     -fx-background-radius: 8;
-    -fx-cursor: hand;
+    -fx-padding: 6 10;
 }
-.tile-menu:hover {
-    -fx-background-color: rgba(245, 245, 245, 0.12);
-    -fx-text-fill: #f5f5f5;
-}
+.menu-item:focused { -fx-background-color: -surface-hover; }
+.menu-item:focused .label { -fx-text-fill: #f5f5f5; }
+.context-menu .separator { -fx-background-color: -border; }
 
 /* Strip inferior: ticker de novedades + status bar. */
 .status-strip {
@@ -1151,35 +1156,32 @@ TextField:focused, PasswordField:focused {
 .status-strip .text-muted { -fx-text-fill: -text-muted; }
 
 /* Instance view: grid de tiles (icono + nombre) con secciones colapsables. */
+/* Tiles estilo Modrinth (rework v4): card oscura + icono grande + círculo de
+   selección + chip de play; nombre y subtítulo debajo. */
 .tile {
-    -fx-padding: 14 10;
+    -fx-padding: 4;
     -fx-spacing: 6;
-    -fx-alignment: top-center;
     -fx-background-color: transparent;
-    -fx-background-radius: 12;
     -fx-cursor: hand;
 }
-.tile:hover { -fx-background-color: rgba(245, 245, 245, 0.06); }
-.tile:selected {
-    -fx-background-color: rgba(13, 209, 102, 0.16);
-    -fx-border-color: -element-color;
+.tile-card {
+    -fx-background-color: #232323;
+    -fx-background-radius: 14;
+    -fx-border-color: transparent;
     -fx-border-width: 1;
-    -fx-border-radius: 10;
+    -fx-border-radius: 14;
+    -fx-padding: 10;
+    -fx-min-width: 96;
+    -fx-min-height: 96;
 }
-.tile-icon { -fx-min-width: 64; -fx-min-height: 64; }
-.tile-name {
-    -fx-font-size: 13px;
-    -fx-text-fill: #f5f5f5;
-    -fx-alignment: center;
-    -fx-text-alignment: center;
-}
-/* Fase 2: tiles son VBox (no Control) → :selected no matchea; se usa .active */
-.tile.active {
-    -fx-background-color: rgba(13, 209, 102, 0.16);
-    -fx-border-color: -element-color;
-    -fx-border-width: 1;
-    -fx-border-radius: 10;
-}
+.tile:hover .tile-card { -fx-background-color: #2a2a2a; }
+.tile.active .tile-card { -fx-border-color: -element-color; }
+.tile-sel { -fx-fill: transparent; -fx-stroke: rgba(245, 245, 245, 0.45); -fx-stroke-width: 1.5; }
+.tile-sel.on { -fx-fill: -element-color; -fx-stroke: -element-color; }
+.tile-play-bg { -fx-fill: -element-color; }
+.tile-play:hover .tile-play-bg { -fx-fill: #2edc68; }
+.tile-name { -fx-font-size: 13px; -fx-font-weight: bold; -fx-text-fill: #f5f5f5; }
+.tile-sub { -fx-font-size: 11px; -fx-text-fill: -text-muted; }
 .tile-flow { -fx-padding: 4 0; }
 .instance-section-box { -fx-padding: 4 0; }
 
