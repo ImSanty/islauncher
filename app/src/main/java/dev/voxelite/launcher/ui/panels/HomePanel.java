@@ -353,10 +353,14 @@ public final class HomePanel implements Panel {
         Motion.attachAll(playButton);
         playInstance = playButton;
 
-        instanceSelectLabel = new Label("Elegí una instancia");
+        // caption fija de la card de status ("Servidor"), no el nombre de la
+        // instancia (ese ya vive en playSelected); vive/ muere con el status.
+        instanceSelectLabel = new Label("Servidor");
         instanceSelectLabel.getStyleClass().add("play-selected-sub");
         instanceSelectLabel.setMaxWidth(Double.MAX_VALUE);
         instanceSelectLabel.setWrapText(true);
+        instanceSelectLabel.setVisible(false);
+        instanceSelectLabel.setManaged(false);
         instanceSelectControl = instanceSelectLabel;
 
         progressBar = new ProgressBar(0);
@@ -832,7 +836,6 @@ public final class HomePanel implements Panel {
                     if (finalSelected != null) {
                         shell.setStatusTarget(finalSelected.name());
                         shell.setStatus(AppShell.statusJson(finalSelected), finalSelected.name());
-                        instanceSelectLabel.setText(finalSelected.name());
                     } else {
                         shell.setStatusTarget(null);
                         shell.setStatus(null, null);
@@ -901,7 +904,6 @@ public final class HomePanel implements Panel {
                     if (anyLocal) {
                         instancesList.getChildren().add(sectionBox("Local", localTiles));
                     }
-                    instanceSelectLabel.setText(selectedEntry != null ? selectedEntry.name() : "Instancia");
                     updateRail(selectedEntry);
                 });
             } catch (Exception e) {
@@ -1145,7 +1147,6 @@ public final class HomePanel implements Panel {
             playSelectedBadge.setText("—");
             playSelectedIcon.setImage(ImageUtil.defaultIcon());
         }
-        instanceSelectLabel.setText(selected != null ? selected.name() : "Elegí una instancia");
     }
 
     /** Icono de la instancia seleccionada para el play panel (56px; default si no hay). */
@@ -1267,6 +1268,8 @@ public final class HomePanel implements Panel {
             && !st.get("ip").getAsString().isBlank();
         statusServerCard.setVisible(show);
         statusServerCard.setManaged(show);
+        instanceSelectLabel.setVisible(show);
+        instanceSelectLabel.setManaged(show);
     }
 
     private void selectInstance(String name) {
@@ -1287,7 +1290,6 @@ public final class HomePanel implements Panel {
                     JsonObject latest = sel != null ? ctx.db.readData("accounts", sel).orElse(null) : null;
                     ctx.presence.setPlayerName(str(latest, "name"));
                     ctx.presence.setInstanceName(options.name());
-                    ctx.runLater(() -> instanceSelectLabel.setText(options.name()));
                 }
                 ctx.runLater(() -> updateStatusVisibility(options));
             } catch (Exception e) {
