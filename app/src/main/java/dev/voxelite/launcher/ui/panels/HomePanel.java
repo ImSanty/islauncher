@@ -26,6 +26,7 @@ import javafx.scene.control.ScrollPane;
 import javafx.scene.control.SeparatorMenuItem;
 import javafx.scene.image.ImageView;
 import javafx.scene.input.KeyCode;
+import javafx.scene.input.MouseButton;
 import javafx.scene.input.TransferMode;
 import javafx.scene.shape.Circle;
 import javafx.scene.layout.BorderPane;
@@ -914,42 +915,48 @@ public final class HomePanel implements Panel {
             }
         }
         ImageView icon = new ImageView(custom != null ? custom : ImageUtil.defaultIcon());
-        icon.setFitWidth(72);
-        icon.setFitHeight(72);
+        icon.setFitWidth(84);
+        icon.setFitHeight(84);
 
         boolean selectedTile = instance.name() != null && instance.name().equals(instanceSelect);
 
-        Circle sel = new Circle(7);
+        Circle sel = new Circle(8);
         sel.getStyleClass().add("tile-sel");
         if (selectedTile) {
             sel.getStyleClass().add("on");
         }
         StackPane.setAlignment(sel, Pos.TOP_RIGHT);
-        StackPane.setMargin(sel, new Insets(6));
+        StackPane.setMargin(sel, new Insets(8));
 
-        Circle chipBg = new Circle(13);
+        Circle chipBg = new Circle(14);
         chipBg.getStyleClass().add("tile-play-bg");
-        StackPane chip = new StackPane(chipBg, iconView("play", 12));
+        StackPane chip = new StackPane(chipBg, iconView("play", 13));
         chip.getStyleClass().add("tile-play");
         StackPane.setAlignment(chip, Pos.BOTTOM_RIGHT);
-        StackPane.setMargin(chip, new Insets(6));
+        StackPane.setMargin(chip, new Insets(8));
         chip.setOnMouseClicked(e -> {
+            if (e.getButton() != MouseButton.PRIMARY) {
+                return; /* derecho cae en el context menu del tile */
+            }
             e.consume();
             startGame(instance.name());
         });
         Motion.attachAll(chip);
 
+        // StackPane estira los Region hijos al área de contenido → el chip
+        // (un StackPane) quedaba centrado pese al alignment; max-size lo fija.
+        chip.setMaxSize(28, 28);
         StackPane card = new StackPane(icon, sel, chip);
         card.getStyleClass().add("tile-card");
 
         Label name = new Label(instance.name());
         name.getStyleClass().add("tile-name");
         name.setWrapText(true);
-        name.setPrefWidth(104);
+        name.setPrefWidth(116);
         Label sub = new Label(instanceSubtitle(instance));
         sub.getStyleClass().add("tile-sub");
         sub.setWrapText(true);
-        sub.setPrefWidth(104);
+        sub.setPrefWidth(116);
 
         VBox tile = new VBox(6, card, name, sub);
         tile.getStyleClass().add("tile");
@@ -959,6 +966,12 @@ public final class HomePanel implements Panel {
         }
 
         tile.setOnMouseClicked(e -> {
+            // click derecho = menú contextual (context requested); nunca selección
+            // ni launch (si no, un right-click tras un left-click cuenta clickCount
+            // 2 y lanza la instancia en vez de abrir el menú).
+            if (e.getButton() != MouseButton.PRIMARY) {
+                return;
+            }
             if (e.getClickCount() >= 2) {
                 startGame(instance.name());
             } else {

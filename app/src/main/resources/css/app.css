@@ -1172,13 +1172,13 @@ TextField:focused, PasswordField:focused {
 }
 .tile-card {
     -fx-background-color: #232323;
-    -fx-background-radius: 14;
+    -fx-background-radius: 16;
     -fx-border-color: transparent;
     -fx-border-width: 1;
-    -fx-border-radius: 14;
-    -fx-padding: 10;
-    -fx-min-width: 96;
-    -fx-min-height: 96;
+    -fx-border-radius: 16;
+    -fx-padding: 12;
+    -fx-min-width: 112;
+    -fx-min-height: 112;
 }
 .tile:hover .tile-card { -fx-background-color: #2a2a2a; }
 .tile.active .tile-card { -fx-border-color: -element-color; }
