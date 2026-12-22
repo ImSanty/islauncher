@@ -119,7 +119,6 @@ Label {
     -fx-background-radius: 14;
     -fx-padding: 14 24; /* 0.85rem 1.5rem */
     -fx-cursor: hand;
-    -fx-effect: dropshadow(gaussian, rgba(26, 199, 7, 0.35), 20, 0, 0, 12);
 }
 .popup-button:hover { -fx-background-color: #2edc68; } /* aprox del brightness(1.03) */
 
@@ -165,7 +164,6 @@ TextField:focused, PasswordField:focused {
 .login-text {
     -fx-font-size: 24px; /* 1.5rem */
     -fx-font-weight: bold; /* 600 */
-    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.55), 5, 0, 0, 2);
 }
 
 /* inputs: superficie solida sobre el tab; el inset shadow no existe en JavaFX → omitido */
@@ -201,7 +199,6 @@ TextField:focused, PasswordField:focused {
 .connect, .connect-home, .connect-offline, .connect-code-page {
     -fx-background-color: #0dd166; /* aprox linear-gradient(145deg, #2edc68, var(--element-color)) */
     -fx-text-fill: #091204;
-    -fx-effect: dropshadow(gaussian, rgba(26, 199, 7, 0.28), 13, 0, 0, 12);
 }
 .connect:hover, .connect-home:hover, .connect-offline:hover, .connect-code-page:hover {
     -fx-background-color: #2edc68; /* aprox brightness(1.05) */
@@ -213,7 +210,6 @@ TextField:focused, PasswordField:focused {
     -fx-border-color: -border;
     -fx-border-radius: 14;
     -fx-border-width: 1;
-    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.38), 13, 0, 0, 12);
 }
 .cancel:hover, .cancel-home:hover, .cancel-offline:hover, .cancel-code-page:hover {
     -fx-background-color: -surface-hover;
@@ -251,11 +247,9 @@ TextField:focused, PasswordField:focused {
     -fx-font-size: 10px; /* 0.6rem */
     -fx-font-weight: bold; /* 600 */
     -fx-text-fill: #1AC707;
-    -fx-effect: dropshadow(gaussian, rgba(26, 199, 7, 0.6), 3, 0, 0, 1);
 }
 .server-status-text.offline {
     -fx-text-fill: #FF0409;
-    -fx-effect: dropshadow(gaussian, rgba(255, 4, 9, 0.6), 3, 0, 0, 1);
 }
 
 .status-player-count {
@@ -272,7 +266,6 @@ TextField:focused, PasswordField:focused {
 .status-player-count.offline {
     -fx-background-color: rgba(255, 4, 9, 0.15);
     -fx-border-color: rgba(255, 4, 9, 0.35);
-    -fx-effect: dropshadow(gaussian, rgba(255, 4, 9, 0.25), 18, 0, 0, 9);
 }
 
 /* novedades: barra de título full-width + cards solidas */
@@ -319,11 +312,9 @@ TextField:focused, PasswordField:focused {
     -fx-border-width: 1;
     -fx-padding: 6 14; /* 0.35rem 0.9rem */
     -fx-cursor: hand;
-    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.35), 14, 0, 0, 7);
 }
 .player-head:hover {
     -fx-border-color: rgba(245, 245, 245, 0.25);
-    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.45), 20, 0, 0, 10);
 }
 .player-head-image { -fx-pref-width: 48; -fx-pref-height: 48; } /* 3rem */
 .player-head-name { -fx-font-size: 16px; } /* 1rem, sin bold (body 500) */
@@ -337,7 +328,6 @@ TextField:focused, PasswordField:focused {
     -fx-min-height: 51; /* 3.2rem */
     -fx-padding: 0 16;
     -fx-cursor: hand;
-    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.4), 18, 0, 0, 9);
 }
 .play-instance:hover { -fx-background-color: #0fbf70; }
 .play-btn { -fx-font-size: 32px; -fx-font-weight: bold; -fx-text-fill: #f5f5f5; -fx-padding: 0 8; }
@@ -411,7 +401,6 @@ TextField:focused, PasswordField:focused {
     -fx-alignment: center;
     -fx-font-size: 16px;
     -fx-cursor: hand;
-    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.38), 12, 0, 0, 6);
 }
 .close-popup:hover { -fx-border-color: rgba(245, 245, 245, 0.30); }
 
@@ -426,14 +415,12 @@ TextField:focused, PasswordField:focused {
     -fx-font-weight: bold; /* 600 */
     -fx-alignment: center;
     -fx-cursor: hand;
-    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.28), 6, 0, 0, 3);
 }
 .instance-elements:hover { -fx-background-color: -surface-hover; -fx-border-color: rgba(245, 245, 245, 0.30); }
 .active-instance {
     -fx-background-color: #0dd166; /* aprox linear-gradient(145deg, #2edc68, element-color) */
     -fx-text-fill: #091204;
     -fx-border-color: transparent;
-    -fx-effect: dropshadow(gaussian, rgba(26, 199, 7, 0.28), 10, 0, 0, 5);
 }
 .active-instance Label { -fx-text-fill: #091204; }
 
@@ -553,14 +540,12 @@ TextField:focused, PasswordField:focused {
     -fx-border-radius: 10;
     -fx-border-width: 1;
     -fx-cursor: hand;
-    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.45), 34, 0, 0, 15);
 }
 .nav-settings-btn:hover { -fx-background-color: -surface-hover; }
 .active-settings-BTN {
     -fx-background-color: #0dd166;
     -fx-border-color: #0dd166;
     -fx-border-width: 3;
-    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.5), 44, 0, 0, 20);
 }
 #save {
     -fx-background-color: #0dd166;
@@ -570,7 +555,6 @@ TextField:focused, PasswordField:focused {
     -fx-border-radius: 12;
     -fx-font-size: 16px;
     -fx-font-weight: bold;
-    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.45), 42, 0, 0, 18);
 }
 #save:hover { -fx-background-color: #2edc68; }
 
@@ -590,7 +574,6 @@ TextField:focused, PasswordField:focused {
     -fx-border-radius: 8;
     -fx-border-width: 1;
     -fx-alignment: center; /* justify-content center */
-    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.4), 38, 0, 0, 16);
 }
 
 .settings-elements-box {
@@ -617,7 +600,6 @@ TextField:focused, PasswordField:focused {
     -fx-text-fill: #f5f5f5; /* hereda var(--color) del original */
     -fx-background-radius: 8;
     -fx-cursor: hand;
-    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.45), 32, 0, 0, 15);
 }
 .max-files-btn { -fx-background-radius: 6; -fx-padding: 6 16; } /* 0.35rem 1rem */
 .size-btn { -fx-padding: 5 16; } /* 0.3rem 1rem */
@@ -636,7 +618,6 @@ TextField:focused, PasswordField:focused {
     -fx-padding: 16; /* 1rem */
     -fx-alignment: center;
     -fx-cursor: hand;
-    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.45), 34, 0, 0, 15);
 }
 .close-btn:hover, .console-btn:hover, .rpc-btn:hover { -fx-background-color: -surface-hover; }
 .active-close, .active-console, .active-rpc {
@@ -698,7 +679,6 @@ TextField:focused, PasswordField:focused {
     -fx-padding: 16 24; /* 1rem 1.5rem */
     -fx-alignment: center;
     -fx-cursor: hand;
-    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.45), 36, 0, 0, 18);
 }
 .credit-item:hover { -fx-background-color: -surface-hover; }
 .credit-icon-box {
@@ -752,7 +732,6 @@ TextField:focused, PasswordField:focused {
     -fx-font-size: 29px; /* 1.8rem */
     -fx-text-fill: #ff2c2c;
     -fx-cursor: hand;
-    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.45), 28, 0, 0, 12);
 }
 .delete-profile:hover { -fx-border-color: rgba(245, 245, 245, 0.25); }
 
@@ -1126,7 +1105,6 @@ TextField:focused, PasswordField:focused {
     -fx-min-height: 64;
     -fx-background-radius: 14;
     -fx-cursor: hand;
-    -fx-effect: dropshadow(gaussian, rgba(13, 209, 102, 0.35), 18, 0, 0, 8);
 }
 .play-cta:hover { -fx-background-color: #2edc68; }
 .play-cta:disabled { -fx-opacity: 0.45; -fx-effect: none; }
@@ -1149,7 +1127,6 @@ TextField:focused, PasswordField:focused {
     -fx-min-height: 64;
     -fx-background-radius: 14;
     -fx-cursor: hand;
-    -fx-effect: dropshadow(gaussian, rgba(242, 85, 115, 0.35), 18, 0, 0, 8);
 }
 .play-cta-stop:hover { -fx-background-color: #f77c93; }
 
