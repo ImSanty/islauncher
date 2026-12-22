@@ -1047,8 +1047,10 @@ public final class HomePanel implements Panel {
 
         ContextMenu menu = new ContextMenu();
         menu.getItems().add(menuItem("Jugar", "play-green", () -> startGame(instance.name())));
+        // abrir la carpeta local de la instancia aplica a servidor y local:
+        // todas viven en el instance store (pathOf(name)).
+        menu.getItems().add(menuItem("Abrir carpeta", "folder", () -> openFolder(instance.name())));
         if (instance.isLocal()) {
-            menu.getItems().add(menuItem("Abrir carpeta", "folder", () -> openFolder(instance.name())));
             menu.getItems().add(menuItem("Duplicar", "copy", () -> duplicateInstance(instance.name())));
             menu.getItems().add(menuItem("Exportar", "archive", () -> exportInstance(instance.name())));
             menu.getItems().add(new SeparatorMenuItem());
