@@ -68,6 +68,22 @@ public final class Motion {
     }
 
     private static void hook(Node n) {
+        if (n.getStyleClass().contains("tile-play")) {
+            /* chip de tile: feedback por escala (crecer en hover, achicar en
+               press). En 28px el translateY apenas se percibe y achicar 4% es
+               ~1px: sin escala no hay respuesta legible a la interacción. */
+            n.setOnMouseEntered(e -> {
+                HOVER.put(n, true);
+                move(n, 0, 1.15);
+            });
+            n.setOnMouseExited(e -> {
+                HOVER.put(n, false);
+                move(n, 0, 1);
+            });
+            n.setOnMousePressed(e -> move(n, 0, 0.88));
+            n.setOnMouseReleased(e -> move(n, 0, Boolean.TRUE.equals(HOVER.get(n)) ? 1.15 : 1));
+            return;
+        }
         n.setOnMouseEntered(e -> {
             HOVER.put(n, true);
             move(n, -4, 1);
