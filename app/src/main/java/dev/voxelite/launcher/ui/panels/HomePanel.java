@@ -29,6 +29,7 @@ import javafx.scene.input.KeyCode;
 import javafx.scene.input.MouseButton;
 import javafx.scene.input.TransferMode;
 import javafx.scene.shape.Circle;
+import javafx.scene.shape.Rectangle;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
@@ -334,10 +335,7 @@ public final class HomePanel implements Panel {
         // pulsado destruye el proceso; en verify/download el click se ignora.
         playButton.setOnAction(e -> {
             if (gameRunning) {
-                Launch l = currentLaunch;
-                if (l != null) {
-                    l.closeGame();
-                }
+                stopGame();
                 return;
             }
             if (launchActive) {
@@ -944,9 +942,20 @@ public final class HomePanel implements Panel {
         StackPane.setAlignment(sel, Pos.TOP_RIGHT);
         StackPane.setMargin(sel, new Insets(8));
 
-        Circle chipBg = new Circle(14);
-        chipBg.getStyleClass().add("tile-play-bg");
-        StackPane chip = new StackPane(chipBg, iconView("play", 13));
+        // con el juego corriendo el chip de play se vuelve stop rojo (cuadrado)
+        // y cierra la instancia, igual que el CTA del play panel.
+        StackPane chip;
+        if (gameRunning) {
+            Rectangle chipBg = new Rectangle(28, 28);
+            chipBg.setArcWidth(8);
+            chipBg.setArcHeight(8);
+            chipBg.getStyleClass().add("tile-play-bg-stop");
+            chip = new StackPane(chipBg, iconView("stop", 14));
+        } else {
+            Circle chipBg = new Circle(14);
+            chipBg.getStyleClass().add("tile-play-bg");
+            chip = new StackPane(chipBg, iconView("play", 13));
+        }
         chip.getStyleClass().add("tile-play");
         StackPane.setAlignment(chip, Pos.BOTTOM_RIGHT);
         StackPane.setMargin(chip, new Insets(8));
@@ -955,6 +964,10 @@ public final class HomePanel implements Panel {
                 return; /* derecho cae en el context menu del tile */
             }
             e.consume();
+            if (gameRunning) {
+                stopGame();
+                return;
+            }
             startGame(instance.name());
         });
         Motion.attachAll(chip);
@@ -986,6 +999,10 @@ public final class HomePanel implements Panel {
             // ni launch (si no, un right-click tras un left-click cuenta clickCount
             // 2 y lanza la instancia en vez de abrir el menú).
             if (e.getButton() != MouseButton.PRIMARY) {
+                return;
+            }
+            if (gameRunning) {
+                stopGame();
                 return;
             }
             if (e.getClickCount() >= 2) {
@@ -1630,6 +1647,14 @@ public final class HomePanel implements Panel {
         return name;
     }
 
+    /** Cierra el juego en ejecución (CTA stop / chip stop / doble-click). */
+    private void stopGame() {
+        Launch l = currentLaunch;
+        if (l != null) {
+            l.closeGame();
+        }
+    }
+
     /** CTA con el juego corriendo: rojo + cuadrado de stop (cierra la instancia). */
     private void setStopLook() {
         playButton.getStyleClass().remove("play-cta");
@@ -1777,6 +1802,7 @@ public final class HomePanel implements Panel {
                         gameRunning = true; /* flyout/toolbar: "Jugando" en vez del % */
                         setStopLook();
                         refreshDlPopUi();
+                        renderInstanceView(); /* tiles: chips → stop rojo */
                     }
                 });
                 consoleState("running", "Minecraft en ejecución");
@@ -1802,6 +1828,7 @@ public final class HomePanel implements Panel {
                     progressBar.getStyleClass().remove("progress-bar-active");
                     infoStartingText.setText("Verificando");
                     setPlayLook();
+                    renderInstanceView(); /* tiles: chips → play verde */
                 });
                 consoleLog("Proceso de juego finalizado con código " + exitCode, "status", "game");
                 consoleState("closed", exitCode == 0
@@ -1830,6 +1857,7 @@ public final class HomePanel implements Panel {
                     progressBar.getStyleClass().remove("progress-bar-active");
                     infoStartingText.setText("Verificando");
                     setPlayLook();
+                    renderInstanceView(); /* tiles: chips → play verde */
                 });
                 consoleLog(formatted.debug != null ? formatted.debug : message, "error", "launcher");
                 consoleState("error", formatted.rawMessage != null && !formatted.rawMessage.isEmpty()

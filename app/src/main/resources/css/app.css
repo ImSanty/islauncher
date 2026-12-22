@@ -1201,6 +1201,7 @@ TextField:focused, PasswordField:focused {
 .tile-sel { -fx-fill: transparent; -fx-stroke: rgba(245, 245, 245, 0.45); -fx-stroke-width: 1.5; }
 .tile-sel.on { -fx-fill: -element-color; -fx-stroke: -element-color; }
 .tile-play-bg { -fx-fill: -element-color; }
+.tile-play-bg-stop { -fx-fill: #e5484d; }
 .tile-play:hover .tile-play-bg { -fx-fill: #2edc68; }
 .tile-name { -fx-font-size: 13px; -fx-font-weight: bold; -fx-text-fill: #f5f5f5; }
 .tile-sub { -fx-font-size: 11px; -fx-text-fill: -text-muted; }
