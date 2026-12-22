@@ -102,7 +102,6 @@ public final class HomePanel implements Panel {
     private VBox instancesList;
     private Button newInstanceButton;
     private Button importFileButton;
-    private Button importFolderButton;
     // --- Fase 1 (PLAN-UI): ticker de novedades + selección ---
     private Label newsTicker;
     // --- rework v4: iconos de toolbar derecha (novedades + descargas flyout) ---
@@ -377,15 +376,13 @@ public final class HomePanel implements Panel {
         newInstanceButton = new Button("Nueva instancia", Fonts.iconLabel("icon-account-add"));
         newInstanceButton.getStyleClass().addAll("toolbar-button", "primary");
         newInstanceButton.setOnAction(e -> openInstanceForm());
+        // rework v5: Importar unificado (archivo + carpeta via mini popup);
+        // el boton Carpeta separado desaparece (DnD sigue aceptando ambos).
         importFileButton = new Button("Importar", iconView("download", 14));
         importFileButton.getStyleClass().add("toolbar-button");
-        importFileButton.setOnAction(e -> importFromFile());
-        importFolderButton = new Button("Carpeta", iconView("folder", 14));
-        importFolderButton.getStyleClass().add("toolbar-button");
-        importFolderButton.setOnAction(e -> importFromFolder());
+        importFileButton.setOnAction(e -> openImportPicker());
         Motion.attachAll(newInstanceButton);
         Motion.attachAll(importFileButton);
-        Motion.attachAll(importFolderButton);
         // rework v4: novedades + descargas son iconos SVG junto a los ajustes
         // (derecha); el ticker queda como aviso en el strip inferior.
         newsBtn = new Button("", iconView("bell", 16));
@@ -404,7 +401,7 @@ public final class HomePanel implements Panel {
         HBox.setHgrow(toolbarSpacer, Priority.ALWAYS);
         /* el estado va DENTRO del bubble del botón de descargas (texto del
            botón), no como label aparte al lado. */
-        HBox toolbar = new HBox(8, newInstanceButton, importFileButton, importFolderButton,
+        HBox toolbar = new HBox(8, newInstanceButton, importFileButton,
             toolbarSpacer, newsBtn, dlBtn, settingsBtn, playerHead);
         toolbar.getStyleClass().add("toolbar");
 
@@ -1324,6 +1321,53 @@ public final class HomePanel implements Panel {
     }
 
     // ---------------------------------------------------------------- import
+
+    /**
+     * Importar unificado (rework v5): mini popup oscuro con las dos fuentes —
+     * archivo (.mrpack/.zip) o carpeta de instancia. Ambas caen en el mismo
+     * pipeline (`importFrom` → ModpackImport.prepare); el DnD sigue aceptando
+     * ambos sin popup.
+     */
+    private void openImportPicker() {
+        StackPane overlay = new StackPane();
+        overlay.getStyleClass().add("popup");
+        overlay.setMaxSize(Double.MAX_VALUE, Double.MAX_VALUE);
+        overlay.setAlignment(Pos.CENTER);
+        overlay.setStyle("-fx-background-color: #121212;");
+
+        Label title = new Label("IMPORTAR");
+        title.getStyleClass().add("popup-title");
+
+        Button fileBtn = new Button("Archivo (.mrpack / .zip)", iconView("download", 14));
+        fileBtn.getStyleClass().add("popup-button");
+        fileBtn.setMaxWidth(Double.MAX_VALUE);
+        fileBtn.setOnAction(e -> {
+            closePicker(overlay);
+            importFromFile();
+        });
+        Button folderBtn = new Button("Carpeta de instancia", iconView("folder", 14));
+        folderBtn.getStyleClass().add("popup-button");
+        folderBtn.setMaxWidth(Double.MAX_VALUE);
+        folderBtn.setOnAction(e -> {
+            closePicker(overlay);
+            importFromFolder();
+        });
+        Button cancelBtn = new Button("Cancelar");
+        cancelBtn.getStyleClass().add("popup-cancel");
+        cancelBtn.setOnAction(e -> closePicker(overlay));
+
+        VBox options = new VBox(10, fileBtn, folderBtn, cancelBtn);
+        options.getStyleClass().add("popup-options");
+        VBox tab = new VBox(16, title, options);
+        tab.getStyleClass().add("popup-tab");
+        overlay.getChildren().add(tab);
+        Motion.attachAll(overlay);
+        panelRoot.getChildren().add(overlay);
+    }
+
+    private void closePicker(StackPane overlay) {
+        panelRoot.getChildren().remove(overlay);
+    }
 
     private void importFromFile() {
         javafx.stage.FileChooser chooser = new javafx.stage.FileChooser();
