@@ -51,6 +51,7 @@ import dev.voxelite.launcher.core.launch.LaunchOptions;
 import dev.voxelite.launcher.core.launch.MinecraftModels.DownloadFile;
 import dev.voxelite.launcher.state.LauncherContext;
 import dev.voxelite.launcher.ui.AppShell;
+import dev.voxelite.launcher.ui.Fonts;
 import dev.voxelite.launcher.ui.InstanceForm;
 import dev.voxelite.launcher.ui.Popup;
 import dev.voxelite.launcher.ui.ImageUtil;
@@ -372,13 +373,14 @@ public final class HomePanel implements Panel {
         infoStartingBox.setManaged(false);
 
         // ---- toolbar (top): acciones globales (Fase 1.1) ----
-        newInstanceButton = new Button("Nueva instancia");
-        newInstanceButton.getStyleClass().add("toolbar-button primary");
+        // OJO: add("a b") crea UNA clase con espacio → no matchea el CSS; usar addAll.
+        newInstanceButton = new Button("Nueva instancia", Fonts.iconLabel("icon-account-add"));
+        newInstanceButton.getStyleClass().addAll("toolbar-button", "primary");
         newInstanceButton.setOnAction(e -> openInstanceForm());
-        importFileButton = new Button("Importar");
+        importFileButton = new Button("Importar", iconView("download", 14));
         importFileButton.getStyleClass().add("toolbar-button");
         importFileButton.setOnAction(e -> importFromFile());
-        importFolderButton = new Button("Carpeta");
+        importFolderButton = new Button("Carpeta", iconView("folder", 14));
         importFolderButton.getStyleClass().add("toolbar-button");
         importFolderButton.setOnAction(e -> importFromFolder());
         Motion.attachAll(newInstanceButton);
@@ -1106,16 +1108,24 @@ public final class HomePanel implements Panel {
 
     /** Fase 2.2: seccion colapsable (header con count que muestra/oculta sus tiles). */
     private VBox sectionBox(String name, FlowPane tiles) {
-        Label header = new Label("▾ " + name.toUpperCase() + " · " + tiles.getChildren().size());
+        /* header redesign: chevron + titulo + chip de count (verde), no texto
+           corrido "▾ SERVIDOR · 3" — el count pide acento y el chevron colapsa. */
+        Label chevron = new Label("▾");
+        chevron.getStyleClass().add("section-chevron");
+        Label title = new Label(name.toUpperCase());
+        title.getStyleClass().add("section-title");
+        Label count = new Label(String.valueOf(tiles.getChildren().size()));
+        count.getStyleClass().add("section-count");
+        HBox header = new HBox(8, chevron, title, count);
         header.getStyleClass().add("section-header");
+        header.setAlignment(Pos.CENTER_LEFT);
         header.setOnMouseClicked(e -> {
             boolean show = !tiles.isVisible();
             tiles.setVisible(show);
             tiles.setManaged(show);
-            header.setText((show ? "▾ " : "▸ ") + name.toUpperCase() + " · " + tiles.getChildren().size());
+            chevron.setText(show ? "▾" : "▸");
         });
-        Motion.attachAll(header);
-        VBox box = new VBox(6, header, tiles);
+        VBox box = new VBox(8, header, tiles);
         box.getStyleClass().add("instance-section-box");
         return box;
     }
