@@ -386,18 +386,6 @@ TextField:focused, PasswordField:focused {
 
 /* popup de instancias: overlay fullscreen solido oscuro + card solida centrada */
 .instance-popup { -fx-background-color: #121212; -fx-padding: 32; }
-.instances-tab {
-    -fx-background-color: -surface;
-    -fx-background-radius: 28;
-    -fx-border-color: -border;
-    -fx-border-radius: 28;
-    -fx-border-width: 1;
-    -fx-min-width: 280;
-    -fx-max-width: 420;
-    -fx-max-height: 300; /* T5.12: compacto (sonda StackPane) */
-    -fx-padding: 40 48 36 48; /* 2.5rem 3rem 2.25rem */
-    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.58), 32, 0, 0, 16);
-}
 .instances-title { -fx-font-size: 24px; -fx-font-weight: bold; } /* 1.5rem; uppercase en código */
 .close-popup {
     -fx-background-color: -surface-hover;
@@ -469,17 +457,11 @@ TextField:focused, PasswordField:focused {
     -fx-border-color: rgba(245, 245, 245, 0.30);
 }
 
-/* form de creacion de instancia (PLAN-INSTANCES Fase 3): misma card solida,
-   mas alta/ancho que el popup de lista; se aplica junto a .instances-tab */
-.instance-form-tab {
-    -fx-max-width: 560;
-    -fx-max-height: 620;
-}
-/* ventana propia del form (ya no overlay sobre el main): fondo solido oscuro
-   como el popup anterior, card centrada. */
+/* el form vive en su propia ventana: la ventana ES el recuadro → surface del
+   tema como fondo y padding de card; sin border/shadow internos. */
 .instance-window {
-    -fx-background-color: #121212;
-    -fx-padding: 20;
+    -fx-background-color: -surface;
+    -fx-padding: 28 32;
 }
 
 /* form redesign (2026-12-22): labels muted 12px, divider entre campos y

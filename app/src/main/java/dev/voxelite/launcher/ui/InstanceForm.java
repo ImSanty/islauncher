@@ -182,9 +182,10 @@ public final class InstanceForm {
         actions.setAlignment(Pos.CENTER_RIGHT);
 
         titleLabel.getStyleClass().add("instances-title");
+        /* la ventana ES el recuadro: sin card interna (surface/borde/shadow del
+           viejo overlay) — el contenido pide dentro del stage directamente. */
         tab = new VBox(16, titleLabel, form, actions);
-        tab.getStyleClass().add("instances-tab");
-        tab.getStyleClass().add("instance-form-tab");
+        tab.getStyleClass().add("instance-window");
     }
 
     /** Stage propio: modal sobre el main, barra nativa tematizada (TitleBarTheme). */
@@ -196,9 +197,8 @@ public final class InstanceForm {
         w.initOwner(ctx.shell != null ? ctx.shell.stage() : null);
         w.initModality(Modality.WINDOW_MODAL);
         w.setResizable(false);
-        StackPane root = new StackPane(tab);
-        root.getStyleClass().add("instance-window");
-        Scene scene = new Scene(root, 608, 700);
+        /* alto computado: la ventana abraza el contenido (ancho fijo 608). */
+        Scene scene = new Scene(tab, 608, Region.USE_COMPUTED_SIZE);
         scene.getStylesheets().add(InstanceForm.class.getResource("/css/base.css").toExternalForm());
         scene.getStylesheets().add(InstanceForm.class.getResource("/css/app.css").toExternalForm());
         w.setScene(scene);
