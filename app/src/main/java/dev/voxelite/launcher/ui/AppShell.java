@@ -344,7 +344,7 @@ public final class AppShell {
                 settingsCloseHooked = s;
                 s.setOnCloseRequest(e -> ctx.presence.setPage("home"));
             }
-            settingsPanel.selectPage(pageId == null || pageId.isEmpty() ? "account" : pageId);
+            settingsPanel.selectPage(pageId == null || pageId.isEmpty() ? "launcher" : pageId);
             clampSettingsToScreen();
             ctx.presence.setPage("settings");
         });

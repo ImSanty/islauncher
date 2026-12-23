@@ -204,14 +204,14 @@ public final class SettingsPanel implements Panel {
         launcherItem = navItem("launcher", "sliders", "Launcher");
         javaItem = navItem("java", "coffee", "Java");
         creditsItem = navItem("credits", "heart", "Créditos");
-        navItems = new Button[] { accountItem, launcherItem, javaItem, creditsItem };
+        navItems = new Button[] { launcherItem, accountItem, javaItem, creditsItem };
         VBox navBox = new VBox(4, navItems);
         navBox.getStyleClass().add("settings-nav-box");
         VBox sidebar = new VBox(navBox);
         sidebar.getStyleClass().add("settings-nav");
 
         // ---- columna derecha: header de página + páginas apiladas ----
-        pageTitle = new Label("Cuentas");
+        pageTitle = new Label("Launcher");
         pageTitle.getStyleClass().add("settings-page-title");
 
         accountPage = buildAccountPage();
