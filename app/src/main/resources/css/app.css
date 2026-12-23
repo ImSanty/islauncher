@@ -128,20 +128,14 @@ TextField:focused, PasswordField:focused {
     -fx-background-color: #0dd166, #424242;
 }
 
-/* 1:1 de panels/login.css (tabs AZauth fuera de alcance, T4.13). JavaFX CSS
-   sin gradient/backdrop-filter/letter-spacing/text-transform → glass aprox.
-   con rgba plano; uppercase en código (LoginPanel.text). */
+/* Login en ventana propia (2026-12-23): la ventana ES la card → fuera el
+   recuadro interno (borde/radio/shadow/background del .login-tabs original);
+   el content solo se ajusta (padding + centrado) dentro de la ventana.
+   Uppercase del texto vive en código (LoginPanel.text). */
 
 .login-tabs {
-    -fx-max-width: 440; /* min(440px, 90vw): ventana mín. 980 → 90vw nunca manda */
     -fx-padding: 40 48 36 48; /* 2.5rem 3rem 2.25rem */
-    -fx-background-color: -surface; /* sólido dark (rework UI: fuera glass) */
-    -fx-background-radius: 26;
-    -fx-border-color: -border;
-    -fx-border-radius: 26;
-    -fx-border-width: 1;
     -fx-alignment: center;
-    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.58), 30, 0, 0, 26);
 }
 
 /* Login en ventana propia (2026-12-23): el root del scene del DialogWindow
