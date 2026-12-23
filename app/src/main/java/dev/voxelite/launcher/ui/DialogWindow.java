@@ -18,6 +18,11 @@ public final class DialogWindow {
 
     private final LauncherContext ctx;
     private Stage stage;
+    /* initModality solo puede correr antes del PRIMER show; cerrar con la X
+       nativa y reabrir re-showeaba con modality seteada → IllegalStateException
+       ("Cannot set modality once stage has been set visible", feedback del
+       usuario en el picker de importar). La modality se fija una sola vez. */
+    private boolean shown;
 
     public DialogWindow(LauncherContext ctx) {
         this.ctx = ctx;
@@ -33,8 +38,11 @@ public final class DialogWindow {
             scene.getStylesheets().add(DialogWindow.class.getResource("/css/app.css").toExternalForm());
             stage.setScene(scene);
         }
-        if (!stage.isShowing()) {
+        if (!shown) {
             stage.initModality(modal ? Modality.WINDOW_MODAL : Modality.NONE);
+            shown = true;
+        }
+        if (!stage.isShowing()) {
             stage.show();
         }
         stage.setTitle(title);
