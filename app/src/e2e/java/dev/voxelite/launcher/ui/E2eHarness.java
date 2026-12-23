@@ -116,9 +116,9 @@ public final class E2eHarness {
 
         ui(() -> shell.popupOpen("Prueba", "Contenido de prueba para la captura de paridad.",
             "var(--color)", true, true, false)); /* dim + OK como el original */
-        if (waitFor(() -> ui(() -> shell.popup().root().isVisible()), 8000)) {
+        if (waitFor(() -> ui(() -> shell.popup().showing()), 8000)) {
             Thread.sleep(600);
-            shotWin("VoxeliteLauncher", "15-popup.png");
+            shotWin("Prueba", "15-popup.png"); /* el popup es su propia ventana */
             clickFX(shell.popup().okButton());
         }
 
@@ -260,7 +260,7 @@ public final class E2eHarness {
 
         clickFX(homePanel.settingsBtn());
         if (!waitFor(() -> ui(() -> panelVisible("settings")), 8000)) {
-            e2eMarker("FAIL settings-open popup=" + ui(() -> popup.root().isVisible())
+            e2eMarker("FAIL settings-open popup=" + ui(() -> popup.showing())
                 + " btn=" + ui(() -> homePanel.settingsBtn().isVisible()));
             return;
         }
@@ -321,7 +321,7 @@ public final class E2eHarness {
             return;
         }
         clickFX(popup.okButton());
-        if (waitFor(() -> ui(() -> !popup.root().isVisible()), 5000)) {
+        if (waitFor(() -> ui(() -> !popup.showing()), 5000)) {
             e2eMarker("popup-ok-closed");
         }
         clickFX(loginPanel.cancelHome());

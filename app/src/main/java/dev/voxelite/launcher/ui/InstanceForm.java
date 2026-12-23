@@ -8,7 +8,6 @@ import java.util.function.Supplier;
 
 import javafx.geometry.Pos;
 import javafx.scene.Node;
-import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.ComboBox;
@@ -20,8 +19,6 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
-import javafx.stage.Modality;
-import javafx.stage.Stage;
 
 import dev.voxelite.launcher.core.instance.InstanceStore;
 import dev.voxelite.launcher.core.instance.LocalInstance;
@@ -44,9 +41,9 @@ public final class InstanceForm {
 
     private final LauncherContext ctx;
 
-    /* Ventana propia (no overlay sobre el main): el form ya no cubre toda la
-       UI del launcher — Stage modal con barra nativa, como la consola. */
-    private Stage window;
+    /* Ventana propia (DialogWindow): el form ya no cubre toda la UI del
+       launcher; la ventana misma es el recuadro. */
+    private DialogWindow window;
     private VBox tab;
     private final TextField nameField = new TextField();
     private final ComboBox<String> versionCombo = new ComboBox<>();
@@ -185,25 +182,8 @@ public final class InstanceForm {
         /* la ventana ES el recuadro: sin card interna (surface/borde/shadow del
            viejo overlay) — el contenido pide dentro del stage directamente. */
         tab = new VBox(16, titleLabel, form, actions);
-        tab.getStyleClass().add("instance-window");
-    }
-
-    /** Stage propio: modal sobre el main, barra nativa tematizada (TitleBarTheme). */
-    private void ensureWindow() {
-        if (window != null) {
-            return;
-        }
-        Stage w = new Stage();
-        w.initOwner(ctx.shell != null ? ctx.shell.stage() : null);
-        w.initModality(Modality.WINDOW_MODAL);
-        w.setResizable(false);
-        /* alto computado: la ventana abraza el contenido (ancho fijo 608). */
-        Scene scene = new Scene(tab, 608, Region.USE_COMPUTED_SIZE);
-        scene.getStylesheets().add(InstanceForm.class.getResource("/css/base.css").toExternalForm());
-        scene.getStylesheets().add(InstanceForm.class.getResource("/css/app.css").toExternalForm());
-        w.setScene(scene);
+        tab.getStyleClass().add("dialog-window");
         Motion.attachAll(tab);
-        window = w;
     }
 
     /** Seam del cancel para el harness E2E (cierra el form tras el shot). */
@@ -263,14 +243,10 @@ public final class InstanceForm {
         iconLabel.setText("sin icono");
         iconPreviewBox.setVisible(false);
         iconPreviewBox.setManaged(false);
-        ensureWindow();
-        window.setTitle("Nueva instancia");
-        window.show();
-        window.toFront();
-        /* despues del setTitle: applyToStage resuelve el titulo en el call y
-           registra el HWND por titulo (retry cubre el show). */
-        TitleBarTheme.applyToStage(window);
-        window.sizeToScene();
+        if (window == null) {
+            window = new DialogWindow(ctx);
+        }
+        window.open(tab, "Nueva instancia", 608, true);
         loadVersions();
     }
 
@@ -291,12 +267,10 @@ public final class InstanceForm {
         selectLoader(info != null ? info.loaderType() : null);
         updateBuildVisibility();
         buildCombo.setValue(info != null && info.loaderBuild() != null ? info.loaderBuild() : "latest");
-        ensureWindow();
-        window.setTitle("Importar instancia");
-        window.show();
-        window.toFront();
-        TitleBarTheme.applyToStage(window);
-        window.sizeToScene();
+        if (window == null) {
+            window = new DialogWindow(ctx);
+        }
+        window.open(tab, "Importar instancia", 608, true);
         loadVersions();
     }
 
@@ -322,8 +296,8 @@ public final class InstanceForm {
         /* la ventana abraza el contenido con alto computado, pero ese alto se
            fija al crear la scene: al mostrar la fila de build hay que re-medir
            o el footer (Cancelar/Crear) queda fuera (feedback del usuario). */
-        if (window != null && window.isShowing()) {
-            window.sizeToScene();
+        if (window != null) {
+            window.refit();
         }
     }
 
@@ -338,7 +312,7 @@ public final class InstanceForm {
 
     public void close() {
         if (window != null) {
-            window.hide();
+            window.close();
         }
     }
 
@@ -453,7 +427,7 @@ public final class InstanceForm {
         chooser.setTitle("Icono de la instancia");
         chooser.getExtensionFilters().add(
             new javafx.stage.FileChooser.ExtensionFilter("Imagenes", "*.png", "*.jpg", "*.jpeg", "*.gif"));
-        java.io.File file = chooser.showOpenDialog(window);
+        java.io.File file = chooser.showOpenDialog(window == null ? null : window.stage());
         if (file != null) {
             iconPath = file.getAbsolutePath();
             iconLabel.setText(file.getName());

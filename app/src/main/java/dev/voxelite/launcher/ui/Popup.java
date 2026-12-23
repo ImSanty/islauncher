@@ -1,80 +1,74 @@
 package dev.voxelite.launcher.ui;
 
-import javafx.geometry.Pos;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
-import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
+
+import dev.voxelite.launcher.state.LauncherContext;
 
 /**
  * Popup del launcher (T4.4, `popup.js`): title/content/options con OK;
- * `color` 'red'/'var(--color)'; `background:false` → overlay transparente;
- * `exit:true` → OK cierra el app (gate de splash). T5.5: visual 1:1 del
- * `.popup` original (tab solida 24px, title uppercase con underline, content
- * scrolleable, botón verde con glow; gradientes/blur = aproximación; rework UI
- * solid-dark: overlay modal opaco #121212 en vez del velo rgba original).
+ * `color` 'red'/'var(--color)'; `background:false` → sin bloqueo del main;
+ * `exit:true` → OK cierra el app (gate de splash). 2026-12-23: vive en su
+ * propia ventana (DialogWindow) — ya no hay overlay sobre el main; la ventana
+ * misma es el recuadro (surface del tema, alto computado).
  */
 public final class Popup {
 
-    private final StackPane overlay = new StackPane();
+    private final DialogWindow window;
+    private final VBox tab;
     private final Label titleLabel = new Label();
     private final Label contentLabel = new Label();
     private final HBox optionsRow = new HBox();
     private final Button okButton = new Button("OK");
     private Runnable onExit;
 
-    private Popup() {
-    }
+    private Popup(LauncherContext ctx) {
+        window = new DialogWindow(ctx);
 
-    public static Popup create() {
-        Popup p = new Popup();
-        p.overlay.getStyleClass().add("popup");
-        p.overlay.setMaxSize(Double.MAX_VALUE, Double.MAX_VALUE);
-        p.overlay.setAlignment(Pos.CENTER);
-        p.overlay.setVisible(false);
-        p.overlay.setMouseTransparent(true);
-        p.overlay.setStyle("-fx-background-color: #121212;");
-
-        p.titleLabel.getStyleClass().add("popup-title");
-        p.contentLabel.getStyleClass().add("popup-content");
-        p.contentLabel.setWrapText(true);
-        p.okButton.getStyleClass().add("popup-button");
-        p.okButton.setMaxWidth(Double.MAX_VALUE);
-        HBox.setHgrow(p.okButton, Priority.ALWAYS); /* OK a ancho completo (.popup-options del original) */
-        p.optionsRow.getStyleClass().add("popup-options");
-        p.optionsRow.getChildren().add(p.okButton);
+        titleLabel.getStyleClass().add("popup-title");
+        contentLabel.getStyleClass().add("popup-content");
+        contentLabel.setWrapText(true);
+        okButton.getStyleClass().add("popup-button");
+        okButton.setMaxWidth(Double.MAX_VALUE);
+        HBox.setHgrow(okButton, Priority.ALWAYS); /* OK a ancho completo (.popup-options del original) */
+        optionsRow.getStyleClass().add("popup-options");
+        optionsRow.getChildren().add(okButton);
 
         // .popup-content del original es overflow auto → ScrollPane con
-        // scrollbar fina (popup-scroll); crece hasta el max-height 520 del tab.
-        ScrollPane scroll = new ScrollPane(p.contentLabel);
+        // scrollbar fina (popup-scroll); max-height acota contenido largo.
+        ScrollPane scroll = new ScrollPane(contentLabel);
         scroll.setFitToWidth(true);
         scroll.getStyleClass().add("popup-scroll");
+        scroll.setMaxHeight(260);
         VBox.setVgrow(scroll, Priority.ALWAYS);
 
-        VBox tab = new VBox(16, p.titleLabel, scroll, p.optionsRow);
-        tab.getStyleClass().add("popup-tab");
-        p.overlay.getChildren().add(tab);
+        tab = new VBox(16, titleLabel, scroll, optionsRow);
+        tab.getStyleClass().add("dialog-window");
+        Motion.attachAll(tab);
 
-        p.okButton.setOnAction(e -> {
-            if (p.onExit != null) {
-                p.onExit.run();
+        okButton.setOnAction(e -> {
+            if (onExit != null) {
+                onExit.run();
             } else {
-                p.close();
+                close();
             }
         });
-        return p;
     }
 
-    public StackPane root() {
-        Motion.attachAll(overlay); /* T5.10: hover/press del OK button */
-        return overlay;
+    public static Popup create(LauncherContext ctx) {
+        return new Popup(ctx);
     }
 
     public Button okButton() {
         return okButton;
+    }
+
+    public boolean showing() {
+        return window.showing();
     }
 
     /** Accessores para los smoke tests de UI (T7.2). */
@@ -97,30 +91,22 @@ public final class Popup {
         titleLabel.setText(title == null ? "" : title.toUpperCase());
         contentLabel.setText(htmlToText(content));
         contentLabel.setStyle("-fx-text-fill: " + css + ";");
-        // V1 (PLAN-REPARACION batch 0): un popup transparente SIN botones no
-        // debe bloquear el mouse — los popups de progreso ("Iniciando sesión",
-        // flow de login Microsoft) dejaban la UI colgada sin salida. El mouse
-        // solo se bloquea cuando hay una salida garantizada: fondo modal
-        // oscuro u opción OK. Si se pide fondo modal sin options (no ocurre en
-        // los call sites actuales), se fuerza la fila OK para no dead-endear.
+        // V1 (PLAN-REPARACION batch 0): los popups de progreso ("Iniciando
+        // sesion", flow de login Microsoft) no deben bloquear la UI; el modal
+        // solo cuando hay fondo u opcion OK (salida garantizada).
         boolean blocksMouse = background || options;
         boolean showOptions = options || blocksMouse;
         optionsRow.setVisible(showOptions);
         optionsRow.setManaged(showOptions);
-        overlay.setStyle(background
-            ? "-fx-background-color: #121212;"
-            : "-fx-background-color: transparent;");
-        overlay.setVisible(true);
-        overlay.setMouseTransparent(!blocksMouse);
         onExit = exit ? () -> System.exit(0) : null;
+        window.open(tab, title == null ? "" : title, 460, blocksMouse);
     }
 
     public void close() {
         titleLabel.setText("");
         contentLabel.setText("");
-        overlay.setVisible(false);
-        overlay.setMouseTransparent(true);
         onExit = null;
+        window.close();
     }
 
     /** Contenido HTML del original → texto (`<br>` → \n, tags recortados). */

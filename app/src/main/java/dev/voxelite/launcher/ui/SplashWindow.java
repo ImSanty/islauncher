@@ -33,7 +33,7 @@ public final class SplashWindow {
 
     private final Stage stage;
     private final LauncherContext ctx;
-    private final Popup popup = Popup.create();
+    private final Popup popup;
     private Label status;
     private ProgressBar bar;
 
@@ -41,6 +41,7 @@ public final class SplashWindow {
         this.stage = stage;
         this.ctx = ctx;
         ctx.splash = this;
+        this.popup = Popup.create(ctx);
     }
 
     public void start() {
@@ -72,7 +73,7 @@ public final class SplashWindow {
         box.setAlignment(Pos.CENTER);
         box.getStyleClass().add("splash-box");
 
-        StackPane root = new StackPane(box, popup.root());
+        StackPane root = new StackPane(box);
         root.getStyleClass().add("splash-root");
 
         Scene scene = new Scene(root, 400, 500);

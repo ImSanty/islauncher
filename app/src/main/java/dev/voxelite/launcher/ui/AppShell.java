@@ -69,7 +69,7 @@ public final class AppShell {
     private final Stage stage;
     final LauncherContext ctx;
     private final StatusPoller statusPoller;
-    private final Popup popup = Popup.create();
+    private final Popup popup;
 
     final List<Panel> panelList = new ArrayList<>(); /* package-private: test seam T7.2 */
     final List<StackPane> panelRoots = new ArrayList<>();
@@ -89,6 +89,7 @@ public final class AppShell {
         this.stage = stage;
         this.ctx = ctx;
         this.statusPoller = new StatusPoller(ctx);
+        this.popup = Popup.create(ctx);
     }
 
     public Stage stage() {
@@ -136,7 +137,7 @@ public final class AppShell {
         panelsContainer = new StackPane();
         panelsContainer.getStyleClass().add("panels");
 
-        root.getChildren().addAll(bg, panelsContainer, popup.root());
+        root.getChildren().addAll(bg, panelsContainer);
 
         Scene scene = new Scene(root, 1280, 720);
         // T5.1: base.css (GENERADO desde theme.json) va antes que app.css:

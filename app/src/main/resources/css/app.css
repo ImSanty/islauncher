@@ -60,28 +60,9 @@ Label {
 
 /* ------------------------------------------------------------------ popup */
 
-/* 1:1 del launcher.css original (.popup/.popup-tab/.popup-title/
-   .popup-content/.popup-options/.popup-button). JavaFX CSS no tiene
-   linear-gradient, backdrop-filter, letter-spacing ni text-transform:
-   el glass se aproxima con rgba plano + borde (T5.12 ajusta), el sheen
-   ::before y el blur(12px) se omiten, y el uppercase va en código. */
-
-.popup {
-    -fx-padding: 32; /* 2rem */
-}
-
-.popup-tab {
-    -fx-max-width: 460; /* min(460px, 90vw): la ventana mínima es 980 → 90vw nunca manda */
-    -fx-max-height: 220; /* T5.12: el original mide por contenido (~220 en
-       popups cortos); 520 estiraba el tab (sonda StackPane) */
-    -fx-padding: 32 40 28 40; /* 2rem 2.5rem 1.75rem */
-    -fx-background-color: -surface; /* sólido dark (rework UI: fuera glass) */
-    -fx-background-radius: 24;
-    -fx-border-color: -border;
-    -fx-border-radius: 24;
-    -fx-border-width: 1;
-}
-
+/* Popups en ventana propia (2026-12-23): fuera .popup/.popup-tab (overlay +
+   card interna); la ventana es el recuadro (.dialog-window). Quedan
+   title/content/options/button del original; el uppercase va en código. */
 .popup-title {
     -fx-font-size: 20px; /* 1.25rem */
     -fx-font-weight: bold; /* 600 */
@@ -384,8 +365,6 @@ TextField:focused, PasswordField:focused {
 .progress-bar.progress-bar-active { -fx-effect: dropshadow(gaussian, rgba(26, 199, 7, 0.35), 6, 0, 0, 0); }
 .info-starting-game-text { -fx-font-size: 15px; -fx-font-weight: bold; -fx-text-fill: #ffffff; }
 
-/* popup de instancias: overlay fullscreen solido oscuro + card solida centrada */
-.instance-popup { -fx-background-color: #121212; -fx-padding: 32; }
 .instances-title { -fx-font-size: 24px; -fx-font-weight: bold; } /* 1.5rem; uppercase en código */
 .close-popup {
     -fx-background-color: -surface-hover;
@@ -457,9 +436,9 @@ TextField:focused, PasswordField:focused {
     -fx-border-color: rgba(245, 245, 245, 0.30);
 }
 
-/* el form vive en su propia ventana: la ventana ES el recuadro → surface del
-   tema como fondo y padding de card; sin border/shadow internos. */
-.instance-window {
+/* popups/form en ventana propia: la ventana ES el recuadro → surface del tema
+   como fondo y padding de card; sin border/shadow internos. */
+.dialog-window {
     -fx-background-color: -surface;
     -fx-padding: 28 32;
 }

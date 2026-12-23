@@ -51,6 +51,7 @@ import dev.voxelite.launcher.core.launch.LaunchOptions;
 import dev.voxelite.launcher.core.launch.MinecraftModels.DownloadFile;
 import dev.voxelite.launcher.state.LauncherContext;
 import dev.voxelite.launcher.ui.AppShell;
+import dev.voxelite.launcher.ui.DialogWindow;
 import dev.voxelite.launcher.ui.Fonts;
 import dev.voxelite.launcher.ui.InstanceForm;
 import dev.voxelite.launcher.ui.Popup;
@@ -113,7 +114,12 @@ public final class HomePanel implements Panel {
     private volatile String runningInstance;
     private volatile Launch currentLaunch;
     private Button newsBtn;
-    private StackPane newsPopup;
+    /* popups en ventana propia (2026-12-23): lazy porque build() corre antes
+       de que ctx este asignado en algunos flows. */
+    private DialogWindow newsDialog;
+    private DialogWindow importDialog;
+    private VBox newsContent;
+    private VBox pickerTab;
     private Region newsClose;
     /** Nombre de la instancia seleccionada (lo usan el rail y el launch). */
     private volatile String currentSelected;
@@ -198,9 +204,6 @@ public final class HomePanel implements Panel {
         return instanceSelectLabel;
     }
 
-    public StackPane newsPopup() {
-        return newsPopup;
-    }
 
     public VBox instancesList() {
         return instancesList;
@@ -459,21 +462,19 @@ public final class HomePanel implements Panel {
         HBox statusStrip = new HBox(12, newsTicker, stripSpacer);
         statusStrip.getStyleClass().add("status-strip");
 
-        // ---- popup de novedades (overlay; dialog colapsable completo = Fase 5) ----
+        // ---- popup de novedades: ventana propia (DialogWindow); la X cierra ----
         newsClose = new Label("✕");
         newsClose.getStyleClass().add("close-popup");
+        newsClose.setOnMouseClicked(e -> hideNewsPopup());
         Label newsTitle = new Label("Novedades");
         newsTitle.getStyleClass().add("instances-title");
-        VBox newsContent = new VBox(12, newsTitle, newsScroll);
-        newsContent.setAlignment(Pos.TOP_CENTER);
-        VBox.setVgrow(newsScroll, Priority.ALWAYS);
-        StackPane newsStack = new StackPane(newsContent, newsClose);
-        StackPane.setAlignment(newsClose, Pos.TOP_RIGHT);
-        StackPane.setMargin(newsClose, new Insets(10));
-        newsPopup = new StackPane(newsStack);
-        newsPopup.getStyleClass().add("instance-popup");
-        newsPopup.setVisible(false);
-        newsPopup.setManaged(false);
+        Region newsSpacer = new Region();
+        HBox.setHgrow(newsSpacer, Priority.ALWAYS);
+        HBox newsHeader = new HBox(12, newsTitle, newsSpacer, newsClose);
+        newsHeader.setAlignment(Pos.CENTER_LEFT);
+        newsScroll.setMaxHeight(420);
+        newsContent = new VBox(12, newsHeader, newsScroll);
+        newsContent.getStyleClass().add("dialog-window");
 
         // ---- dropdown de descargas (rework v4, estilo Modrinth): flyout arriba
         // a la derecha con estado + porcentaje; click en el icono ↓ lo abre/cierra.
@@ -499,7 +500,7 @@ public final class HomePanel implements Panel {
         layout.setTop(toolbar);
         layout.setCenter(main);
         layout.setBottom(statusStrip);
-        root.getChildren().addAll(layout, newsPopup, dlPop);
+        root.getChildren().addAll(layout, dlPop);
         panelRoot = root;
         return root;
     }
@@ -532,10 +533,6 @@ public final class HomePanel implements Panel {
                 spec.loaderType(), spec.loaderBuild(), prepared.info().files(), prepared.info().warnings()));
         });
 
-        importProgress = Popup.create();
-        panelRoot.getChildren().add(importProgress.root());
-        confirmPopup = Popup.create();
-        panelRoot.getChildren().add(confirmPopup.root());
 
         shell.registerHomeStatusElements(serverStatusName, serverStatusText,
             statusPlayerContainer, playerCount, serverStatusIcon);
@@ -567,7 +564,6 @@ public final class HomePanel implements Panel {
             shell.focusAccountSettingsTab();
         });
         // playButton (rail launch) ya quedó cableado a startGame() en build().
-        newsClose.setOnMouseClicked(e -> hideNewsPopup());
 
         // Fase 2.3: atajos del home — F5 refresca la lista, Delete elimina la
         // seleccionada (con confirm). panelRoot necesita foco para recibir teclas.
@@ -1194,15 +1190,18 @@ public final class HomePanel implements Panel {
 
     private void showNewsPopup() {
         ctx.runLater(() -> {
-            newsPopup.setVisible(true);
-            newsPopup.setManaged(true);
+            if (newsDialog == null) {
+                newsDialog = new DialogWindow(ctx);
+            }
+            newsDialog.open(newsContent, "Novedades", 560, true);
         });
     }
 
     private void hideNewsPopup() {
         ctx.runLater(() -> {
-            newsPopup.setVisible(false);
-            newsPopup.setManaged(false);
+            if (newsDialog != null) {
+                newsDialog.close();
+            }
         });
     }
 
@@ -1249,13 +1248,28 @@ public final class HomePanel implements Panel {
         });
     }
 
+    /* Popups en ventana propia: lazy porque build() corre antes de attach(ctx). */
+    private Popup confirmPopup() {
+        if (confirmPopup == null) {
+            confirmPopup = Popup.create(ctx);
+        }
+        return confirmPopup;
+    }
+
+    private Popup progressPopup() {
+        if (importProgress == null) {
+            importProgress = Popup.create(ctx);
+        }
+        return importProgress;
+    }
+
     /** Confirmacion antes de borrar (Popup con OK reutilizado como confirmar). */
     private void confirmDelete(String name) {
-        confirmPopup.open("Eliminar",
+        confirmPopup().open("Eliminar",
             "Se elimina la instancia local '" + name + "' con todos sus datos. Presiona OK para confirmar.",
             "red", true, true, false);
-        confirmPopup.okButton().setOnAction(e -> {
-            confirmPopup.close();
+        confirmPopup().okButton().setOnAction(e -> {
+            confirmPopup().close();
             deleteInstance(name);
         });
     }
@@ -1359,44 +1373,42 @@ public final class HomePanel implements Panel {
      * ambos sin popup.
      */
     private void openImportPicker() {
-        StackPane overlay = new StackPane();
-        overlay.getStyleClass().add("popup");
-        overlay.setMaxSize(Double.MAX_VALUE, Double.MAX_VALUE);
-        overlay.setAlignment(Pos.CENTER);
-        overlay.setStyle("-fx-background-color: #121212;");
+        if (importDialog == null) {
+            importDialog = new DialogWindow(ctx);
+            Label title = new Label("IMPORTAR");
+            title.getStyleClass().add("popup-title");
 
-        Label title = new Label("IMPORTAR");
-        title.getStyleClass().add("popup-title");
+            Button fileBtn = new Button("Archivo (.mrpack / .zip)", iconView("download", 14));
+            fileBtn.getStyleClass().add("popup-button");
+            fileBtn.setMaxWidth(Double.MAX_VALUE);
+            fileBtn.setOnAction(e -> {
+                closePicker();
+                importFromFile();
+            });
+            Button folderBtn = new Button("Carpeta de instancia", iconView("folder", 14));
+            folderBtn.getStyleClass().add("popup-button");
+            folderBtn.setMaxWidth(Double.MAX_VALUE);
+            folderBtn.setOnAction(e -> {
+                closePicker();
+                importFromFolder();
+            });
+            Button cancelBtn = new Button("Cancelar");
+            cancelBtn.getStyleClass().add("popup-cancel");
+            cancelBtn.setOnAction(e -> closePicker());
 
-        Button fileBtn = new Button("Archivo (.mrpack / .zip)", iconView("download", 14));
-        fileBtn.getStyleClass().add("popup-button");
-        fileBtn.setMaxWidth(Double.MAX_VALUE);
-        fileBtn.setOnAction(e -> {
-            closePicker(overlay);
-            importFromFile();
-        });
-        Button folderBtn = new Button("Carpeta de instancia", iconView("folder", 14));
-        folderBtn.getStyleClass().add("popup-button");
-        folderBtn.setMaxWidth(Double.MAX_VALUE);
-        folderBtn.setOnAction(e -> {
-            closePicker(overlay);
-            importFromFolder();
-        });
-        Button cancelBtn = new Button("Cancelar");
-        cancelBtn.getStyleClass().add("popup-cancel");
-        cancelBtn.setOnAction(e -> closePicker(overlay));
-
-        VBox options = new VBox(10, fileBtn, folderBtn, cancelBtn);
-        options.getStyleClass().add("popup-options");
-        VBox tab = new VBox(16, title, options);
-        tab.getStyleClass().add("popup-tab");
-        overlay.getChildren().add(tab);
-        Motion.attachAll(overlay);
-        panelRoot.getChildren().add(overlay);
+            VBox options = new VBox(10, fileBtn, folderBtn, cancelBtn);
+            options.getStyleClass().add("popup-options");
+            pickerTab = new VBox(16, title, options);
+            pickerTab.getStyleClass().add("dialog-window");
+            Motion.attachAll(pickerTab);
+        }
+        importDialog.open(pickerTab, "Importar", 320, true);
     }
 
-    private void closePicker(StackPane overlay) {
-        panelRoot.getChildren().remove(overlay);
+    private void closePicker() {
+        if (importDialog != null) {
+            importDialog.close();
+        }
     }
 
     private void importFromFile() {
@@ -1444,7 +1456,7 @@ public final class HomePanel implements Panel {
     /** Instala el pack preparado con popup de progreso (cancel diferido: el Downloader no tiene hook). */
     private void installPrepared(ModpackImport.Prepared prepared, ModpackImport.PackInfo info) {
         List<String> notes = new ArrayList<>(info.warnings());
-        ctx.runLater(() -> importProgress.open("Importando",
+        ctx.runLater(() -> progressPopup().open("Importando",
             "Preparando instancia " + info.name(), "var(--color)", true, false, false));
         ctx.exec(() -> {
             try {
@@ -1458,12 +1470,14 @@ public final class HomePanel implements Panel {
                         @Override
                         public void progress(long downloaded, long total, String element) {
                             long percent = total > 0 ? Math.min(100, downloaded * 100 / total) : 0;
-                            ctx.runLater(() -> importProgress.open("Importando",
+                            ctx.runLater(() -> progressPopup().open("Importando",
                                 "Descargando " + percent + "%", "var(--color)", true, false, false));
                         }
                     }, 5, 5 * 60 * 1000L);
                 ctx.runLater(() -> {
-                    importProgress.close();
+                    if (importProgress != null) {
+                        importProgress.close();
+                    }
                     ctx.launcherLog.info("Instancia importada: " + created.name());
                     if (!notes.isEmpty()) {
                         shell.popupOpen("Import", String.join("\n", notes), "var(--color)", true, true, false);
@@ -1473,7 +1487,9 @@ public final class HomePanel implements Panel {
                 });
             } catch (Exception e) {
                 ctx.runLater(() -> {
-                    importProgress.close();
+                    if (importProgress != null) {
+                        importProgress.close();
+                    }
                     shell.popupOpen("Error", errMsg(e), "red", true, true, false);
                 });
             }
