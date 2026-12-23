@@ -512,7 +512,6 @@ public final class HomePanel implements Panel {
         // PLAN-INSTANCES 3.3/3.4: dialog de creacion local (se arma acá porque
         // necesita ctx; el popup de lista ya esta en build()).
         instanceForm = new InstanceForm(ctx);
-        panelRoot.getChildren().add(instanceForm.root());
         instanceForm.serverNames(this::serverInstanceNames);
         instanceForm.onError(message -> shell.popupOpen("Error", message, "red", true, true, false));
         instanceForm.onCancel(this::cancelInstanceForm);

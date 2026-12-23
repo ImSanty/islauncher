@@ -475,6 +475,12 @@ TextField:focused, PasswordField:focused {
     -fx-max-width: 560;
     -fx-max-height: 620;
 }
+/* ventana propia del form (ya no overlay sobre el main): fondo solido oscuro
+   como el popup anterior, card centrada. */
+.instance-window {
+    -fx-background-color: #121212;
+    -fx-padding: 20;
+}
 
 /* form redesign (2026-12-22): labels muted 12px, divider entre campos y
    opciones avanzadas, check-boxes del tema (modena las dejaba blancas) y

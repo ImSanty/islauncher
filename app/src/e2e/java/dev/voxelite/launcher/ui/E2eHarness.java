@@ -130,7 +130,7 @@ public final class E2eHarness {
         // form redesign (2026-12-22): captura del form de creacion abierto
         clickFX(shell.homePanel.newInstanceButton());
         Thread.sleep(1500); /* loadVersions (worker) resuelve antes del shot */
-        shotWin("VoxeliteLauncher", "18-instance-form.png");
+        shotWin("Nueva instancia", "18-instance-form.png");
         clickFX(shell.homePanel.instanceForm().cancelButton());
         Thread.sleep(400);
 
