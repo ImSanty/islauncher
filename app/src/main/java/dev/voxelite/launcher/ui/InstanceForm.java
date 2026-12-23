@@ -7,13 +7,16 @@ import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 import javafx.geometry.Pos;
+import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextField;
+import javafx.scene.image.ImageView;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 
@@ -48,8 +51,11 @@ public final class InstanceForm {
     private final CheckBox memoryCustom = new CheckBox("Memoria propia (GB)");
     private final TextField memMinField = new TextField();
     private final TextField memMaxField = new TextField();
+    private VBox buildField;
     private final Button iconButton = new Button("Icono...");
     private final Label iconLabel = new Label("sin icono");
+    private final ImageView iconPreviewImage = new ImageView();
+    private final StackPane iconPreviewBox = new StackPane(iconPreviewImage);
     private final Button createButton = new Button("Crear");
     private final Button cancelButton = new Button("Cancelar");
     private final HBox javaRow = new HBox(12);
@@ -101,33 +107,54 @@ public final class InstanceForm {
         loaderCombo.getSelectionModel().selectFirst();
         loaderCombo.setMaxWidth(Double.MAX_VALUE);
         HBox.setHgrow(loaderCombo, Priority.ALWAYS);
-        loaderCombo.valueProperty().addListener((obs, old, value) -> loadBuilds());
+        /* sin loader la build no aplica: se oculta la fila (feedback visual del
+           form: un combo "latest" muerto junto a "Sin loader" confundia). */
+        buildField = field("Version del loader", buildCombo);
+        loaderCombo.valueProperty().addListener((obs, old, value) -> {
+            updateBuildVisibility();
+            loadBuilds();
+        });
 
         buildCombo.setEditable(true);
         buildCombo.setValue("latest");
         buildCombo.setMaxWidth(Double.MAX_VALUE);
         HBox.setHgrow(buildCombo, Priority.ALWAYS);
 
-        javaPathField.getStyleClass().add("java-path-input-text");
+        /* clase propia + Hgrow: el CSS compartido ponia 420 fijos y en la card
+           de 560 el HBox recortaba el checkbox ("Java propio" → "Java..."). */
+        javaPathField.getStyleClass().addAll("java-path-input-text", "java-path-input-form");
         javaPathField.setPromptText("ruta del ejecutable java");
         javaPathField.setDisable(true);
+        HBox.setHgrow(javaPathField, Priority.ALWAYS);
         javaCustom.selectedProperty().addListener((obs, old, value) -> javaPathField.setDisable(!value));
 
         memMinField.getStyleClass().add("input-max-files");
         memMaxField.getStyleClass().add("input-max-files");
+        memMinField.setPromptText("min GB");
+        memMaxField.setPromptText("max GB");
+        memMinField.setPrefWidth(110);
+        memMaxField.setPrefWidth(110);
         memMinField.setDisable(true);
         memMaxField.setDisable(true);
         memoryCustom.selectedProperty().addListener((obs, old, value) -> {
             memMinField.setDisable(!value);
             memMaxField.setDisable(!value);
         });
+        javaRow.setAlignment(Pos.CENTER_LEFT);
+        memoryRow.setAlignment(Pos.CENTER_LEFT);
+        iconRow.setAlignment(Pos.CENTER_LEFT);
 
         iconLabel.getStyleClass().add("java-path-txt");
-        iconButton.getStyleClass().add("cancel");
+        iconButton.getStyleClass().add("toolbar-button");
         iconButton.setOnAction(e -> pickIcon());
+        iconPreviewImage.setFitWidth(40);
+        iconPreviewImage.setFitHeight(40);
+        iconPreviewBox.getStyleClass().add("form-icon-preview");
+        iconPreviewBox.setVisible(false);
+        iconPreviewBox.setManaged(false);
 
-        createButton.getStyleClass().add("play-instance");
-        cancelButton.getStyleClass().add("cancel");
+        createButton.getStyleClass().addAll("toolbar-button", "primary");
+        cancelButton.getStyleClass().add("toolbar-button");
         createButton.setOnAction(e -> create());
         cancelButton.setOnAction(e -> {
             close();
@@ -138,14 +165,19 @@ public final class InstanceForm {
         Motion.attachAll(iconButton);
 
         javaRow.getChildren().addAll(javaCustom, javaPathField);
-        memoryRow.getChildren().addAll(memoryCustom, memMinField, label("min"), memMaxField, label("max"));
-        iconRow.getChildren().addAll(iconButton, iconLabel);
+        memoryRow.getChildren().addAll(memoryCustom, memMinField, memMaxField);
+        iconRow.getChildren().addAll(iconPreviewBox, iconButton, iconLabel);
 
-        VBox form = new VBox(12,
-            label("Nombre"), nameField,
-            label("Version de Minecraft"), versionCombo,
-            label("Loader"), loaderCombo,
-            label("Version del loader"), buildCombo,
+        Region divider = new Region();
+        divider.getStyleClass().add("form-divider");
+        divider.setMaxWidth(Double.MAX_VALUE);
+
+        VBox form = new VBox(14,
+            field("Nombre", nameField),
+            field("Version de Minecraft", versionCombo),
+            field("Loader", loaderCombo),
+            buildField,
+            divider,
             javaRow, memoryRow, iconRow);
         form.setAlignment(Pos.TOP_LEFT);
 
@@ -162,6 +194,11 @@ public final class InstanceForm {
     public StackPane root() {
         Motion.attachAll(overlay);
         return overlay;
+    }
+
+    /** Seam del cancel para el harness E2E (cierra el form tras el shot). */
+    public Button cancelButton() {
+        return cancelButton;
     }
 
     public void onCreated(Consumer<LocalInstance> handler) {
@@ -199,6 +236,8 @@ public final class InstanceForm {
         versionCombo.getItems().clear();
         versionCombo.setValue(null);
         loaderCombo.getSelectionModel().selectFirst();
+        /* la seleccion inicial no dispara el listener → se fija a mano */
+        updateBuildVisibility();
         buildCombo.setValue("latest");
         buildCombo.getItems().clear();
         javaCustom.setSelected(false);
@@ -208,6 +247,8 @@ public final class InstanceForm {
         memMaxField.clear();
         iconPath = null;
         iconLabel.setText("sin icono");
+        iconPreviewBox.setVisible(false);
+        iconPreviewBox.setManaged(false);
         overlay.setVisible(true);
         overlay.setManaged(true);
         loadVersions();
@@ -228,6 +269,7 @@ public final class InstanceForm {
         versionCombo.getItems().clear();
         versionCombo.setValue(info != null ? info.minecraftVersion() : null);
         selectLoader(info != null ? info.loaderType() : null);
+        updateBuildVisibility();
         buildCombo.setValue(info != null && info.loaderBuild() != null ? info.loaderBuild() : "latest");
         overlay.setVisible(true);
         overlay.setManaged(true);
@@ -246,6 +288,13 @@ public final class InstanceForm {
             }
         }
         loaderCombo.getSelectionModel().selectFirst();
+    }
+
+    /** Sin loader la fila de build no aplica (combo muerto "latest"). */
+    private void updateBuildVisibility() {
+        boolean vanilla = loaderCombo.getValue() == null || "Sin loader".equals(loaderCombo.getValue());
+        buildField.setVisible(!vanilla);
+        buildField.setManaged(!vanilla);
     }
 
     private void setExtrasVisible(boolean visible) {
@@ -329,6 +378,12 @@ public final class InstanceForm {
         if (file != null) {
             iconPath = file.getAbsolutePath();
             iconLabel.setText(file.getName());
+            javafx.scene.image.Image image = new javafx.scene.image.Image(iconPath);
+            if (!image.isError()) {
+                iconPreviewImage.setImage(image);
+                iconPreviewBox.setVisible(true);
+                iconPreviewBox.setManaged(true);
+            }
         }
     }
 
@@ -409,8 +464,14 @@ public final class InstanceForm {
 
     private static Label label(String text) {
         Label label = new Label(text);
-        label.getStyleClass().add("java-path-txt");
+        label.getStyleClass().add("form-label");
         return label;
+    }
+
+    /** Grupo label+control con spacing corto (6) para que el form respire por
+     * grupo y no campo-a-campo. */
+    private static VBox field(String text, Node control) {
+        return new VBox(6, label(text), control);
     }
 
     private static Label title() {

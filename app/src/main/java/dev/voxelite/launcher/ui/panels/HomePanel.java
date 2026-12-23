@@ -206,6 +206,15 @@ public final class HomePanel implements Panel {
         return instancesList;
     }
 
+    /** Seam del form de creacion para el harness E2E (shot del form). */
+    public Button newInstanceButton() {
+        return newInstanceButton;
+    }
+
+    public InstanceForm instanceForm() {
+        return instanceForm;
+    }
+
     /** Fase 2: primera tile clicable (userData = nombre); seam para el harness E2E. */
     public javafx.scene.Node firstInstanceTile() {
         for (javafx.scene.Node section : instancesList.getChildren()) {

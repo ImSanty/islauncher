@@ -127,6 +127,13 @@ public final class E2eHarness {
         Thread.sleep(600);
         shotWin("VoxeliteLauncher", "16-instance-view.png");
 
+        // form redesign (2026-12-22): captura del form de creacion abierto
+        clickFX(shell.homePanel.newInstanceButton());
+        Thread.sleep(1500); /* loadVersions (worker) resuelve antes del shot */
+        shotWin("VoxeliteLauncher", "18-instance-form.png");
+        clickFX(shell.homePanel.instanceForm().cancelButton());
+        Thread.sleep(400);
+
         // rework v4: flyout de descargas (icono ↓ abre/cierra)
         clickFX(shell.homePanel.dlBtn());
         Thread.sleep(400);
