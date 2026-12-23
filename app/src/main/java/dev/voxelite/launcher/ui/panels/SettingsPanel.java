@@ -317,7 +317,7 @@ public final class SettingsPanel implements Panel {
         accountsList.getStyleClass().add("accounts-list");
 
         msAccountBtn = styleButton(new Button("Iniciar con Microsoft"), true);
-        offlineAccountBtn = styleButton(new Button("Cuenta offline"), false);
+        offlineAccountBtn = styleButton(new Button("Cuenta offline"), true);
         clearSelectionBtn = styleButton(new Button("Quitar selección"), false);
         HBox actionRow = new HBox(10, msAccountBtn, offlineAccountBtn, clearSelectionBtn);
         actionRow.getStyleClass().add("account-actions");
