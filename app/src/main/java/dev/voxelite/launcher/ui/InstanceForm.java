@@ -48,9 +48,8 @@ public final class InstanceForm {
     private final ComboBox<String> buildCombo = new ComboBox<>();
     private final CheckBox javaCustom = new CheckBox("Java propio");
     private final TextField javaPathField = new TextField();
-    private final CheckBox memoryCustom = new CheckBox("Memoria propia (GB)");
-    private final TextField memMinField = new TextField();
-    private final TextField memMaxField = new TextField();
+    private final CheckBox memoryCustom = new CheckBox("Memoria propia");
+    private final TextField memField = new TextField();
     private VBox buildField;
     private final Button iconButton = new Button("Icono...");
     private final Label iconLabel = new Label("sin icono");
@@ -128,18 +127,13 @@ public final class InstanceForm {
         HBox.setHgrow(javaPathField, Priority.ALWAYS);
         javaCustom.selectedProperty().addListener((obs, old, value) -> javaPathField.setDisable(!value));
 
-        memMinField.getStyleClass().add("input-max-files");
-        memMaxField.getStyleClass().add("input-max-files");
-        memMinField.setPromptText("min GB");
-        memMaxField.setPromptText("max GB");
-        memMinField.setPrefWidth(110);
-        memMaxField.setPrefWidth(110);
-        memMinField.setDisable(true);
-        memMaxField.setDisable(true);
-        memoryCustom.selectedProperty().addListener((obs, old, value) -> {
-            memMinField.setDisable(!value);
-            memMaxField.setDisable(!value);
-        });
+        /* un unico field en GB (pedido del usuario): el heap queda fijo
+           -Xms=-Xmx=N; el record Memory del schema conserva min/max. */
+        memField.getStyleClass().add("input-max-files");
+        memField.setPromptText("GB");
+        memField.setPrefWidth(110);
+        memField.setDisable(true);
+        memoryCustom.selectedProperty().addListener((obs, old, value) -> memField.setDisable(!value));
         javaRow.setAlignment(Pos.CENTER_LEFT);
         memoryRow.setAlignment(Pos.CENTER_LEFT);
         iconRow.setAlignment(Pos.CENTER_LEFT);
@@ -165,7 +159,7 @@ public final class InstanceForm {
         Motion.attachAll(iconButton);
 
         javaRow.getChildren().addAll(javaCustom, javaPathField);
-        memoryRow.getChildren().addAll(memoryCustom, memMinField, memMaxField);
+        memoryRow.getChildren().addAll(memoryCustom, memField);
         iconRow.getChildren().addAll(iconPreviewBox, iconButton, iconLabel);
 
         Region divider = new Region();
@@ -243,8 +237,7 @@ public final class InstanceForm {
         javaCustom.setSelected(false);
         javaPathField.clear();
         memoryCustom.setSelected(false);
-        memMinField.clear();
-        memMaxField.clear();
+        memField.clear();
         iconPath = null;
         iconLabel.setText("sin icono");
         iconPreviewBox.setVisible(false);
@@ -404,8 +397,8 @@ public final class InstanceForm {
         Double max = null;
         if (memoryCustom.isSelected()) {
             try {
-                min = Double.parseDouble(memMinField.getText().trim());
-                max = Double.parseDouble(memMaxField.getText().trim());
+                min = Double.parseDouble(memField.getText().trim());
+                max = min; /* heap fijo: -Xms=-Xmx */
             } catch (Exception e) {
                 onError.accept("La memoria debe ser numerica (GB)");
                 return;
