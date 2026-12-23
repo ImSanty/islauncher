@@ -857,7 +857,7 @@ public final class HomePanel implements Panel {
 
     /**
      * Fase 1.4: la lista de instancias es un view persistente en el centro (ya no
-     * es un popup). Renderiza secciones Servidor/Local + rows, marca la
+     * es un popup). Renderiza secciones Instancias/Custom + rows, marca la
      * seleccionada, actualiza el label del rail y el enablement de las acciones.
      */
     private void renderInstanceView() {
@@ -875,7 +875,7 @@ public final class HomePanel implements Panel {
                     currentSelected = instanceSelect;
                     instancesList.getChildren().clear();
                     // Fase 2.1/2.2: tiles agrupados por seccion colapsable
-                    // (Servidor/Local). La whitelist solo filtra las del servidor.
+                    // (Instancias/Custom). La whitelist solo filtra las del servidor.
                     FlowPane serverTiles = new FlowPane(12, 12);
                     serverTiles.getStyleClass().add("tile-flow");
                     FlowPane localTiles = new FlowPane(12, 12);
@@ -901,10 +901,10 @@ public final class HomePanel implements Panel {
                         }
                     }
                     if (anyServer) {
-                        instancesList.getChildren().add(sectionBox("Servidor", serverTiles));
+                        instancesList.getChildren().add(sectionBox("Instancias", serverTiles));
                     }
                     if (anyLocal) {
-                        instancesList.getChildren().add(sectionBox("Local", localTiles));
+                        instancesList.getChildren().add(sectionBox("Custom", localTiles));
                     }
                     updateRail(selectedEntry);
                 });
@@ -1093,7 +1093,7 @@ public final class HomePanel implements Panel {
         }
     }
 
-    /** Subtítulo de la tile: versión · loader; fallback Local/Servidor. */
+    /** Subtítulo de la tile: versión · loader; fallback Custom/Instancias. */
     private static String instanceSubtitle(InstanceEntry instance) {
         StringBuilder sb = new StringBuilder();
         if (instance.loadder() != null && instance.loadder().minecraftVersion() != null) {
@@ -1104,7 +1104,7 @@ public final class HomePanel implements Panel {
             }
         }
         if (sb.length() == 0) {
-            sb.append(instance.isLocal() ? "Local" : "Servidor");
+            sb.append(instance.isLocal() ? "Custom" : "Instancias");
         }
         return sb.toString();
     }
@@ -1145,7 +1145,7 @@ public final class HomePanel implements Panel {
         playSelectedBadge.getStyleClass().removeAll("local", "server");
         if (selected != null) {
             playSelectedBadge.getStyleClass().add(local ? "local" : "server");
-            playSelectedBadge.setText(local ? "LOCAL" : "SERVIDOR");
+            playSelectedBadge.setText(local ? "CUSTOM" : "INSTANCIAS");
             playSelectedIcon.setImage(selectedIcon(selected));
         } else {
             playSelectedBadge.setText("—");
