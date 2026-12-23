@@ -21,7 +21,7 @@ Label {
    CSS gana a setBackground() (sonda T5.4-B) y lo dejaba sin fondo. */
 .app-root, .panels, .panel, .home-body, .home-bottom,
 .play-elements, .progress-bar-container, .new-tab, .instances-List,
-.tabs-container, .settings-body, .credits-list, .input-login, .login-options,
+.settings-body, .settings-content, .settings-page, .credits-list, .input-login, .login-options,
 .options, .info-starting-game, .header-text, .bbWrapper {
     -fx-background-color: transparent;
 }
@@ -512,96 +512,109 @@ TextField:focused, PasswordField:focused {
 
 /* ---------------------------------------------------------------- settings */
 
-/* settings.css adaptado (T5.8) + rework UI solid-dark: nav vertical 22% con
-   superficie solida + borde derecho + sombra, titre-tab y settings-elements-box
-   solidos, botones de acción verdes, grupos de opciones solidos con active-*
-   verde, inputs oscuros solidos #262626, slider línea blanca + thumbs verdes,
-   credits con icono + arrow verde. JavaFX no tiene linear-gradient,
-   letter-spacing, text-transform ni backdrop-filter: el uppercase va en código
-   (T5.12 ajusta). */
+/* Settings en ventana propia (PLAN-SETTINGS S.2/S.3): layout del PageDialog de
+   PrismLauncher adaptado al solid-dark de Voxelite — sidebar izquierda (filas
+   icono + label, activa con acento verde) + header con el nombre de la página +
+   páginas apiladas con group boxes. La ventana abraza el contenido
+   (DialogWindow USE_COMPUTED_SIZE) y el scroll acota las páginas altas
+   (Launcher tiene 5 boxes). JavaFX no tiene letter-spacing ni text-transform:
+   el uppercase va en código. */
 
-.nav-settings {
-    -fx-pref-width: 282; /* 22% de 1280 */
-    -fx-min-width: 240;
+/* El root del scene del DialogWindow lleva el background del tema (el sidebar
+   y los boxes van en -surface → contraste sin recuadros extra). */
+.settings-window-root { -fx-background-color: -background; }
+
+.settings-nav {
+    -fx-pref-width: 220;
+    -fx-min-width: 220;
+    -fx-max-width: 220;
     -fx-background-color: -surface;
     -fx-border-color: -border;
     -fx-border-width: 0 1 0 0;
-    -fx-padding: 32 0; /* 2rem 0 */
-    -fx-alignment: center; /* flex column + align-items center */
-    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.55), 48, 0, 18, 0); /* 18px 0 48px */
+    -fx-padding: 18 14;
+    -fx-alignment: top-left;
 }
-.nav-settings-title {
-    -fx-font-size: 14px; /* 0.9rem */
-    -fx-font-weight: bold; /* 600 */
-    -fx-padding: 0 0 16 0; /* margin-bottom 1rem */
-}
-.nav-box {
-    -fx-alignment: center;
-}
-.nav-settings-btn {
+.settings-nav-box { -fx-alignment: top-left; }
+
+/* Fila del sidebar: icono + label; activa = rail verde + tinte + label verde */
+.settings-nav-item {
+    -fx-pref-width: 192;
+    -fx-max-width: 192;
+    -fx-background-color: transparent;
+    -fx-background-radius: 10;
+    -fx-border-color: transparent;
+    -fx-border-width: 0 0 0 3;
+    -fx-border-radius: 4;
     -fx-text-fill: #f5f5f5;
-    -fx-font-size: 16px; /* 1rem */
+    -fx-font-size: 15px;
+    -fx-alignment: center-left;
+    -fx-graphic-text-gap: 12;
+    -fx-padding: 10 12;
+    -fx-cursor: hand;
+}
+.settings-nav-item:hover { -fx-background-color: -surface-hover; }
+.settings-nav-item.active {
+    -fx-background-color: rgba(13, 209, 102, 0.14);
+    -fx-border-color: #0dd166;
+    -fx-text-fill: #0dd166;
+}
+
+.settings-content {
+    -fx-background-color: transparent;
+    -fx-padding: 20 24;
+    -fx-alignment: top-left;
+}
+/* Header de página (eco del QLabel bold del PageDialog de Prism) */
+.settings-page-title {
+    -fx-font-size: 22px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #f5f5f5;
+}
+.settings-page { -fx-alignment: top-left; }
+
+/* Scroll de las páginas: sin fondo, scrollbar fina (mismo patrón que popup-scroll) */
+.settings-scroll {
+    -fx-background-color: transparent;
+    -fx-padding: 0;
+}
+/* Modena pinta el viewport con `-fx-background` (blanco) → se limpia igual
+   que en popup-scroll (ambas propiedades). */
+.settings-scroll > .viewport {
+    -fx-background-color: transparent;
+    -fx-background: transparent;
+}
+.settings-scroll .scroll-bar:vertical { -fx-pref-width: 6; }
+.settings-scroll .scroll-bar:vertical .thumb {
+    -fx-background-color: rgba(245, 245, 245, 0.25);
+    -fx-background-radius: 3;
+}
+.settings-scroll .scroll-bar:vertical .track { -fx-background-color: transparent; }
+
+/* Título de group box (Prism): label chico muted sobre el box */
+.setting-group-title {
+    -fx-font-size: 12px;
+    -fx-font-weight: bold;
+    -fx-text-fill: -text-muted;
+    -fx-padding: 4 0 0 2;
+}
+
+/* Group box: agrupa el texto descriptivo + la fila de control (ancho completo
+   de la columna — la ventana ya acota el contenido). */
+.settings-elements-box {
     -fx-background-color: -surface;
     -fx-background-radius: 10;
-    -fx-padding: 6 16; /* 0.4rem 1rem */
-    -fx-pref-width: 197; /* 70% del nav */
-    -fx-alignment: center; /* text-align center */
     -fx-border-color: -border;
     -fx-border-radius: 10;
     -fx-border-width: 1;
-    -fx-cursor: hand;
-}
-.nav-settings-btn:hover { -fx-background-color: -surface-hover; }
-.active-settings-BTN {
-    -fx-background-color: #0dd166;
-    -fx-border-color: #0dd166;
-    -fx-border-width: 3;
-}
-#save {
-    -fx-background-color: #0dd166;
-    -fx-border-color: #0dd166;
-    -fx-border-width: 3;
-    -fx-background-radius: 12;
-    -fx-border-radius: 12;
-    -fx-font-size: 16px;
-    -fx-font-weight: bold;
-}
-#save:hover { -fx-background-color: #2edc68; }
-
-.container-settings {
-    -fx-background-color: transparent;
-    -fx-alignment: center; /* align-items center del flex column */
-    -fx-padding: 0 8;
+    -fx-padding: 16 20;
+    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.35), 24, 0, 0, 8);
 }
 
-.titre-tab {
-    -fx-font-size: 18px; /* 1.1rem */
-    -fx-font-weight: bold; /* 600 */
-    -fx-padding: 8 32; /* 0.5rem 2rem */
-    -fx-background-color: -surface;
-    -fx-background-radius: 8;
-    -fx-border-color: -border;
-    -fx-border-radius: 8;
-    -fx-border-width: 1;
-    -fx-alignment: center; /* justify-content center */
-}
-
-.settings-elements-box {
-    -fx-background-color: -surface;
-    -fx-background-radius: 8;
-    -fx-border-color: -border;
-    -fx-border-radius: 8;
-    -fx-border-width: 1;
-    -fx-padding: 20 32; /* 1.25rem 2rem */
-    -fx-pref-width: 800; /* 80% del container */
-    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.45), 48, 0, 0, 25);
-}
-
-.setting-row { -fx-padding: 4 0; }
+.setting-row { -fx-padding: 4 0; -fx-alignment: center-left; }
 .setting-text {
     -fx-text-fill: #f5f5f5;
-    -fx-font-size: 15px; /* 0.95rem */
-    -fx-max-width: 470; /* 62ch aprox */
+    -fx-font-size: 14px;
+    -fx-wrap-text: true;
 }
 
 /* botones de acción (verde): max-files-btn / size-btn / java-path-btn */

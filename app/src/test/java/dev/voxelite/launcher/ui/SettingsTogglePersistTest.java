@@ -57,11 +57,11 @@ class SettingsTogglePersistTest {
         for (int i = 0; i < 200 && !stage.isShowing(); i++) {
             Thread.sleep(25);
         }
-        // el botón de consola vive en el tab "launcher" (oculto por defecto):
-        // primero switch de tab vía el accessor público del harness
+        // el botón de consola vive en la página "launcher" (oculta por defecto):
+        // primero switch de página vía el accessor público del panel
         FxRobot robot = new FxRobot();
-        robot.clickOn(panel.navLabelById("launcher"));
-        for (int i = 0; i < 200 && !panel.tabVisible("launcher"); i++) {
+        robot.clickOn(panel.navItemById("launcher"));
+        for (int i = 0; i < 200 && !panel.pageVisible("launcher"); i++) {
             Thread.sleep(25);
         }
         robot.clickOn(panel.consoleWindowBtn());

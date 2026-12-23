@@ -29,7 +29,7 @@ public final class Motion {
     /** Clases clicables del port que reciben motion; {@link Button} va por tipo. */
     private static final Set<String> CLICKABLE = Set.of(
             "settings-btn", "player-head", "play-instance", "instance-select",
-            "close-popup", "instance-elements", "nav-settings-btn", "credit-item",
+            "close-popup", "instance-elements", "settings-nav-item", "credit-item",
             "account", "add", "delete-profile", "console-btn", "rpc-btn",
             "close-btn", "max-files-btn", "size-btn", "java-path-btn",
             "tile-play", /* chip de play: hover/press con respuesta */

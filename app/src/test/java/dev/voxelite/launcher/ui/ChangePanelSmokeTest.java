@@ -31,21 +31,23 @@ class ChangePanelSmokeTest {
         ctx.presence = new Presence(); /* threads daemon; IPC sin Discord = no-op */
         AppShell shell = new AppShell(fxStage(), ctx);
 
+        /* settings ya no es un panel (ventana propia, PLAN-SETTINGS S.1): el
+           smoke prueba el mecanismo genérico con un panel fake neutral. */
         Panel home = fakePanel("home");
-        Panel settings = fakePanel("settings");
+        Panel other = fakePanel("details");
         shell.panelList.add(home);
-        shell.panelList.add(settings);
+        shell.panelList.add(other);
         StackPane homeRoot = home.build();
-        StackPane settingsRoot = settings.build();
+        StackPane otherRoot = other.build();
         shell.panelRoots.add(homeRoot);
-        shell.panelRoots.add(settingsRoot);
+        shell.panelRoots.add(otherRoot);
         homeRoot.setVisible(true);
 
-        shell.changePanel("settings");
+        shell.changePanel("details");
 
         String active = await(() -> shell.activePanel);
-        assertEquals("settings", active);
-        assertTrue(settingsRoot.isVisible());
+        assertEquals("details", active);
+        assertTrue(otherRoot.isVisible());
         assertFalse(homeRoot.isVisible());
     }
 

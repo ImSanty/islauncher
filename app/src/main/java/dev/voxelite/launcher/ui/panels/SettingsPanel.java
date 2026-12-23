@@ -13,13 +13,14 @@ import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
 import com.sun.management.OperatingSystemMXBean;
 
-import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
 import javafx.scene.control.Button;
+import javafx.scene.control.ContentDisplay;
 import javafx.scene.control.Label;
+import javafx.scene.control.ScrollPane;
 import javafx.scene.control.Slider;
 import javafx.scene.control.TextField;
 import javafx.scene.layout.HBox;
@@ -34,6 +35,8 @@ import dev.voxelite.launcher.core.config.RemoteConfig.InstanceEntry;
 import dev.voxelite.launcher.state.LauncherContext;
 import dev.voxelite.launcher.ui.AppShell;
 import dev.voxelite.launcher.ui.Fonts;
+import dev.voxelite.launcher.ui.ImageUtil;
+import dev.voxelite.launcher.ui.Motion;
 
 import static dev.voxelite.launcher.ui.panels.JsonUtil.doubleOrNull;
 import static dev.voxelite.launcher.ui.panels.JsonUtil.ensureObj;
@@ -42,29 +45,36 @@ import static dev.voxelite.launcher.ui.panels.JsonUtil.obj;
 import static dev.voxelite.launcher.ui.panels.JsonUtil.str;
 
 /**
- * Panel settings (T4.7/T4.8, `panels/settings.js`): nav Cuentas/Launcher/Java/
- * Créditos/Guardar, cuentas (add row + select + delete con re-check de
- * whitelist y `setInstance`), RAM (bean total/libre + slider clamped al 80%),
- * java path (FileChooser + validación `java`/`javaw`), resolución, descargas
- * simultáneas, consola, RPC, cierre del launcher y créditos con openExternal.
- * UI en código Java puro (sin FXML).
+ * Settings en ventana propia (PLAN-SETTINGS S.1/S.2, T4.7/T4.8): el panel sale
+ * de `panelRoots` y vive en un `DialogWindow` ("Configuración", no modal), con
+ * el layout del `PageDialog` de PrismLauncher adaptado al estilo solid-dark de
+ * Voxelite: sidebar izquierda (fila icono + label, activa con acento verde) +
+ * header con el nombre de la página + páginas apiladas (visible/managed) con sus
+ * group boxes; `refit()` al cambiar de página (la ventana abraza el contenido).
+ * Cuentas/Launcher/Java/Créditos conservan el contenido y la semántica de
+ * escritura (commit-on-blur/Enter, slider en release, worker `ctx.exec`).
  *
- * Desviación de port documentada (2026-11-28): `alert('El nombre del archivo
- * debe ser java o javaw')` del original se muestra con el popup del shell
- * (mismo texto literal) porque JavaFX no tiene alert nativo.
+ * Desviaciones de port documentadas: (1) sin footer OK/Cancel — los cambios
+ * siguen escribiendo al `.vdb` en vivo (Prism bufferiza hasta OK; nuestra
+ * semántica ya está testeada y bufferizar arriesga perder cambios si el proceso
+ * muere); (2) `alert('El nombre del archivo debe ser java o javaw')` del
+ * original se muestra con el popup del shell (mismo texto literal) porque
+ * JavaFX no tiene alert nativo.
  */
 public final class SettingsPanel implements Panel {
 
-    private Label account;
-    private Label launcher;
-    private Label java;
-    private Label credits;
-    private Label save;
+    private Button accountItem;
+    private Button launcherItem;
+    private Button javaItem;
+    private Button creditsItem;
+    private Button[] navItems;
 
-    private VBox accountTab;
-    private VBox launcherTab;
-    private VBox javaTab;
-    private VBox creditsTab;
+    private Label pageTitle;
+    private VBox accountPage;
+    private VBox launcherPage;
+    private VBox javaPage;
+    private VBox creditsPage;
+    private VBox[] pages;
 
     private FlowPane accountsList;
     /* Gestión de cuentas (2026-12-23): fuera el addRow único → dos accesos
@@ -116,28 +126,27 @@ public final class SettingsPanel implements Panel {
     private String lastHeight;
 
     // Accesorios para el harness E2E (Verificación Fase 4)
-    public Label navLabelById(String id) {
+    /** Fila del sidebar por id (Button): el harness/test clickea y selecciona. */
+    public Node navItemById(String id) {
         switch (id) {
             case "account":
-                return account;
+                return accountItem;
             case "launcher":
-                return launcher;
+                return launcherItem;
             case "java":
-                return java;
+                return javaItem;
             case "credits":
-                return credits;
-            case "save":
-                return save;
+                return creditsItem;
             default:
                 return null;
         }
     }
 
-    public boolean tabVisible(String id) {
-        String want = id + "-tab";
-        for (VBox tab : new VBox[] { accountTab, launcherTab, javaTab, creditsTab }) {
-            if (want.equals(tab.getId())) {
-                return tab.isVisible();
+    public boolean pageVisible(String id) {
+        String want = id + "-page";
+        for (VBox page : pages) {
+            if (want.equals(page.getId())) {
+                return page.isVisible();
             }
         }
         return false;
@@ -180,195 +189,49 @@ public final class SettingsPanel implements Panel {
         return "settings";
     }
 
+
     @Override
     public StackPane build() {
         StackPane root = new StackPane();
+        root.getStyleClass().add("settings-window-root");
 
-        // nav vertical 22% a la izquierda (original .nav-settings): título +
-        // 5 botones; Guardar con margin 3rem
-        Label title = new Label("Configuración".toUpperCase());
-        title.getStyleClass().add("nav-settings-title");
+        // ---- sidebar (PageDialog de Prism): filas icono + label ----
+        accountItem = navItem("account", "user", "Cuentas");
+        launcherItem = navItem("launcher", "sliders", "Launcher");
+        javaItem = navItem("java", "coffee", "Java");
+        creditsItem = navItem("credits", "heart", "Créditos");
+        navItems = new Button[] { accountItem, launcherItem, javaItem, creditsItem };
+        VBox navBox = new VBox(4, navItems);
+        navBox.getStyleClass().add("settings-nav-box");
+        VBox sidebar = new VBox(navBox);
+        sidebar.getStyleClass().add("settings-nav");
 
-        account = navLabel("account", "Cuentas");
-        launcher = navLabel("launcher", "Launcher");
-        java = navLabel("java", "Java");
-        credits = navLabel("credits", "Créditos");
-        save = navLabel("save", "Guardar");
-        account.getStyleClass().add("active-settings-BTN");
-        VBox navBox = new VBox(8, account, launcher, java, credits, save);
-        navBox.getStyleClass().add("nav-box");
-        VBox.setMargin(save, new Insets(48, 0, 0, 0)); /* margin 3rem */
+        // ---- columna derecha: header de página + páginas apiladas ----
+        pageTitle = new Label("Cuentas");
+        pageTitle.getStyleClass().add("settings-page-title");
 
-        // tab cuentas
-        accountTab = new VBox(10);
-        accountTab.setId("account-tab");
-        accountTab.getStyleClass().add("container-settings");
-        accountTab.getStyleClass().add("account-tab");
-        accountTab.getStyleClass().add("active-container-settings");
-        accountsList = new FlowPane(15, 15); /* flex wrap center del .accounts-list */
-        accountsList.setAlignment(javafx.geometry.Pos.TOP_CENTER);
-        accountsList.getStyleClass().add("accounts-list");
-        // Dos accesos (2026-12-23): Microsoft → flow actual (WebView embebido);
-        // offline → field inline para elegir el nombre de la cuenta.
-        msAccountBtn = new Button("Cuenta de Microsoft");
-        msAccountBtn.getStyleClass().addAll("connect", "account-action");
-        offlineAccountBtn = new Button("Cuenta offline");
-        offlineAccountBtn.getStyleClass().addAll("cancel", "account-action");
-        HBox actionRow = new HBox(10, msAccountBtn, offlineAccountBtn);
-        actionRow.getStyleClass().add("account-actions");
-        actionRow.setAlignment(Pos.CENTER_LEFT);
-        offlineNameField = new TextField();
-        offlineNameField.setPromptText("Nombre de la cuenta offline");
-        HBox.setHgrow(offlineNameField, Priority.ALWAYS);
-        offlineCreateBtn = new Button("Crear cuenta");
-        offlineCreateBtn.getStyleClass().addAll("connect", "account-action");
-        offlineCancelBtn = new Button("Cancelar");
-        offlineCancelBtn.getStyleClass().addAll("cancel", "account-action");
-        offlineRow = new HBox(10, offlineNameField, offlineCreateBtn, offlineCancelBtn);
-        offlineRow.getStyleClass().add("account-offline-row");
-        offlineRow.setAlignment(Pos.CENTER_LEFT);
-        offlineRow.setVisible(false);
-        offlineRow.setManaged(false);
-        accountTab.getChildren().addAll(sectionTitle("Cuentas"), accountsList, actionRow, offlineRow);
+        accountPage = buildAccountPage();
+        launcherPage = buildLauncherPage();
+        javaPage = buildJavaPage();
+        creditsPage = buildCreditsPage();
+        pages = new VBox[] { accountPage, launcherPage, javaPage, creditsPage };
 
-        // tab launcher
-        launcherTab = new VBox(10);
-        launcherTab.setId("launcher-tab");
-        launcherTab.getStyleClass().add("container-settings");
-        launcherTab.getStyleClass().add("launcher-tab");
-        launcherTab.setVisible(false);
-        launcherTab.setManaged(false);
+        StackPane pagesStack = new StackPane(pages);
+        ScrollPane scroll = new ScrollPane(pagesStack);
+        scroll.setFitToWidth(true);
+        scroll.setPannable(false);
+        /* Acota la ventana: Launcher tiene 5 group boxes (~900 de contenido) →
+           sin tope la ventana superaría el monitor. */
+        scroll.setMaxHeight(620);
+        scroll.getStyleClass().add("settings-scroll");
+        VBox.setVgrow(scroll, Priority.ALWAYS);
 
-        maxFilesInput = new TextField();
-        maxFilesInput.getStyleClass().add("max-files");
-        maxFilesInput.getStyleClass().add("input-max-files");
-        maxFilesReset = new Label("Por defecto");
-        maxFilesReset.getStyleClass().add("max-files-btn");
-        maxFilesReset.getStyleClass().add("reset");
-        consoleHiddenBtn = new Label("Ocultar consola");
-        consoleHiddenBtn.getStyleClass().add("console-btn");
-        consoleWindowBtn = new Label("Mostrar consola");
-        consoleWindowBtn.getStyleClass().add("console-btn");
-        rpcOnBtn = new Label("Activar");
-        rpcOnBtn.getStyleClass().add("rpc-btn");
-        rpcOffBtn = new Label("Desactivar");
-        rpcOffBtn.getStyleClass().add("rpc-btn");
-        widthSize = new TextField();
-        widthSize.getStyleClass().add("input-resolution");
-        heightSize = new TextField();
-        heightSize.getStyleClass().add("input-resolution");
-        sizeReset = new Label("Por defecto");
-        sizeReset.getStyleClass().add("size-btn");
-        sizeReset.getStyleClass().add("reset");
-        closeLauncherBtn = new Label("Cerrar launcher al iniciar el juego");
-        closeLauncherBtn.getStyleClass().add("close-btn");
-        closeLauncherBtn.getStyleClass().add("close-launcher");
-        closeNoneBtn = new Label("Mantener launcher abierto");
-        closeNoneBtn.getStyleClass().add("close-btn");
-        closeNoneBtn.getStyleClass().add("close-none");
-        closeAllBtn = new Label("Cerrar juego si se cierra el launcher");
-        closeAllBtn.getStyleClass().add("close-btn");
-        closeAllBtn.getStyleClass().add("close-all");
+        VBox content = new VBox(14, pageTitle, scroll);
+        content.getStyleClass().add("settings-content");
 
-        // filas de opción estiradas (original flex 1 1 0)
-        for (Label b : new Label[] { consoleHiddenBtn, consoleWindowBtn, rpcOnBtn, rpcOffBtn,
-            closeLauncherBtn, closeNoneBtn, closeAllBtn }) {
-            HBox.setHgrow(b, Priority.ALWAYS);
-        }
-        // size-cross del original: glyph close (Icons E90E) entre ambos inputs
-        Label cross = Fonts.iconLabel("icon-close");
-        cross.getStyleClass().add("size-cross");
-
-        launcherTab.getChildren().addAll(
-            sectionTitle("Descargas simultáneas"),
-            settingsBox(settingText("Indicá cuántos archivos querés descargar al mismo tiempo durante una actualización o instalación.\n\nValores muy altos pueden saturar tu conexión, así que subilo solo si necesitás acelerar descargas grandes."),
-                row(maxFilesInput, maxFilesReset)),
-            sectionTitle("Consola del juego"),
-            settingsBox(settingText("Elegí si preferís ocultar la consola o verla en una ventana aparte cuando el juego arranca. Verla ayuda a seguir el progreso y revisar logs si algo falla."),
-                row(consoleHiddenBtn, consoleWindowBtn)),
-            sectionTitle("Discord Rich Presence"),
-            settingsBox(settingText("Mostrá tu estado en Discord mientras usás el launcher. Podés apagarlo si preferís mantenerlo oculto."),
-                row(rpcOnBtn, rpcOffBtn)),
-            sectionTitle("Resolución del juego"),
-            settingsBox(settingText("Ajustá la resolución si la predeterminada no te resulta cómoda.\nPodés elegir la que quieras; 1280 x 720 suele funcionar bien en la mayoría de las pantallas."),
-                row(widthSize, cross, heightSize, sizeReset)),
-            sectionTitle("Launcher durante el juego"),
-            settingsBox(settingText("Definí qué pasa con el launcher una vez que el juego está en marcha."),
-                row(closeLauncherBtn, closeNoneBtn, closeAllBtn)));
-
-        // tab java
-        javaTab = new VBox(10);
-        javaTab.setId("java-tab");
-        javaTab.getStyleClass().add("container-settings");
-        javaTab.getStyleClass().add("java-tab");
-        javaTab.setVisible(false);
-        javaTab.setManaged(false);
-
-        totalRamLabel = new Label("0");
-        totalRamLabel.getStyleClass().add("total-ram");
-        freeRamLabel = new Label("0");
-        freeRamLabel.getStyleClass().add("free-ram");
-        memorySlider = new Slider(0.5, 8.0, 2.0);
-        memorySlider.getStyleClass().add("memory-slider");
-        sliderMaxLabel = new Label("2 GB");
-        sliderMaxLabel.getStyleClass().add("slider-touch-right");
-
-        javaPathTxt = new Label("");
-        javaPathTxt.getStyleClass().add("java-path-txt");
-        javaPathInput = new TextField();
-        javaPathInput.getStyleClass().add("java-path-input-text");
-        javaPathInput.setDisable(true);
-        javaPathSet = new Label("Abrir");
-        javaPathSet.getStyleClass().add("java-path-btn");
-        javaPathReset = new Label("Por defecto");
-        javaPathReset.getStyleClass().add("java-path-btn");
-        javaPathReset.getStyleClass().add("reset");
-
-        // .ram-info-block del original: bloque con las dos líneas de RAM
-        VBox ramInfo = new VBox(2,
-            new HBox(4, new Label("Tenés un total de"), totalRamLabel, new Label("GB de RAM.")),
-            new HBox(4, new Label("Tenés"), freeRamLabel, new Label("GB de RAM disponible.")));
-        ramInfo.getStyleClass().add("ram-info-block");
-        javaTab.getChildren().addAll(
-            sectionTitle("Configuración de Java"),
-            settingsBox(settingText("Asigná la RAM que querés destinar al juego. Para ModPacks grandes tal vez necesites un poco más.\n\nMové el control para definir la memoria total. Evitá superar el 65% de la RAM disponible para mantener la estabilidad."),
-                row(memorySlider, sliderMaxLabel), ramInfo),
-            sectionTitle("Java runtime"),
-            settingsBox(settingText("El launcher instala y actualiza Java por vos."),
-                javaPathTxt,
-                settingText("Si preferís usar otra versión, seleccionala manualmente."),
-                javaPathInput,
-                row(javaPathSet, javaPathReset)));
-
-        // tab créditos
-        creditsTab = new VBox(10);
-        creditsTab.setId("credits-tab");
-        creditsTab.getStyleClass().add("container-settings");
-        creditsTab.getStyleClass().add("credits-tab");
-        creditsTab.setVisible(false);
-        creditsTab.setManaged(false);
-
-        creditsList = new VBox(16); /* gap 1rem */
-        creditsList.getStyleClass().add("credits-list");
-        creditsList.getChildren().addAll(
-            creditRow("github", "GitHub", "https://github.com/ImSanty", "Código fuente y aportes", "@ImSanty"),
-            creditRow("youtube", "YouTube", "https://www.youtube.com/ImSanty", "Videos y guías del launcher", "@ImSanty"),
-            creditRow("discord", "Discord", "", "Soporte y comunidad", "Próximamente"));
-        creditsTab.getChildren().addAll(
-            sectionTitle("Créditos y redes"),
-            settingsBox(settingText("Seguí las novedades del proyecto en estas redes oficiales."),
-                creditsList));
-
-        VBox tabsContainer = new VBox(12, accountTab, launcherTab, javaTab, creditsTab);
-        tabsContainer.getStyleClass().add("tabs-container");
-        VBox.setVgrow(tabsContainer, Priority.ALWAYS);
-
-        // .container del original: fila nav (22%) + tabs (80%)
-        VBox nav = new VBox(title, navBox);
-        nav.getStyleClass().add("nav-settings");
-        HBox body = new HBox(nav, tabsContainer);
+        HBox body = new HBox(sidebar, content);
         body.getStyleClass().add("settings-body");
-        HBox.setHgrow(tabsContainer, Priority.ALWAYS);
+        HBox.setHgrow(content, Priority.ALWAYS);
         root.getChildren().add(body);
         return root;
     }
@@ -382,7 +245,6 @@ public final class SettingsPanel implements Panel {
         shell.setAccountDeleteHandler(this::deleteAccount);
         shell.setAccountSelectHandler(this::selectAccount);
 
-        wireNav();
         wireAccounts();
         wireLauncher();
         wireJava();
@@ -404,64 +266,80 @@ public final class SettingsPanel implements Panel {
         });
     }
 
-    /** `focusAccountSettingsTab()` de `home.js`: click en player-head. */
-    public void focusAccountTab() {
-        ctx.runLater(() -> {
-            setActiveNav("account");
-            showTab("account");
-        });
+    /** Selecciona la página del sidebar (bubble de perfil → "account"). */
+    public void selectPage(String id) {
+        ctx.runLater(() -> applyPage(id));
     }
 
-    // ---------------------------------------------------------------- nav
-
-    private void wireNav() {
-        account.setOnMouseClicked(e -> navClick("account"));
-        launcher.setOnMouseClicked(e -> navClick("launcher"));
-        java.setOnMouseClicked(e -> navClick("java"));
-        credits.setOnMouseClicked(e -> navClick("credits"));
-        save.setOnMouseClicked(e -> navClick("save"));
-    }
-
-    /** `save` re-activa Cuentas + tab account y vuelve a home. */
-    private void navClick(String id) {
-        ctx.runLater(() -> {
-            if ("save".equals(id)) {
-                setActiveNav("account");
-                showTab("account");
-                shell.changePanel("home");
-                return;
-            }
-            setActiveNav(id);
-            showTab(id);
-        });
-    }
-
-    private void setActiveNav(String id) {
-        Label[] labels = { account, launcher, java, credits, save };
-        for (Label label : labels) {
-            label.getStyleClass().remove("active-settings-BTN");
-            if (label.getId().equals(id)) {
-                label.getStyleClass().add("active-settings-BTN");
+    private void applyPage(String id) {
+        for (Button item : navItems) {
+            item.getStyleClass().remove("active");
+            if (item.getId().equals(id)) {
+                item.getStyleClass().add("active");
             }
         }
+        for (VBox page : pages) {
+            boolean active = page.getId().equals(id + "-page");
+            page.setVisible(active);
+            page.setManaged(active);
+        }
+        pageTitle.setText(pageTitleOf(id));
+        /* La ventana abraza el contenido de cada página (DialogWindow
+           USE_COMPUTED_SIZE) → se re-mide al cambiar. */
+        shell.refitSettingsWindow();
     }
 
-    /** Tabs con `display:none` → visible/managed + `active-container-settings`. */
-    private void showTab(String id) {
-        VBox[] tabs = { accountTab, launcherTab, javaTab, creditsTab };
-        for (VBox tab : tabs) {
-            boolean active = tab.getId().equals(id + "-tab");
-            tab.setVisible(active);
-            tab.setManaged(active);
-            if (active) {
-                tab.getStyleClass().add("active-container-settings");
-            } else {
-                tab.getStyleClass().remove("active-container-settings");
-            }
+    private static String pageTitleOf(String id) {
+        switch (id) {
+            case "launcher":
+                return "Launcher";
+            case "java":
+                return "Java";
+            case "credits":
+                return "Créditos";
+            default:
+                return "Cuentas";
         }
     }
 
     // ---------------------------------------------------------------- cuentas
+
+    private VBox buildAccountPage() {
+        VBox page = new VBox(12);
+        page.setId("account-page");
+        page.getStyleClass().add("settings-page");
+        accountsList = new FlowPane(15, 15);
+        accountsList.getStyleClass().add("accounts-list");
+        // La lista de cuentas puede crecer (varias filas) → scroll acotado para
+        // que la ventana no supere la pantalla (Prism usa un list view).
+        ScrollPane accountsScroll = new ScrollPane(accountsList);
+        accountsScroll.setFitToWidth(true);
+        accountsScroll.setPannable(false);
+        accountsScroll.setMaxHeight(330);
+        accountsScroll.getStyleClass().add("settings-scroll");
+
+        msAccountBtn = new Button("Cuenta de Microsoft");
+        msAccountBtn.getStyleClass().addAll("connect", "account-action");
+        offlineAccountBtn = new Button("Cuenta offline");
+        offlineAccountBtn.getStyleClass().addAll("cancel", "account-action");
+        HBox actionRow = new HBox(10, msAccountBtn, offlineAccountBtn);
+        actionRow.getStyleClass().add("account-actions");
+        actionRow.setAlignment(Pos.CENTER_LEFT);
+        offlineNameField = new TextField();
+        offlineNameField.setPromptText("Nombre de la cuenta offline");
+        HBox.setHgrow(offlineNameField, Priority.ALWAYS);
+        offlineCreateBtn = new Button("Crear cuenta");
+        offlineCreateBtn.getStyleClass().addAll("connect", "account-action");
+        offlineCancelBtn = new Button("Cancelar");
+        offlineCancelBtn.getStyleClass().addAll("cancel", "account-action");
+        offlineRow = new HBox(10, offlineNameField, offlineCreateBtn, offlineCancelBtn);
+        offlineRow.getStyleClass().add("account-offline-row");
+        offlineRow.setAlignment(Pos.CENTER_LEFT);
+        offlineRow.setVisible(false);
+        offlineRow.setManaged(false);
+        page.getChildren().addAll(accountsScroll, actionRow, offlineRow);
+        return page;
+    }
 
     private void wireAccounts() {
         msAccountBtn.setOnAction(e -> shell.loginMicrosoft());
@@ -481,6 +359,7 @@ public final class SettingsPanel implements Panel {
     private void toggleOfflineRow(boolean visible) {
         offlineRow.setVisible(visible);
         offlineRow.setManaged(visible);
+        shell.refitSettingsWindow();
     }
 
     /** Click de fila de cuenta: popup, readData, `setInstance`, select y `account_selected`. */
@@ -515,6 +394,7 @@ public final class SettingsPanel implements Panel {
                 ctx.db.deleteData("accounts", id);
                 ctx.runLater(() -> {
                     accountsList.getChildren().remove(row);
+                    shell.refitSettingsWindow();
                     if (accountsList.getChildren().size() == 1) {
                         shell.openLoginWindow();
                     }
@@ -565,6 +445,70 @@ public final class SettingsPanel implements Panel {
     }
 
     // ---------------------------------------------------------------- launcher
+
+    private VBox buildLauncherPage() {
+        VBox page = new VBox(12);
+        page.setId("launcher-page");
+        page.getStyleClass().add("settings-page");
+
+        maxFilesInput = new TextField();
+        maxFilesInput.getStyleClass().add("max-files");
+        maxFilesInput.getStyleClass().add("input-max-files");
+        maxFilesReset = new Label("Por defecto");
+        maxFilesReset.getStyleClass().add("max-files-btn");
+        maxFilesReset.getStyleClass().add("reset");
+        consoleHiddenBtn = new Label("Ocultar consola");
+        consoleHiddenBtn.getStyleClass().add("console-btn");
+        consoleWindowBtn = new Label("Mostrar consola");
+        consoleWindowBtn.getStyleClass().add("console-btn");
+        rpcOnBtn = new Label("Activar");
+        rpcOnBtn.getStyleClass().add("rpc-btn");
+        rpcOffBtn = new Label("Desactivar");
+        rpcOffBtn.getStyleClass().add("rpc-btn");
+        widthSize = new TextField();
+        widthSize.getStyleClass().add("input-resolution");
+        heightSize = new TextField();
+        heightSize.getStyleClass().add("input-resolution");
+        sizeReset = new Label("Por defecto");
+        sizeReset.getStyleClass().add("size-btn");
+        sizeReset.getStyleClass().add("reset");
+        closeLauncherBtn = new Label("Cerrar launcher al iniciar el juego");
+        closeLauncherBtn.getStyleClass().add("close-btn");
+        closeLauncherBtn.getStyleClass().add("close-launcher");
+        closeNoneBtn = new Label("Mantener launcher abierto");
+        closeNoneBtn.getStyleClass().add("close-btn");
+        closeNoneBtn.getStyleClass().add("close-none");
+        closeAllBtn = new Label("Cerrar juego si se cierra el launcher");
+        closeAllBtn.getStyleClass().add("close-btn");
+        closeAllBtn.getStyleClass().add("close-all");
+
+        // filas de opción estiradas (original flex 1 1 0)
+        for (Label b : new Label[] { consoleHiddenBtn, consoleWindowBtn, rpcOnBtn, rpcOffBtn,
+            closeLauncherBtn, closeNoneBtn, closeAllBtn }) {
+            HBox.setHgrow(b, Priority.ALWAYS);
+        }
+        // size-cross del original: glyph close (Icons E90E) entre ambos inputs
+        Label cross = Fonts.iconLabel("icon-close");
+        cross.getStyleClass().add("size-cross");
+
+        page.getChildren().addAll(
+            groupTitle("Descargas simultáneas"),
+            settingsBox(settingText("Indicá cuántos archivos querés descargar al mismo tiempo durante una actualización o instalación.\n\nValores muy altos pueden saturar tu conexión, así que subilo solo si necesitás acelerar descargas grandes."),
+                row(maxFilesInput, maxFilesReset)),
+            groupTitle("Consola del juego"),
+            settingsBox(settingText("Elegí si preferís ocultar la consola o verla en una ventana aparte cuando el juego arranca. Verla ayuda a seguir el progreso y revisar logs si algo falla."),
+                row(consoleHiddenBtn, consoleWindowBtn)),
+            groupTitle("Discord Rich Presence"),
+            settingsBox(settingText("Mostrá tu estado en Discord mientras usás el launcher. Podés apagarlo si preferís mantenerlo oculto."),
+                row(rpcOnBtn, rpcOffBtn)),
+            groupTitle("Resolución del juego"),
+            settingsBox(settingText("Ajustá la resolución si la predeterminada no te resulta cómoda.\nPodés elegir la que quieras; 1280 x 720 suele funcionar bien en la mayoría de las pantallas."),
+                row(widthSize, cross, heightSize, sizeReset)),
+            groupTitle("Launcher durante el juego"),
+            settingsBox(settingText("Definí qué pasa con el launcher una vez que el juego está en marcha."),
+                row(closeLauncherBtn, closeNoneBtn, closeAllBtn)));
+        return page;
+    }
 
     private void wireLauncher() {
         // V5: el original commitea con el evento 'change' del DOM (blur/Enter),
@@ -810,6 +754,49 @@ public final class SettingsPanel implements Panel {
 
     // ---------------------------------------------------------------- java
 
+    private VBox buildJavaPage() {
+        VBox page = new VBox(12);
+        page.setId("java-page");
+        page.getStyleClass().add("settings-page");
+
+        totalRamLabel = new Label("0");
+        totalRamLabel.getStyleClass().add("total-ram");
+        freeRamLabel = new Label("0");
+        freeRamLabel.getStyleClass().add("free-ram");
+        memorySlider = new Slider(0.5, 8.0, 2.0);
+        memorySlider.getStyleClass().add("memory-slider");
+        sliderMaxLabel = new Label("2 GB");
+        sliderMaxLabel.getStyleClass().add("slider-touch-right");
+
+        javaPathTxt = new Label("");
+        javaPathTxt.getStyleClass().add("java-path-txt");
+        javaPathInput = new TextField();
+        javaPathInput.getStyleClass().add("java-path-input-text");
+        javaPathInput.setDisable(true);
+        javaPathSet = new Label("Abrir");
+        javaPathSet.getStyleClass().add("java-path-btn");
+        javaPathReset = new Label("Por defecto");
+        javaPathReset.getStyleClass().add("java-path-btn");
+        javaPathReset.getStyleClass().add("reset");
+
+        // .ram-info-block del original: bloque con las dos líneas de RAM
+        VBox ramInfo = new VBox(2,
+            new HBox(4, new Label("Tenés un total de"), totalRamLabel, new Label("GB de RAM.")),
+            new HBox(4, new Label("Tenés"), freeRamLabel, new Label("GB de RAM disponible.")));
+        ramInfo.getStyleClass().add("ram-info-block");
+        page.getChildren().addAll(
+            groupTitle("Configuración de Java"),
+            settingsBox(settingText("Asigná la RAM que querés destinar al juego. Para ModPacks grandes tal vez necesites un poco más.\n\nMové el control para definir la memoria total. Evitá superar el 65% de la RAM disponible para mantener la estabilidad."),
+                row(memorySlider, sliderMaxLabel), ramInfo),
+            groupTitle("Java runtime"),
+            settingsBox(settingText("El launcher instala y actualiza Java por vos."),
+                javaPathTxt,
+                settingText("Si preferís usar otra versión, seleccionala manualmente."),
+                javaPathInput,
+                row(javaPathSet, javaPathReset)));
+        return page;
+    }
+
     private void wireJava() {
         // V4: durante el drag el label se actualiza en vivo pero el .vdb se
         // re-escribe UNA vez por drag (en el release), no por cada tick de
@@ -963,6 +950,24 @@ public final class SettingsPanel implements Panel {
 
     // ---------------------------------------------------------------- créditos
 
+    private VBox buildCreditsPage() {
+        VBox page = new VBox(12);
+        page.setId("credits-page");
+        page.getStyleClass().add("settings-page");
+
+        creditsList = new VBox(16); /* gap 1rem */
+        creditsList.getStyleClass().add("credits-list");
+        creditsList.getChildren().addAll(
+            creditRow("github", "GitHub", "https://github.com/ImSanty", "Código fuente y aportes", "@ImSanty"),
+            creditRow("youtube", "YouTube", "https://www.youtube.com/ImSanty", "Videos y guías del launcher", "@ImSanty"),
+            creditRow("discord", "Discord", "", "Soporte y comunidad", "Próximamente"));
+        page.getChildren().addAll(
+            groupTitle("Créditos y redes"),
+            settingsBox(settingText("Seguí las novedades del proyecto en estas redes oficiales."),
+                creditsList));
+        return page;
+    }
+
     private void wireCredits() {
         for (Node row : creditsList.getChildren()) {
             String url = row.getUserData() instanceof String s ? s : "";
@@ -972,21 +977,49 @@ public final class SettingsPanel implements Panel {
 
     // ---------------------------------------------------------------- builders
 
-    private static Label navLabel(String id, String text) {
-        Label label = new Label(text);
-        label.setId(id);
-        label.getStyleClass().add("nav-settings-btn");
-        return label;
+    /** Fila del sidebar: icono SVG + label (fallback text-only si el SVG falla). */
+    private Button navItem(String id, String icon, String text) {
+        Button item = new Button(text);
+        item.setId(id);
+        item.getStyleClass().add("settings-nav-item");
+        ImageView symbol = navIcon(icon);
+        if (symbol != null) {
+            item.setGraphic(symbol);
+            item.setContentDisplay(ContentDisplay.LEFT);
+        }
+        item.setOnAction(e -> selectPage(id));
+        Motion.attachAll(item);
+        return item;
     }
 
-    private static Label sectionTitle(String text) {
-        // .titre-tab del original: text-transform uppercase
+    /** Icono del sidebar: PNG rasterizado (JavaFX 21 no tiene loader de SVG en
+     *  este runtime — "No loader for image data", sondeado en test; los iconos
+     *  viajan como el resto de /icons/). Fallback text-only si falta el PNG. */
+    private static ImageView navIcon(String name) {
+        try {
+            Image image = ImageUtil.icon("settings-" + name);
+            if (image.isError()) {
+                return null;
+            }
+            ImageView view = new ImageView(image);
+            view.setFitWidth(18);
+            view.setFitHeight(18);
+            view.setSmooth(true);
+            view.getStyleClass().add("settings-nav-icon");
+            return view;
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    private static Label groupTitle(String text) {
+        // título de group box (Prism): uppercase en código (JavaFX no lo tiene)
         Label label = new Label(text.toUpperCase());
-        label.getStyleClass().add("titre-tab");
+        label.getStyleClass().add("setting-group-title");
         return label;
     }
 
-    /** .settings-elements-box del original: glass que agrupa texto + fila. */
+    /** Group box: agrupa el texto descriptivo + la fila de control. */
     private static VBox settingsBox(Region... children) {
         VBox box = new VBox(12, children);
         box.getStyleClass().add("settings-elements-box");

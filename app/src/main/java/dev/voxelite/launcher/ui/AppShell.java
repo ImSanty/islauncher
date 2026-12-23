@@ -82,6 +82,14 @@ public final class AppShell {
     private DialogWindow loginWindow;
     private StackPane loginRoot;
 
+    /* settings en ventana propia (PLAN-SETTINGS S.1): fuera del panel switch —
+       vive en su propio DialogWindow ("Configuración", no modal: el WebView MS
+       de Cuentas debe poder abrir). El root se construye/engancha igual pero
+       queda fuera de panelRoots/panelsContainer. */
+    private DialogWindow settingsWindow;
+    private StackPane settingsRoot;
+    private Stage settingsCloseHooked;
+
     /* cuenta seleccionada (-1 = ninguna): gate del launch + bubble offline */
     private volatile int selectedAccountId = -1;
 
@@ -230,8 +238,14 @@ public final class AppShell {
             loginPanel.attach(ctx, this);
             Motion.attachAll(loginRoot); /* T5.10: hover/press 1:1 */
             this.loginRoot = loginRoot;
-            Panel[] panels = { homePanel, settingsPanel };
-            String[] names = { "home", "settings" };
+            // Settings (PLAN-SETTINGS S.1): ya NO es un panel — vive en su propia
+            // ventana (openSettingsWindow → DialogWindow).
+            StackPane settingsRoot = settingsPanel.build();
+            settingsPanel.attach(ctx, this);
+            Motion.attachAll(settingsRoot);
+            this.settingsRoot = settingsRoot;
+            Panel[] panels = { homePanel };
+            String[] names = { "home" };
             for (int i = 0; i < panels.length; i++) {
                 Panel panel = panels[i];
                 StackPane panelRoot = panel.build();
@@ -292,7 +306,80 @@ public final class AppShell {
             }
             activePanel = panelList.get(target).id();
         });
-        ctx.presence.setPage("home".equals(id) || "settings".equals(id) ? id : null);
+        // settings ya no es un panel (ventana propia) → presence solo "home"
+        ctx.presence.setPage("home".equals(id) ? "home" : null);
+    }
+
+    // ---------------------------------------------------------------- settings window
+
+    /**
+     * Settings (PLAN-SETTINGS S.1): ventana propia (DialogWindow, ~920 de ancho,
+     * NO modal — el WebView MS de Cuentas se abre como Stage hijo del main y una
+     * modality lo bloquearía). `pageId` selecciona la página del sidebar
+     * (bubble de perfil → "account"); la X cierra y vuelve a "home".
+     */
+    public void openSettingsWindow(String pageId) {
+        ctx.runLater(() -> {
+            if (settingsRoot == null || settingsPanel == null) {
+                return;
+            }
+            if (settingsWindow == null) {
+                settingsWindow = new DialogWindow(ctx);
+            }
+            settingsWindow.open(settingsRoot, "Configuración", 920, false);
+            /* La X nativa hide()ea el stage → hay que restaurar el presence page
+               (DialogWindow.close() no dispara close request). */
+            Stage s = settingsWindow.stage();
+            if (s != null && settingsCloseHooked != s) {
+                settingsCloseHooked = s;
+                s.setOnCloseRequest(e -> ctx.presence.setPage("home"));
+            }
+            settingsPanel.selectPage(pageId == null || pageId.isEmpty() ? "account" : pageId);
+            settingsWindow.refit();
+            clampSettingsToScreen();
+            ctx.presence.setPage("settings");
+        });
+    }
+
+    public void closeSettingsWindow() {
+        ctx.runLater(() -> {
+            if (settingsWindow != null) {
+                settingsWindow.close();
+            }
+            ctx.presence.setPage("home");
+        });
+    }
+
+    public boolean settingsWindowVisible() {
+        return settingsWindow != null && settingsWindow.showing();
+    }
+
+
+    /** Re-mide tras cambios de contenido (filas de cuenta, fila offline). */
+    public void refitSettingsWindow() {
+        ctx.runLater(() -> {
+            if (settingsWindow != null && settingsWindow.showing()) {
+                settingsWindow.refit();
+                clampSettingsToScreen();
+            }
+        });
+    }
+
+    /** La ventana puede quedar parcialmente off-screen (el peer la coloca
+     *  arriba del borde, y las páginas altas crecen hacia abajo) → se ajusta
+     *  dentro de los bounds visuales del monitor primario. */
+    private void clampSettingsToScreen() {
+        Stage s = settingsWindow == null ? null : settingsWindow.stage();
+        if (s == null || !s.isShowing()) {
+            return;
+        }
+        javafx.geometry.Rectangle2D vb = javafx.stage.Screen.getPrimary().getVisualBounds();
+        double x = Math.max(vb.getMinX(), Math.min(s.getX(), vb.getMaxX() - s.getWidth()));
+        double y = Math.max(vb.getMinY(), Math.min(s.getY(), vb.getMaxY() - s.getHeight()));
+        if (x != s.getX() || y != s.getY()) {
+            s.setX(x);
+            s.setY(y);
+        }
     }
 
     // ---------------------------------------------------------------- login window
@@ -388,14 +475,10 @@ public final class AppShell {
         accountSelectHandler = handler;
     }
 
-    /** `focusAccountSettingsTab()` de `home.js`: click en player-head abre tab Cuentas. */
+    /** `focusAccountSettingsTab()` de `home.js`: click en player-head abre la
+     *  ventana de settings directo en la página Cuentas. */
     public void focusAccountSettingsTab() {
-        for (Panel p : panelList) {
-            if (p instanceof dev.voxelite.launcher.ui.panels.SettingsPanel sp) {
-                sp.focusAccountTab();
-                return;
-            }
-        }
+        openSettingsWindow("account");
     }
 
     /** Botón Microsoft de Cuentas: el flow actual (WebView embebido). */
@@ -480,6 +563,7 @@ public final class AppShell {
             if (accountsList != null) {
                 accountsList.getChildren().add(row);
             }
+            refitSettingsWindow(); /* la lista de cuentas crece → re-mide */
         });
         if (base64 != null) {
             ctx.exec(() -> {
@@ -786,6 +870,7 @@ public final class AppShell {
                 return;
             }
             accountsList.getChildren().removeIf(n -> String.valueOf(id).equals(n.getId()));
+            refitSettingsWindow();
         });
     }
 

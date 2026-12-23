@@ -114,19 +114,20 @@ public final class E2eHarness {
             + " detail=" + flat.substring(0, Math.min(300, flat.length())));
 
 
-        ui(() -> shell.changePanel("settings"));
-        if (waitFor(() -> ui(() -> panelVisible("settings")), 8000)) {
+        /* settings en ventana propia (PLAN-SETTINGS S.1/S.2): titulo propio
+           "Configuración" → shotWin por Contains; cada página re-mide la
+           ventana (refit) antes de capturar. */
+        ui(() -> shell.openSettingsWindow(null));
+        if (waitFor(() -> ui(() -> shell.settingsWindowVisible()), 8000)) {
             Thread.sleep(600);
-            for (String tab : new String[] { "account", "launcher", "java", "credits" }) {
-                clickFX(shell.settingsPanel.navLabelById(tab));
+            for (String page : new String[] { "account", "launcher", "java", "credits" }) {
+                clickFX(shell.settingsPanel.navItemById(page));
                 Thread.sleep(600);
-                shotWin("VoxeliteLauncher", "13-settings-" + tab + ".png");
+                shotWin("Configuración", "13-settings-" + page + ".png");
             }
         }
-
-        ui(() -> shell.changePanel("home"));
-        waitFor(() -> ui(() -> panelVisible("home")), 8000);
-        Thread.sleep(600);
+        ui(() -> shell.closeSettingsWindow());
+        Thread.sleep(400);
 
         ui(() -> ctx.consoleWindow.open(true, null));
         if (waitFor(() -> ui(() -> ctx.consoleWindow.isOpen()), 8000)) {
@@ -280,18 +281,18 @@ public final class E2eHarness {
         e2eMarker("news-rendered " + news + " " + storedAcc());
 
         clickFX(homePanel.settingsBtn());
-        if (!waitFor(() -> ui(() -> panelVisible("settings")), 8000)) {
+        if (!waitFor(() -> ui(() -> shell.settingsWindowVisible()), 8000)) {
             e2eMarker("FAIL settings-open popup=" + ui(() -> popup.showing())
                 + " btn=" + ui(() -> homePanel.settingsBtn().isVisible()));
             return;
         }
         e2eMarker("settings-open");
-        clickFX(settingsPanel.navLabelById("launcher"));
-        if (!waitFor(() -> ui(() -> settingsPanel.tabVisible("launcher")), 5000)) {
-            e2eMarker("FAIL settings-launcher-tab");
+        clickFX(settingsPanel.navItemById("launcher"));
+        if (!waitFor(() -> ui(() -> settingsPanel.pageVisible("launcher")), 5000)) {
+            e2eMarker("FAIL settings-launcher-page");
             return;
         }
-        e2eMarker("settings-launcher-tab");
+        e2eMarker("settings-launcher-page");
         /* consoleMode queda "window" de run1 previo → el click en "Mostrar"
            es no-op; primero hidden para que el open sea real. */
         clickFX(settingsPanel.consoleHiddenButton());
@@ -334,7 +335,7 @@ public final class E2eHarness {
             return;
         }
 
-        clickFX(settingsPanel.navLabelById("account"));
+        clickFX(settingsPanel.navItemById("account"));
         int rows = -1;
         if (waitFor(() -> ui(() -> settingsPanel.accountsList().getChildren().size()) >= 2, 8000)) {
             rows = ui(() -> settingsPanel.accountsList().getChildren().size());
@@ -356,12 +357,13 @@ public final class E2eHarness {
             return;
         }
 
-        clickFX(settingsPanel.navLabelById("save"));
+        /* fuera el nav "Guardar" (S.3): la X cierra la ventana → presence home */
+        ui(() -> shell.closeSettingsWindow());
         if (!waitFor(() -> ui(() -> panelVisible("home")), 8000)) {
             e2eMarker("FAIL back-home");
             return;
         }
-        e2eMarker("back-home " + storedAcc());
+        e2eMarker("settings-closed " + storedAcc());
         // Fase 1: la lista es un view persistente; se espera que renderice y se
         // elige la primera fila clicable (las que llevan userData = nombre).
         javafx.scene.Node row = null;

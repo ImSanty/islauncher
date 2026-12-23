@@ -411,7 +411,7 @@ public final class HomePanel implements Panel {
         Motion.attachAll(dlBtn);
         settingsBtn = new Button("", iconView("menu", 16));
         settingsBtn.getStyleClass().add("toolbar-button");
-        settingsBtn.setOnAction(e -> shell.changePanel("settings"));
+        settingsBtn.setOnAction(e -> shell.openSettingsWindow(null));
         Motion.attachAll(settingsBtn);
         Region toolbarSpacer = new Region();
         HBox.setHgrow(toolbarSpacer, Priority.ALWAYS);
@@ -559,10 +559,7 @@ public final class HomePanel implements Panel {
         newsPoll = ctx.scheduleFixed(this::news, 60000);
         instancesSelect();
 
-        playerHead.setOnMouseClicked(e -> {
-            shell.changePanel("settings");
-            shell.focusAccountSettingsTab();
-        });
+        playerHead.setOnMouseClicked(e -> shell.focusAccountSettingsTab());
         // playButton (rail launch) ya quedó cableado a startGame() en build().
 
         // Fase 2.3: atajos del home — F5 refresca la lista, Delete elimina la
