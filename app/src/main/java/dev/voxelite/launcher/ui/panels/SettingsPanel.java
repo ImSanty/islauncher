@@ -7,6 +7,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
@@ -1121,12 +1122,23 @@ public final class SettingsPanel implements Panel {
         return box;
     }
 
+    /** Desplazamiento X (px) para centrar el ink de algunos glyphs del
+     *  SocialIcons.ttf dentro del tile: el ink del github (0–1030 de 1400 de
+     *  avance) y del discord (51–1199) no queda centrado respecto del avance.
+     *  Medido en el shot 2026-12-23: −3px / −1px → se corrige hacia +x. */
+    private static final Map<String, Double> SYMBOL_SHIFT_X =
+            Map.of("github", 3.0, "discord", 1.0);
+
     /** Tarjeta de crédito (rediseño 2026-12-23): tile de marca con glyph del
      *  font SocialIcons, nombre + descripción apilados, handle y flecha verde.
      *  Sin url → sin flecha ni click (Discord "Próximamente"). */
     private static HBox creditCard(String icon, String label, String url, String description, String handle) {
         Label symbol = Fonts.iconLabel("icon-" + icon);
         symbol.getStyleClass().add("credit-symbol");
+        Double shift = SYMBOL_SHIFT_X.get(icon);
+        if (shift != null) {
+            symbol.setTranslateX(shift);
+        }
         StackPane tile = new StackPane(symbol);
         tile.getStyleClass().addAll("credit-tile", "credit-tile-" + icon);
         Label labelText = new Label(label);
