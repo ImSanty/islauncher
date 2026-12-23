@@ -1231,9 +1231,9 @@ public final class HomePanel implements Panel {
             if (newsDialog == null) {
                 newsDialog = new DialogWindow(ctx);
             }
-            /* 25% más ancha y 10% más alta que la 560x~531 anterior (pedido
-               2026-12-23): alto fijo para que el scroll absorba la lista. */
-            newsDialog.open(newsContent, "Novedades", 700, 585, true);
+            /* 840x644: +20% de ancho y +10% de alto sobre la 700x585 anterior
+               (pedidos sucesivos 2026-12-23); alto fijo, el scroll absorbe. */
+            newsDialog.open(newsContent, "Novedades", 840, 644, true);
         });
     }
 
