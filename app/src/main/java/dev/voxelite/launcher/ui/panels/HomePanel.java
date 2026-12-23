@@ -122,7 +122,6 @@ public final class HomePanel implements Panel {
     /** Chip de count del header del dialog de novedades (section-count). */
     private Label newsCount;
     private VBox pickerTab;
-    private Region newsClose;
     /** Nombre de la instancia seleccionada (lo usan el rail y el launch). */
     private volatile String currentSelected;
     /** Popup de progreso del import (se arma en attach, como el InstanceForm). */
@@ -474,19 +473,16 @@ public final class HomePanel implements Panel {
         HBox statusStrip = new HBox(12, newsTicker, stripSpacer);
         statusStrip.getStyleClass().add("status-strip");
 
-        // ---- popup de novedades: ventana propia (DialogWindow); la X cierra ----
-        newsClose = new Label("✕");
-        newsClose.getStyleClass().add("close-popup");
-        newsClose.setOnMouseClicked(e -> hideNewsPopup());
+        // ---- popup de novedades: ventana propia (DialogWindow); la X nativa
+        // del title bar cierra (la X propia era redundante, quitada 2026-12-23) ----
         Label newsTitle = new Label("Novedades");
         newsTitle.getStyleClass().add("instances-title");
         newsCount = new Label();
         newsCount.getStyleClass().add("section-count");
         Region newsSpacer = new Region();
         HBox.setHgrow(newsSpacer, Priority.ALWAYS);
-        HBox newsHeader = new HBox(12, newsTitle, newsCount, newsSpacer, newsClose);
+        HBox newsHeader = new HBox(12, newsTitle, newsCount, newsSpacer);
         newsHeader.setAlignment(Pos.CENTER_LEFT);
-        newsScroll.setMaxHeight(420);
         newsContent = new VBox(12, newsHeader, newsScroll);
         newsContent.getStyleClass().add("dialog-window");
 
@@ -1235,15 +1231,9 @@ public final class HomePanel implements Panel {
             if (newsDialog == null) {
                 newsDialog = new DialogWindow(ctx);
             }
-            newsDialog.open(newsContent, "Novedades", 560, true);
-        });
-    }
-
-    private void hideNewsPopup() {
-        ctx.runLater(() -> {
-            if (newsDialog != null) {
-                newsDialog.close();
-            }
+            /* 25% más ancha y 10% más alta que la 560x~531 anterior (pedido
+               2026-12-23): alto fijo para que el scroll absorba la lista. */
+            newsDialog.open(newsContent, "Novedades", 700, 585, true);
         });
     }
 

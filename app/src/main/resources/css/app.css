@@ -257,7 +257,9 @@ TextField:focused, PasswordField:focused {
 /* novedades (rediseño 2026-12-23): cards compactas con fecha-tile de acento
    verde + accordion (chevron colapsa el body); mismo lenguaje que los tiles
    de credits y los headers de sección. */
-.news-list { -fx-padding: 4 0 4 0; }
+/* padding derecho: gap de las cards con el scrollbar (mismo patrón que
+   .settings-page) */
+.news-list { -fx-padding: 4 10 4 0; }
 .news-card {
     -fx-background-color: -surface;
     -fx-background-radius: 12;
