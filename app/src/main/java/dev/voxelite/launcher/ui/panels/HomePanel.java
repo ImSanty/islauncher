@@ -1644,6 +1644,16 @@ public final class HomePanel implements Panel {
                 }
             }
         }
+        /* java_env custom del usuario: pares KEY=VALUE separados por espacios. */
+        String javaEnv = str(javaConfig, "java_env");
+        if (javaEnv != null) {
+            for (String pair : javaEnv.trim().split("\\s+")) {
+                int eq = pair.indexOf('=');
+                if (eq > 0) {
+                    opt.env.put(pair.substring(0, eq), pair.substring(eq + 1));
+                }
+            }
+        }
         JsonObject screenSize = obj(obj(configClient, "game_config"), "screen_size");
         opt.screen = new LaunchOptions.ScreenOptions(
             intOrNull(screenSize, "width"), intOrNull(screenSize, "height"), false);

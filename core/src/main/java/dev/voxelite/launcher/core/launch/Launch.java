@@ -107,6 +107,7 @@ public final class Launch {
         try {
             ProcessBuilder pb = new ProcessBuilder(command);
             pb.directory(Path.of(logs).toFile());
+            pb.environment().putAll(options.env);
             Process process = pb.start();
             gameProcess = process;
             Thread out = streamReader(process.getInputStream(), "minecraft-stdout");

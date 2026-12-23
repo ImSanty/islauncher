@@ -113,6 +113,8 @@ public final class SettingsPanel implements Panel {
     private Label javaPathReset;
     private TextField javaArgsInput;
     private String lastJavaArgs;
+    private TextField javaEnvInput;
+    private String lastJavaEnv;
 
     private VBox creditsList;
 
@@ -788,6 +790,9 @@ public final class SettingsPanel implements Panel {
         javaArgsInput = new TextField();
         javaArgsInput.getStyleClass().add("input-java-args");
         HBox.setHgrow(javaArgsInput, Priority.ALWAYS);
+        javaEnvInput = new TextField();
+        javaEnvInput.getStyleClass().add("input-java-env");
+        HBox.setHgrow(javaEnvInput, Priority.ALWAYS);
 
         // .ram-info-block del original: bloque con las dos líneas de RAM
         VBox ramInfo = new VBox(2,
@@ -806,7 +811,10 @@ public final class SettingsPanel implements Panel {
                 row(javaPathSet, javaPathReset)),
             groupTitle("Argumentos JVM"),
             settingsBox(settingText("Arguments extra que el launcher pasa al JVM del juego, separados por espacios."),
-                row(javaArgsInput)));
+                row(javaArgsInput)),
+            groupTitle("Variables de entorno"),
+            settingsBox(settingText("Pares KEY=VALUE que el launcher exporta al proceso del juego, separados por espacios."),
+                row(javaEnvInput)));
         return page;
     }
 
@@ -838,6 +846,7 @@ public final class SettingsPanel implements Panel {
         });
 
         commitOnEdit(javaArgsInput, () -> lastJavaArgs, this::commitJavaArgs);
+        commitOnEdit(javaEnvInput, () -> lastJavaEnv, this::commitJavaEnv);
 
         javaPathSet.setOnMouseClicked(e -> {
             FileChooser chooser = new FileChooser();
@@ -951,13 +960,16 @@ public final class SettingsPanel implements Panel {
         String runtime = ctx.runtimePath();
         String javaPath = str(obj(configClient, "java_config"), "java_path");
         String javaArgs = str(obj(configClient, "java_config"), "java_args");
+        String javaEnv = str(obj(configClient, "java_config"), "java_env");
         ctx.runLater(() -> {
             javaPathTxt.setText(runtime);
             programmatic = true;
             javaPathInput.setText(javaPath != null ? javaPath : "Automático (recomendado)");
             javaArgsInput.setText(javaArgs != null ? javaArgs : "");
+            javaEnvInput.setText(javaEnv != null ? javaEnv : "");
             programmatic = false;
             lastJavaArgs = javaArgs != null ? javaArgs : "";
+            lastJavaEnv = javaEnv != null ? javaEnv : "";
         });
     }
 
@@ -970,6 +982,19 @@ public final class SettingsPanel implements Panel {
                 ctx.updateConfigClient(cc);
             } catch (IOException e) {
                 ctx.launcherLog.error("java_args: " + e.getMessage());
+            }
+        });
+    }
+
+    private void commitJavaEnv(String value) {
+        lastJavaEnv = value;
+        ctx.exec(() -> {
+            try {
+                JsonObject cc = ctx.readConfigClient();
+                ensureObj(cc, "java_config").addProperty("java_env", value);
+                ctx.updateConfigClient(cc);
+            } catch (IOException e) {
+                ctx.launcherLog.error("java_env: " + e.getMessage());
             }
         });
     }

@@ -2,7 +2,9 @@ package dev.voxelite.launcher.core.launch;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 import dev.voxelite.launcher.core.auth.AuthUser;
 import dev.voxelite.launcher.core.launch.MinecraftModels.DownloadFile;
@@ -39,6 +41,9 @@ public final class LaunchOptions {
     public List<String> ignored = new ArrayList<>();
     public List<String> jvmArgs = new ArrayList<>();
     public List<String> gameArgs = new ArrayList<>();
+    /* Variables de entorno custom del usuario (settings Java): se mergean al
+       environment del ProcessBuilder del juego. */
+    public Map<String, String> env = new LinkedHashMap<>();
     public JavaOptions java = new JavaOptions(null, null, "jre");
     public ScreenOptions screen = new ScreenOptions(null, null, false);
     public MemoryOptions memory = new MemoryOptions("1G", "2G");
