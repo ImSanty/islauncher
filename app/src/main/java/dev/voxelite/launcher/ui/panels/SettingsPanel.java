@@ -388,24 +388,34 @@ public final class SettingsPanel implements Panel {
         ctx.exec(() -> {
             try {
                 ctx.db.deleteData("accounts", id);
-                ctx.runLater(() -> {
-                    accountsList.getChildren().remove(row);
-                    if (accountsList.getChildren().size() == 1) {
-                        shell.openLoginWindow();
-                    }
-                });
+                ctx.runLater(() -> accountsList.getChildren().remove(row));
                 JsonObject configClient = ctx.readConfigClient();
+                List<JsonObject> remaining = ctx.db.readAllData("accounts");
                 Integer selected = intOrNull(configClient, "account_selected");
-                if (selected != null && selected == id) {
-                    List<JsonObject> all = ctx.db.readAllData("accounts");
-                    if (!all.isEmpty()) {
-                        JsonObject first = all.get(0);
-                        int firstId = first.get("ID").getAsInt();
-                        configClient.addProperty("account_selected", firstId);
-                        shell.accountSelect(first);
-                        setInstance(configClient, str(first, "name"));
-                        ctx.updateConfigClient(configClient);
+                /* la seleccion queda invalida si se borro la activa o ya no existe */
+                boolean selectedGone = selected == null || selected == id;
+                for (JsonObject r : remaining) {
+                    if (selected != null && r.get("ID").getAsInt() == selected) {
+                        selectedGone = false;
                     }
+                }
+                if (!selectedGone) {
+                    ctx.runLater(shell::popupClose);
+                    return;
+                }
+                if (!remaining.isEmpty()) {
+                    /* queda otra cuenta: se selecciona la primera (sin popup de login) */
+                    JsonObject first = remaining.get(0);
+                    configClient.addProperty("account_selected", first.get("ID").getAsInt());
+                    ctx.updateConfigClient(configClient);
+                    shell.accountSelect(first);
+                    setInstance(configClient, str(first, "name"));
+                } else {
+                    /* no queda ninguna: el launcher sigue normal sin cuenta
+                       (bubble offline) hasta que se intente iniciar una instancia */
+                    configClient.add("account_selected", JsonNull.INSTANCE);
+                    ctx.updateConfigClient(configClient);
+                    shell.showOfflineBubble();
                 }
                 ctx.runLater(shell::popupClose);
             } catch (Exception e) {

@@ -616,6 +616,15 @@ public final class AppShell {
                     ctx.runLater(() -> headplayerImage(uri));
                 }
             });
+        } else {
+            /* cuenta offline (sin skin): el head pasa al steve default — si no,
+               al intercambiar MS -> offline se queda la skin anterior. */
+            ctx.runLater(() -> {
+                if (playerHeadImage != null) {
+                    playerHeadImage.setEffect(null);
+                    playerHeadImage.setImage(ImageUtil.defaultHead());
+                }
+            });
         }
     }
 
