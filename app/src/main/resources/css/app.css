@@ -772,6 +772,38 @@ TextField:focused, PasswordField:focused {
 .credit-handle { -fx-text-fill: rgba(245, 245, 245, 0.8); -fx-font-size: 13px; }
 .credit-arrow { -fx-text-fill: #0dd166; -fx-font-size: 15px; }
 
+/* Hero de identidad (página "Acerca de esta app", 2026-12-23): card surface
+   + tile verde con el logo + chip de versión solid + link al sitio. Mismo
+   lenguaje que las credit cards (surface/border radius 12, flecha verde). */
+.about-card {
+    -fx-background-color: -surface;
+    -fx-background-radius: 12;
+    -fx-border-color: -border;
+    -fx-border-radius: 12;
+    -fx-border-width: 1;
+    -fx-padding: 16 20;
+    -fx-alignment: center-left;
+}
+.about-tile {
+    -fx-min-width: 56; -fx-min-height: 56;
+    -fx-pref-width: 56; -fx-pref-height: 56;
+    -fx-max-width: 56; -fx-max-height: 56;
+    -fx-background-color: #0dd166;
+    -fx-background-radius: 14;
+    -fx-alignment: center;
+}
+.about-name { -fx-font-size: 16px; -fx-font-weight: bold; -fx-text-fill: #f5f5f5; }
+.about-version {
+    -fx-font-size: 11px; -fx-font-weight: bold;
+    -fx-text-fill: #0d1f14;
+    -fx-background-color: -element-color;
+    -fx-background-radius: 8;
+    -fx-padding: 2 8;
+}
+.about-link { -fx-cursor: hand; -fx-padding: 2 0; }
+.about-url { -fx-font-size: 13px; -fx-font-weight: bold; -fx-text-fill: #0dd166; }
+.about-link:hover .about-url { -fx-underline: true; -fx-text-fill: #2edc68; }
+
 /* ---------------------------------------------------------------- accounts */
 
 /* Lista de cuentas (rediseño 2026-12-23, AccountListPage de Prism): filas de

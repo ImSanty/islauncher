@@ -33,6 +33,7 @@ import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.stage.FileChooser;
 
+import dev.voxelite.launcher.LauncherApp;
 import dev.voxelite.launcher.core.config.RemoteConfig.InstanceEntry;
 import dev.voxelite.launcher.state.LauncherContext;
 import dev.voxelite.launcher.ui.AppShell;
@@ -206,7 +207,7 @@ public final class SettingsPanel implements Panel {
         accountItem = navItem("account", "user", "Cuentas");
         launcherItem = navItem("launcher", "sliders", "Launcher");
         javaItem = navItem("java", "coffee", "Java");
-        creditsItem = navItem("credits", "heart", "Créditos");
+        creditsItem = navItem("credits", "heart", "Acerca de");
         navItems = new Button[] { launcherItem, accountItem, javaItem, creditsItem };
         VBox navBox = new VBox(4, navItems);
         navBox.getStyleClass().add("settings-nav-box");
@@ -299,7 +300,7 @@ public final class SettingsPanel implements Panel {
             case "java":
                 return "Java";
             case "credits":
-                return "Créditos";
+                return "Acerca de esta app";
             default:
                 return "Cuentas";
         }
@@ -1011,6 +1012,8 @@ public final class SettingsPanel implements Panel {
 
     // ---------------------------------------------------------------- créditos
 
+    /** Página "Acerca de esta app" (rediseño 2026-12-23): hero de identidad
+     *  (logo + nombre + versión + sitio) + group "Creado por" con las tarjetas. */
     private VBox buildCreditsPage() {
         VBox page = new VBox(12);
         page.setId("credits-page");
@@ -1022,10 +1025,50 @@ public final class SettingsPanel implements Panel {
             creditCard("github", "GitHub", "https://github.com/ImSanty", "Código del launcher", "@ImSanty"),
             creditCard("youtube", "YouTube", "https://www.youtube.com/ImSanty", "Videos y guías", "@ImSanty"),
             creditCard("discord", "Discord", "", "Soporte y comunidad", "Próximamente"));
+
         page.getChildren().addAll(
-            settingsBox(settingText("Novedades y soporte en las redes oficiales."),
-                creditsList));
+            aboutCard(),
+            groupTitle("Creado por"),
+            creditsList);
         return page;
+    }
+
+    /**
+     * Hero de identidad: tile verde 56 con el logo blanco del launcher, nombre
+     * + chip de versión (solid verde, mismo lenguaje que .section-count) y el
+     * sitio web como link (flecha verde de las credit cards, click = externo).
+     */
+    private HBox aboutCard() {
+        ImageView logo = new ImageView(ImageUtil.defaultIcon());
+        logo.setFitWidth(30);
+        logo.setFitHeight(30);
+        logo.setSmooth(true);
+        StackPane tile = new StackPane(logo);
+        tile.getStyleClass().add("about-tile");
+
+        Label name = new Label("Voxelite Launcher");
+        name.getStyleClass().add("about-name");
+        Label version = new Label("v" + LauncherApp.appVersion());
+        version.getStyleClass().add("about-version");
+        HBox nameRow = new HBox(10, name, version);
+        nameRow.setAlignment(Pos.CENTER_LEFT);
+
+        Label url = new Label("voxelite.com");
+        url.getStyleClass().add("about-url");
+        Label arrow = Fonts.iconLabel("icon-arrow");
+        arrow.getStyleClass().add("credit-arrow");
+        HBox link = new HBox(8, url, arrow);
+        link.getStyleClass().add("about-link");
+        link.setAlignment(Pos.CENTER_LEFT);
+        link.setOnMouseClicked(e -> shell.openExternal("https://voxelite.com"));
+        Motion.attachAll(link);
+
+        VBox info = new VBox(6, nameRow, link);
+        HBox.setHgrow(info, Priority.ALWAYS);
+        HBox card = new HBox(16, tile, info);
+        card.getStyleClass().add("about-card");
+        card.setAlignment(Pos.CENTER_LEFT);
+        return card;
     }
 
     private void wireCredits() {
