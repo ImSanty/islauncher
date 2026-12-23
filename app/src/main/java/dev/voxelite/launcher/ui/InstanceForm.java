@@ -383,8 +383,56 @@ public final class InstanceForm {
             buildCombo.setValue("latest");
             return;
         }
-        buildCombo.getItems().setAll(builds);
+        /* orden descendente (pedido del usuario): la ultima build arriba y al
+           scrollear se ven las anteriores; "latest" siempre de cabeecera. */
+        List<String> sorted = new java.util.ArrayList<>(builds);
+        sorted.sort(BUILD_DESC);
+        buildCombo.getItems().setAll(sorted);
         buildCombo.setValue("latest");
+    }
+
+    /** Comparador de builds descendente con segmentos numericos ("21.1.10" >
+     * "21.1.9"); "latest" es pseudo-version y va primero. */
+    private static final java.util.Comparator<String> BUILD_DESC = (a, b) -> {
+        if (a.equals(b)) {
+            return 0;
+        }
+        if ("latest".equals(a)) {
+            return -1;
+        }
+        if ("latest".equals(b)) {
+            return 1;
+        }
+        return compareVersionAsc(b, a); /* invertido = descendente */
+    };
+
+    private static int compareVersionAsc(String a, String b) {
+        String[] pa = a.split("\\.");
+        String[] pb = b.split("\\.");
+        int n = Math.max(pa.length, pb.length);
+        for (int i = 0; i < n; i++) {
+            String sa = i < pa.length ? pa[i] : "";
+            String sb = i < pb.length ? pb[i] : "";
+            int c;
+            if (sa.equals(sb)) {
+                continue;
+            }
+            boolean na = sa.matches("\\d+");
+            boolean nb = sb.matches("\\d+");
+            if (na && nb) {
+                c = Long.compare(Long.parseLong(sa), Long.parseLong(sb));
+            } else if (na) {
+                c = -1;
+            } else if (nb) {
+                c = 1;
+            } else {
+                c = sa.compareTo(sb);
+            }
+            if (c != 0) {
+                return c;
+            }
+        }
+        return 0;
     }
 
     private void pickIcon() {
