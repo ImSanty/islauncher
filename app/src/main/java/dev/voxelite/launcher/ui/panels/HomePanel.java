@@ -1788,7 +1788,7 @@ public final class HomePanel implements Panel {
         if (!playButton.getStyleClass().contains("play-cta-starting")) {
             playButton.getStyleClass().add("play-cta-starting");
         }
-        playButton.setText("Iniciando...");
+        playButton.setText("INICIANDO...");
         playButton.setGraphic(null);
     }
 
@@ -1799,7 +1799,7 @@ public final class HomePanel implements Panel {
         if (!playButton.getStyleClass().contains("play-cta-stop")) {
             playButton.getStyleClass().add("play-cta-stop");
         }
-        playButton.setText("Detener");
+        playButton.setText("DETENER");
         playButton.setGraphic(iconView("stop", 16));
     }
 

@@ -1116,7 +1116,7 @@ TextField:focused, PasswordField:focused {
    (feedback: "JUGAR era solo una label, poco intuitiva para nuevos jugadores"). */
 .play-cta {
     -fx-background-color: -element-color;
-    -fx-text-fill: #0d1f14;
+    -fx-text-fill: #ffffff;
     -fx-font-size: 22px;
     -fx-font-weight: bold;
     -fx-min-height: 64;
@@ -1129,9 +1129,9 @@ TextField:focused, PasswordField:focused {
    Stop (rosa con cuadrado, cierra el juego) */
 .play-cta-starting {
     -fx-background-color: #26a65b;
-    /* texto oscuro en los 3 estados del CTA (feedback: color inconsistente
-       entre JUGAR / Iniciando... / Detener); #0d1f14 es el texto de acento. */
-    -fx-text-fill: #0d1f14;
+    /* texto claro en los 3 estados del CTA (pedido del usuario: color claro
+       unificado + labels en mayusculas). */
+    -fx-text-fill: #ffffff;
     -fx-font-size: 22px;
     -fx-font-weight: bold;
     -fx-min-height: 64;
@@ -1140,7 +1140,7 @@ TextField:focused, PasswordField:focused {
 }
 .play-cta-stop {
     -fx-background-color: #f25573;
-    -fx-text-fill: #0d1f14;
+    -fx-text-fill: #ffffff;
     -fx-font-size: 22px;
     -fx-font-weight: bold;
     -fx-min-height: 64;
