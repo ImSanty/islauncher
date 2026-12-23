@@ -50,8 +50,8 @@ import static dev.voxelite.launcher.ui.panels.JsonUtil.str;
  * el layout del `PageDialog` de PrismLauncher adaptado al estilo solid-dark de
  * Voxelite: sidebar izquierda (fila icono + label, activa con acento verde) +
  * header con el nombre de la página + páginas apiladas (visible/managed) con sus
- * group boxes; la ventana es de tamaño FIJO (920x900) — el scroll de la página
- * absorbe el excedente de la más alta (Launcher se ve casi completa).
+ * group boxes; la ventana es de tamaño FIJO — el scroll de la página absorbe
+ * el excedente de la más alta.
  * Cuentas/Launcher/Java/Créditos conservan el contenido y la semántica de
  * escritura (commit-on-blur/Enter, slider en release, worker `ctx.exec`).
  *
@@ -221,9 +221,8 @@ public final class SettingsPanel implements Panel {
         ScrollPane scroll = new ScrollPane(pagesStack);
         scroll.setFitToWidth(true);
         scroll.setPannable(false);
-        /* Ventana de tamaño FIJO (920x900): el scroll llena el alto disponible
-           y absorbe el excedente de la página más alta (Launcher, ~850 de
-           contenido → se ve casi completa con apenas scroll). */
+        /* Ventana de tamaño FIJO: el scroll llena el alto disponible y absorbe
+           el excedente de la página más alta (Launcher, ~850 de contenido). */
         scroll.getStyleClass().add("settings-scroll");
         VBox.setVgrow(scroll, Priority.ALWAYS);
 

@@ -313,15 +313,14 @@ public final class AppShell {
     // ---------------------------------------------------------------- settings window
 
     /* Tamaño FIJO de la ventana de settings (2026-12-23): todas las páginas
-       comparten el mismo tamaño; el scroll de la página absorbe el excedente.
-       900 de alto deja la página Launcher (la más alta, ~850 de contenido)
-       casi completa con apenas scroll. */
-    private static final double SETTINGS_WIDTH = 920;
-    private static final double SETTINGS_HEIGHT = 900;
+       comparten el mismo tamaño; el scroll de la página absorbe el excedente
+       (Launcher es la más alta, ~850 de contenido → se ve con scroll). */
+    private static final double SETTINGS_WIDTH = 1058;
+    private static final double SETTINGS_HEIGHT = 720;
 
     /**
      * Settings (PLAN-SETTINGS S.1): ventana propia (DialogWindow, tamaño fijo
-     * 920x900, NO modal — el WebView MS de Cuentas se abre como Stage hijo del
+     * 1058x720, NO modal — el WebView MS de Cuentas se abre como Stage hijo del
      * main y una modality lo bloquearía). `pageId` selecciona la página del
      * sidebar (bubble de perfil → "account"); la X cierra y vuelve a "home".
      */
