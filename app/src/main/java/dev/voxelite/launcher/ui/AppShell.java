@@ -9,6 +9,7 @@ import java.util.function.BiConsumer;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
+import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
@@ -19,8 +20,8 @@ import javafx.scene.control.Label;
 import javafx.scene.layout.Background;
 import javafx.scene.layout.BackgroundFill;
 import javafx.scene.layout.CornerRadii;
-import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
@@ -100,7 +101,10 @@ public final class AppShell {
     // elementos compartidos registrados por los paneles
     private ImageView playerHeadImage;
     private Label playerHeadName;
-    private FlowPane accountsList;
+    /* Lista de cuentas como filas verticales (rediseño 2026-12-23, layout del
+       AccountListPage de Prism: lista de filas + acciones; antes un FlowPane
+       de cards de 385px). */
+    private VBox accountsList;
 
     public AppShell(Stage stage, LauncherContext ctx) {
         this.stage = stage;
@@ -427,6 +431,18 @@ public final class AppShell {
     public void showOfflineBubble() {
         ctx.runLater(() -> {
             selectedAccountId = -1;
+            /* sin cuenta seleccionada: fuera el borde verde y el chip de todas
+               las filas (Prism "No Default") */
+            if (accountsList != null) {
+                for (Node other : accountsList.getChildren()) {
+                    other.getStyleClass().remove("account-select");
+                    Label chip = chipOf(other);
+                    if (chip != null) {
+                        chip.setVisible(false);
+                        chip.setManaged(false);
+                    }
+                }
+            }
             if (playerHeadImage != null) {
                 playerHeadImage.setImage(ImageUtil.defaultHead());
                 javafx.scene.effect.ColorAdjust gray = new javafx.scene.effect.ColorAdjust();
@@ -451,7 +467,7 @@ public final class AppShell {
 
     // ---------------------------------------------------------------- accounts
 
-    public void setAccountsList(FlowPane list) {
+    public void setAccountsList(VBox list) {
         ctx.runLater(() -> accountsList = list);
     }
 
@@ -507,7 +523,13 @@ public final class AppShell {
         }
     }
 
-    /** `addAccount(data)` de `utils.js`: fila con skin head, name, uuid y delete. */
+    /**
+     * Fila de cuenta (rediseño 2026-12-23, AccountListPage de Prism): fila
+     * vertical de ancho completo — head 48, nombre + uuid, badge del tipo
+     * (Microsoft/Offline), chip "Predeterminada" (visible solo en la fila
+     * seleccionada) y delete a la derecha. La fila completa selecciona la
+     * cuenta (click = Set Default de Prism); el glyph borra (Remove).
+     */
     public void addAccount(JsonObject data) {
         int id = data.get("ID").getAsInt();
         String name = str(data, "name");
@@ -516,8 +538,8 @@ public final class AppShell {
 
         ImageView head = new ImageView();
         head.getStyleClass().add("profile-image");
-        head.setFitWidth(70); /* T5.8: .profile-image 70px del original */
-        head.setFitHeight(70);
+        head.setFitWidth(48);
+        head.setFitHeight(48);
 
         Label nameLabel = new Label(name);
         nameLabel.getStyleClass().add("profile-name");
@@ -526,18 +548,33 @@ public final class AppShell {
         VBox infos = new VBox(2, nameLabel, uuidLabel);
         infos.getStyleClass().add("profile-infos");
 
-        // T5.8: .delete-profile del original = 60x60 glass + glyph account-delete
-        // rojo (CSS lo dimensiona/colorea); userData/id se conservan para el
-        // handler y los tests e2e
+        /* badge del tipo (meta.type del .vdb): Xbox → Microsoft, Mojang → Offline */
+        JsonObject meta = data.get("meta") instanceof JsonObject m ? m : null;
+        String type = strSafe(meta, "type");
+        Label typeBadge = new Label("Xbox".equals(type) ? "Microsoft"
+            : "Mojang".equals(type) ? "Offline" : "");
+        typeBadge.getStyleClass().add("account-type");
+        typeBadge.setVisible(!typeBadge.getText().isEmpty());
+        typeBadge.setManaged(!typeBadge.getText().isEmpty());
+
+        /* chip de cuenta predeterminada: lo pinta accountSelect/showOfflineBubble */
+        Label defaultChip = new Label("Predeterminada");
+        defaultChip.getStyleClass().add("account-default-chip");
+        defaultChip.setVisible(false);
+        defaultChip.setManaged(false);
+
+        Region spacer = new Region();
+        HBox.setHgrow(spacer, Priority.ALWAYS);
+
+        // .delete-profile: glyph account-delete rojo (CSS lo dimensiona/colorea);
+        // userData/id se conservan para el handler y los tests e2e
         Label delete = Fonts.iconLabel("icon-account-delete");
         delete.getStyleClass().add("delete-profile");
         delete.setUserData("delete");
         delete.setId(String.valueOf(id));
 
-        HBox row = new HBox(10, head, infos, delete);
+        HBox row = new HBox(12, head, infos, spacer, typeBadge, defaultChip, delete);
         row.getStyleClass().add("account");
-        row.setPrefWidth(385); /* .account width calc(400px - 15px) */
-        row.setMaxWidth(385);
         row.setId(String.valueOf(id));
         row.setUserData(data);
         Motion.attachAll(row); /* T5.10: hover/press de .account/.delete-profile */
@@ -593,10 +630,19 @@ public final class AppShell {
             if (row == null) {
                 return;
             }
-            row.getStyleClass().add("account-select");
+            /* selección = borde verde + chip "Predeterminada" (Prism: la cuenta
+               default se marca en la lista) */
             for (Node other : accountsList.getChildren()) {
-                if (other != row) {
+                boolean on = other == row;
+                if (on) {
+                    other.getStyleClass().add("account-select");
+                } else {
                     other.getStyleClass().remove("account-select");
+                }
+                Label chip = chipOf(other);
+                if (chip != null) {
+                    chip.setVisible(on);
+                    chip.setManaged(on);
                 }
             }
             if (playerHeadImage != null) {
@@ -626,6 +672,19 @@ public final class AppShell {
                 }
             });
         }
+    }
+
+    /** Chip "Predeterminada" de una fila (null si la fila no lo tiene). */
+    private static Label chipOf(Node row) {
+        if (!(row instanceof Parent parent)) {
+            return null;
+        }
+        for (Node n : parent.getChildrenUnmodifiable()) {
+            if (n instanceof Label label && label.getStyleClass().contains("account-default-chip")) {
+                return label;
+            }
+        }
+        return null;
     }
 
     private Node findAccountRow(int id) {

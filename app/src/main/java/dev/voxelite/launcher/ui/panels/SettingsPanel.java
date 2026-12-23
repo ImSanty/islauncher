@@ -27,7 +27,6 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
-import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.VBox;
 import javafx.stage.FileChooser;
 
@@ -77,11 +76,15 @@ public final class SettingsPanel implements Panel {
     private VBox creditsPage;
     private VBox[] pages;
 
-    private FlowPane accountsList;
+    /* Lista de cuentas como filas verticales (rediseño 2026-12-23, layout del
+       AccountListPage de Prism: lista + barra de acciones). */
+    private VBox accountsList;
     /* Gestión de cuentas (2026-12-23): fuera el addRow único → dos accesos
-       (Microsoft / offline con field del nombre inline). */
+       (Microsoft / offline con field del nombre inline) + "Quitar selección"
+       (= No Default de Prism: el launcher sigue sin cuenta hasta loguearse). */
     private Button msAccountBtn;
     private Button offlineAccountBtn;
+    private Button clearSelectionBtn;
     private TextField offlineNameField;
     private Button offlineCreateBtn;
     private Button offlineCancelBtn;
@@ -169,7 +172,7 @@ public final class SettingsPanel implements Panel {
         return offlineCancelBtn;
     }
 
-    public FlowPane accountsList() {
+    public VBox accountsList() {
         return accountsList;
     }
 
@@ -302,24 +305,21 @@ public final class SettingsPanel implements Panel {
     // ---------------------------------------------------------------- cuentas
 
     private VBox buildAccountPage() {
-        VBox page = new VBox(12);
+        VBox page = new VBox(14);
         page.setId("account-page");
         page.getStyleClass().add("settings-page");
-        accountsList = new FlowPane(15, 15);
+        /* Lista de filas de ancho completo (Prism: list view). El scroll de la
+           página absorbe el excedente cuando hay muchas cuentas. */
+        accountsList = new VBox(10);
         accountsList.getStyleClass().add("accounts-list");
-        // La lista de cuentas puede crecer (varias filas) → scroll acotado para
-        // que la ventana no supere la pantalla (Prism usa un list view).
-        ScrollPane accountsScroll = new ScrollPane(accountsList);
-        accountsScroll.setFitToWidth(true);
-        accountsScroll.setPannable(false);
-        accountsScroll.setMaxHeight(330);
-        accountsScroll.getStyleClass().add("settings-scroll");
 
         msAccountBtn = new Button("Cuenta de Microsoft");
         msAccountBtn.getStyleClass().addAll("connect", "account-action");
         offlineAccountBtn = new Button("Cuenta offline");
         offlineAccountBtn.getStyleClass().addAll("cancel", "account-action");
-        HBox actionRow = new HBox(10, msAccountBtn, offlineAccountBtn);
+        clearSelectionBtn = new Button("Quitar selección");
+        clearSelectionBtn.getStyleClass().addAll("cancel", "account-action");
+        HBox actionRow = new HBox(10, msAccountBtn, offlineAccountBtn, clearSelectionBtn);
         actionRow.getStyleClass().add("account-actions");
         actionRow.setAlignment(Pos.CENTER_LEFT);
         offlineNameField = new TextField();
@@ -334,7 +334,7 @@ public final class SettingsPanel implements Panel {
         offlineRow.setAlignment(Pos.CENTER_LEFT);
         offlineRow.setVisible(false);
         offlineRow.setManaged(false);
-        page.getChildren().addAll(accountsScroll, actionRow, offlineRow);
+        page.getChildren().addAll(accountsList, actionRow, offlineRow);
         return page;
     }
 
@@ -350,6 +350,26 @@ public final class SettingsPanel implements Panel {
         offlineCancelBtn.setOnAction(e -> {
             offlineNameField.clear();
             toggleOfflineRow(false);
+        });
+        clearSelectionBtn.setOnAction(e -> clearAccountSelection());
+    }
+
+    /**
+     * "Quitar selección" (= No Default de Prism): la cuenta deja de ser la
+     * predeterminada — `account_selected` queda null, el bubble pasa a Offline
+     * y las filas pierden el borde/chip. El launcher sigue normal sin cuenta
+     * hasta que se elija otra o se intente iniciar una instancia (gate → Cuentas).
+     */
+    private void clearAccountSelection() {
+        ctx.exec(() -> {
+            try {
+                JsonObject configClient = ctx.readConfigClient();
+                configClient.add("account_selected", JsonNull.INSTANCE);
+                ctx.updateConfigClient(configClient);
+                ctx.runLater(shell::showOfflineBubble);
+            } catch (Exception e) {
+                ctx.launcherLog.error("clearAccountSelection: " + e.getMessage());
+            }
         });
     }
 
