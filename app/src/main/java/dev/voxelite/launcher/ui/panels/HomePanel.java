@@ -111,6 +111,9 @@ public final class HomePanel implements Panel {
     private Label newsTickerText;
     /** Dot verde de la pill; pulse al renderizar noticia nueva. */
     private Circle newsDot;
+    /** Entrada única a novedades (rework 2026-12-23): el campana del toolbar
+        se quitó — aviso informativo y acción viven en la pill del strip. */
+    private HBox newsPill;
     // --- rework v4: iconos de toolbar derecha (novedades + descargas flyout) ---
     private Button dlBtn;
     private StackPane dlPop;
@@ -119,7 +122,6 @@ public final class HomePanel implements Panel {
     private volatile boolean gameRunning;
     private volatile String runningInstance;
     private volatile Launch currentLaunch;
-    private Button newsBtn;
     /* popups en ventana propia (2026-12-23): lazy porque build() corre antes
        de que ctx este asignado en algunos flows. */
     private DialogWindow newsDialog;
@@ -251,9 +253,9 @@ public final class HomePanel implements Panel {
         return dlBtn;
     }
 
-    /** Seam del harness E2E: abre el dialog de novedades para el shot. */
-    public Button newsButton() {
-        return newsBtn;
+    /** Seam del harness E2E: pill del strip abre el dialog para el shot. */
+    public HBox newsPill() {
+        return newsPill;
     }
 
     /** Seam del harness E2E: dialog de novedades (close tras el shot). */
@@ -416,12 +418,9 @@ public final class HomePanel implements Panel {
         importFileButton.setOnAction(e -> openImportPicker());
         Motion.attachAll(newInstanceButton);
         Motion.attachAll(importFileButton);
-        // rework v4: novedades + descargas son iconos SVG junto a los ajustes
-        // (derecha); el ticker queda como aviso en el strip inferior.
-        newsBtn = new Button("", iconView("bell", 16));
-        newsBtn.getStyleClass().add("toolbar-button");
-        newsBtn.setOnAction(e -> showNewsPopup());
-        Motion.attachAll(newsBtn);
+        // rework v4: descargas es icono SVG junto a los ajustes (derecha).
+        // Novedades ya no tiene campana aquí: la entrada única es la pill del
+        // strip inferior (aviso + acción), sin duplicar affordance.
         dlBtn = new Button("", iconView("download", 16));
         dlBtn.getStyleClass().addAll("toolbar-button", "icon-circle");
         dlBtn.setOnAction(e -> toggleDlPop());
@@ -435,7 +434,7 @@ public final class HomePanel implements Panel {
         /* el estado va DENTRO del bubble del botón de descargas (texto del
            botón), no como label aparte al lado. */
         HBox toolbar = new HBox(8, newInstanceButton, importFileButton,
-            toolbarSpacer, newsBtn, dlBtn, settingsBtn, playerHead);
+            toolbarSpacer, dlBtn, settingsBtn, playerHead);
         toolbar.getStyleClass().add("toolbar");
 
         // ---- center: instance view persistente + overlay de progreso (el status
@@ -481,7 +480,7 @@ public final class HomePanel implements Panel {
         newsTickerText.getStyleClass().add("news-pill-text");
         newsTickerText.setVisible(false);
         newsTickerText.setManaged(false);
-        HBox newsPill = new HBox(10, newsDot, newsPillTitle, newsTickerText);
+        newsPill = new HBox(10, newsDot, newsPillTitle, newsTickerText);
         newsPill.getStyleClass().add("news-pill");
         newsPill.setAlignment(Pos.CENTER_LEFT);
         newsPill.setOnMouseClicked(e -> showNewsPopup());

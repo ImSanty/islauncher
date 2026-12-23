@@ -88,7 +88,7 @@ public final class E2eHarness {
 
         /* Novedades (rediseño 2026-12-23): accordion en ventana propia → shot
            del dialog con la primera card expandeda y las demás colapsadas. */
-        clickFX(shell.homePanel.newsButton());
+        clickFX(shell.homePanel.newsPill());
         if (waitFor(() -> ui(() -> shell.homePanel.newsDialog() != null
             && shell.homePanel.newsDialog().showing()), 8000)) {
             Thread.sleep(600);
