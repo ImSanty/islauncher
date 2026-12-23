@@ -4,6 +4,7 @@ import java.io.File;
 import java.io.IOException;
 import java.lang.management.ManagementFactory;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.function.Consumer;
@@ -829,14 +830,14 @@ public final class SettingsPanel implements Panel {
                 return;
             }
             if (!ramDragging) {
-                commitRam(v);
+                commitRam(round1(v));
             }
         });
         memorySlider.setOnMousePressed(e -> ramDragging = true);
         memorySlider.setOnMouseReleased(e -> {
             ramDragging = false;
             if (ramReady) {
-                commitRam(Math.max(minAttr, Math.min(memorySlider.getValue(), maxAttr)));
+                commitRam(round1(Math.max(minAttr, Math.min(memorySlider.getValue(), maxAttr))));
             }
         });
 
@@ -960,8 +961,13 @@ public final class SettingsPanel implements Panel {
     }
 
     /** JS imprime `16` y `15.9` sin decimales sobrantes. */
+    /** Un decimal es suficiente para GB (el drag del slider deja float ruido). */
     private static String fmtGb(double value) {
-        return BigDecimal.valueOf(value).stripTrailingZeros().toPlainString();
+        return new BigDecimal(value).setScale(1, RoundingMode.HALF_UP).toPlainString();
+    }
+
+    private static double round1(double v) {
+        return Math.round(v * 10) / 10d;
     }
 
     // ---------------------------------------------------------------- créditos
