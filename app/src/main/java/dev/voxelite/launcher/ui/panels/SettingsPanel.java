@@ -19,6 +19,7 @@ import javafx.scene.Node;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
 import javafx.scene.control.Button;
+import javafx.scene.control.ComboBox;
 import javafx.scene.control.ContentDisplay;
 import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
@@ -96,8 +97,7 @@ public final class SettingsPanel implements Panel {
     private Label consoleWindowBtn;
     private Label rpcOnBtn;
     private Label rpcOffBtn;
-    private TextField widthSize;
-    private TextField heightSize;
+    private ComboBox<String> resolutionCombo;
     private Label sizeReset;
     private Label closeLauncherBtn;
     private Label closeNoneBtn;
@@ -126,8 +126,6 @@ public final class SettingsPanel implements Panel {
     // V5: último valor commiteado de cada input (el original usa el evento
     // 'change' = blur/Enter con dedupe del navegador; acá se replica a mano)
     private String lastMaxFiles;
-    private String lastWidth;
-    private String lastHeight;
 
     // Accesorios para el harness E2E (Verificación Fase 4)
     /** Fila del sidebar por id (Button): el harness/test clickea y selecciona. */
@@ -484,10 +482,12 @@ public final class SettingsPanel implements Panel {
         rpcOnBtn.getStyleClass().addAll("rpc-btn", "settings-btn");
         rpcOffBtn = new Label("Desactivar");
         rpcOffBtn.getStyleClass().addAll("rpc-btn", "settings-btn");
-        widthSize = new TextField();
-        widthSize.getStyleClass().add("input-resolution");
-        heightSize = new TextField();
-        heightSize.getStyleClass().add("input-resolution");
+        /* Dropdown de resoluciones compatibles (2026-12-23): fuera el field
+           libre que aceptaba cualquier par (y valores raros). */
+        resolutionCombo = new ComboBox<>();
+        resolutionCombo.getStyleClass().add("dark-combo");
+        resolutionCombo.getItems().addAll("1280 x 720", "1600 x 900", "1920 x 1080", "2560 x 1440");
+        resolutionCombo.setPrefWidth(200);
         sizeReset = new Label("Por defecto");
         sizeReset.getStyleClass().addAll("size-btn", "reset", "settings-btn");
         /* textos cortos (2026-12-23): los literales largos se truncaban en la
@@ -504,9 +504,6 @@ public final class SettingsPanel implements Panel {
             closeLauncherBtn, closeNoneBtn, closeAllBtn }) {
             HBox.setHgrow(b, Priority.ALWAYS);
         }
-        // size-cross del original: glyph close (Icons E90E) entre ambos inputs
-        Label cross = Fonts.iconLabel("icon-close");
-        cross.getStyleClass().add("size-cross");
 
         page.getChildren().addAll(
             groupTitle("Descargas simultáneas"),
@@ -519,8 +516,8 @@ public final class SettingsPanel implements Panel {
             settingsBox(settingText("Compartí tu estado en Discord mientras jugás. Apagalo si preferís privacidad."),
                 row(rpcOnBtn, rpcOffBtn)),
             groupTitle("Resolución del juego"),
-            settingsBox(settingText("Ancho y alto del juego. 1280 x 720 es un buen punto de partida."),
-                row(widthSize, cross, heightSize, sizeReset)),
+            settingsBox(settingText("Elegí una resolución compatible; 1280 x 720 es un buen punto de partida."),
+                row(resolutionCombo, sizeReset)),
             groupTitle("Launcher durante el juego"),
             settingsBox(settingText("Qué hacer con el launcher cuando el juego ya está en marcha."),
                 row(closeLauncherBtn, closeNoneBtn, closeAllBtn)));
@@ -548,29 +545,21 @@ public final class SettingsPanel implements Panel {
         closeNoneBtn.setOnMouseClicked(e -> setCloseLauncher("close-none"));
         closeAllBtn.setOnMouseClicked(e -> setCloseLauncher("close-all"));
 
-        commitOnEdit(widthSize, () -> lastWidth, this::commitWidth);
-        commitOnEdit(heightSize, () -> lastHeight, this::commitHeight);
+        resolutionCombo.valueProperty().addListener((obs, o, n) -> {
+            if (programmatic || n == null) {
+                return;
+            }
+            String[] wh = n.split(" x ");
+            if (wh.length == 2) {
+                commitScreenSize(wh[0], wh[1]);
+            }
+        });
         sizeReset.setOnMouseClicked(e -> {
-            ctx.exec(() -> {
-                try {
-                    JsonObject cc = ctx.readConfigClient();
-                    JsonObject gc = ensureObj(cc, "game_config");
-                    JsonObject screen = new JsonObject();
-                    screen.addProperty("width", "1280");
-                    screen.addProperty("height", "720");
-                    gc.add("screen_size", screen);
-                    ctx.updateConfigClient(cc);
-                    ctx.runLater(() -> {
-                        programmatic = true;
-                        widthSize.setText("1280");
-                        heightSize.setText("720");
-                        programmatic = false;
-                        lastWidth = "1280";
-                        lastHeight = "720";
-                    });
-                } catch (IOException e2) {
-                    ctx.launcherLog.error("resolution reset: " + e2.getMessage());
-                }
+            commitScreenSize("1280", "720");
+            ctx.runLater(() -> {
+                programmatic = true;
+                selectResolution("1280 x 720");
+                programmatic = false;
             });
         });
     }
@@ -598,13 +587,10 @@ public final class SettingsPanel implements Panel {
         ctx.runLater(() -> {
             programmatic = true;
             maxFilesInput.setText(maxFiles);
-            widthSize.setText(width);
-            heightSize.setText(height);
+            selectResolution(width + " x " + height);
             programmatic = false;
             // V5: baseline del dedupe de 'change' (blur/Enter)
             lastMaxFiles = maxFiles;
-            lastWidth = width;
-            lastHeight = height;
 
             if ("window".equals(consoleMode)) {
                 consoleWindowBtn.getStyleClass().add("active-console");
@@ -718,16 +704,28 @@ public final class SettingsPanel implements Panel {
         });
     }
 
-    private void writeScreenSize(String key, String value) {
+    /** screen_size del esquema compartido (strings width/height), un solo write. */
+    private void commitScreenSize(String width, String height) {
         ctx.exec(() -> {
             try {
                 JsonObject cc = ctx.readConfigClient();
-                ensureObj(ensureObj(cc, "game_config"), "screen_size").addProperty(key, value);
+                JsonObject screen = new JsonObject();
+                screen.addProperty("width", width);
+                screen.addProperty("height", height);
+                ensureObj(cc, "game_config").add("screen_size", screen);
                 ctx.updateConfigClient(cc);
             } catch (IOException e) {
                 ctx.launcherLog.error("screen_size: " + e.getMessage());
             }
         });
+    }
+
+    /** Selecciona un label "W x H" en el combo; lo agrega si no está en la lista. */
+    private void selectResolution(String label) {
+        if (!resolutionCombo.getItems().contains(label)) {
+            resolutionCombo.getItems().add(0, label);
+        }
+        resolutionCombo.getSelectionModel().select(label);
     }
 
     /**
@@ -759,15 +757,6 @@ public final class SettingsPanel implements Panel {
         writeLauncherField("download_multi", value);
     }
 
-    private void commitWidth(String value) {
-        lastWidth = value;
-        writeScreenSize("width", value);
-    }
-
-    private void commitHeight(String value) {
-        lastHeight = value;
-        writeScreenSize("height", value);
-    }
 
     // ---------------------------------------------------------------- java
 
