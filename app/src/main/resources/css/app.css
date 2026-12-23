@@ -142,12 +142,10 @@ TextField:focused, PasswordField:focused {
    lleva el surface para que no asome el fill blanco default del Scene. */
 .login-window-root { -fx-background-color: -surface; }
 
-/* T5.12: el StackPane estira el hijo a la región cuando pref/max son -1
-   (sonda); un max-height positivo compacta (patrón .popup-tab). Valores =
-   altura de contenido del original (card centrada dentro). */
-.login-tabs-home { -fx-max-height: 200; }
-.login-tabs-offline { -fx-max-height: 260; }
-.login-tabs-code { -fx-max-height: 230; }
+/* La ventana abraza el content (USE_COMPUTED_SIZE) → los max-height que
+   compactaban la card dentro del panel estirado ya no aplican: la ventana
+   abraza la pestaña visible tal cual (con logo, la home crece). */
+
 
 .login-text {
     -fx-font-size: 24px; /* 1.5rem */

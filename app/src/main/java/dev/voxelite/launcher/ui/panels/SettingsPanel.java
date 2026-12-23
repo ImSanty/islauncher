@@ -18,6 +18,7 @@ import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
+import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.Slider;
 import javafx.scene.control.TextField;
@@ -66,7 +67,14 @@ public final class SettingsPanel implements Panel {
     private VBox creditsTab;
 
     private FlowPane accountsList;
-    private Region addRow;
+    /* Gestión de cuentas (2026-12-23): fuera el addRow único → dos accesos
+       (Microsoft / offline con field del nombre inline). */
+    private Button msAccountBtn;
+    private Button offlineAccountBtn;
+    private TextField offlineNameField;
+    private Button offlineCreateBtn;
+    private Button offlineCancelBtn;
+    private HBox offlineRow;
 
     private TextField maxFilesInput;
     private Label maxFilesReset;
@@ -135,8 +143,20 @@ public final class SettingsPanel implements Panel {
         return false;
     }
 
-    public Region addRow() {
-        return addRow;
+    public Button offlineAccountButton() {
+        return offlineAccountBtn;
+    }
+
+    public TextField offlineNameField() {
+        return offlineNameField;
+    }
+
+    public boolean offlineRowVisible() {
+        return offlineRow.isVisible();
+    }
+
+    public Button offlineCancelButton() {
+        return offlineCancelBtn;
     }
 
     public FlowPane accountsList() {
@@ -149,6 +169,10 @@ public final class SettingsPanel implements Panel {
 
     public Label consoleWindowBtn() {
         return consoleWindowBtn;
+    }
+
+    public Label consoleHiddenButton() {
+        return consoleHiddenBtn;
     }
 
     @Override
@@ -181,20 +205,31 @@ public final class SettingsPanel implements Panel {
         accountTab.getStyleClass().add("container-settings");
         accountTab.getStyleClass().add("account-tab");
         accountTab.getStyleClass().add("active-container-settings");
-        Label addIcon = Fonts.iconLabel("icon-account-add");
-        addIcon.getStyleClass().add("add-profile");
-        Label addText = new Label("Añadir una cuenta");
-        addText.getStyleClass().add("add-text-profile");
-        addRow = new HBox(10, addIcon, addText);
-        addRow.getStyleClass().add("account");
-        addRow.getStyleClass().add("add");
-        addRow.setId("add");
-        addRow.setPrefWidth(385); /* .account width del original */
-        addRow.setMaxWidth(385);
-        accountsList = new FlowPane(15, 15, addRow); /* flex wrap center del .accounts-list */
+        accountsList = new FlowPane(15, 15); /* flex wrap center del .accounts-list */
         accountsList.setAlignment(javafx.geometry.Pos.TOP_CENTER);
         accountsList.getStyleClass().add("accounts-list");
-        accountTab.getChildren().addAll(sectionTitle("Cuentas"), accountsList);
+        // Dos accesos (2026-12-23): Microsoft → flow actual (WebView embebido);
+        // offline → field inline para elegir el nombre de la cuenta.
+        msAccountBtn = new Button("Cuenta de Microsoft");
+        msAccountBtn.getStyleClass().addAll("connect", "account-action");
+        offlineAccountBtn = new Button("Cuenta offline");
+        offlineAccountBtn.getStyleClass().addAll("cancel", "account-action");
+        HBox actionRow = new HBox(10, msAccountBtn, offlineAccountBtn);
+        actionRow.getStyleClass().add("account-actions");
+        actionRow.setAlignment(Pos.CENTER_LEFT);
+        offlineNameField = new TextField();
+        offlineNameField.setPromptText("Nombre de la cuenta offline");
+        HBox.setHgrow(offlineNameField, Priority.ALWAYS);
+        offlineCreateBtn = new Button("Crear cuenta");
+        offlineCreateBtn.getStyleClass().addAll("connect", "account-action");
+        offlineCancelBtn = new Button("Cancelar");
+        offlineCancelBtn.getStyleClass().addAll("cancel", "account-action");
+        offlineRow = new HBox(10, offlineNameField, offlineCreateBtn, offlineCancelBtn);
+        offlineRow.getStyleClass().add("account-offline-row");
+        offlineRow.setAlignment(Pos.CENTER_LEFT);
+        offlineRow.setVisible(false);
+        offlineRow.setManaged(false);
+        accountTab.getChildren().addAll(sectionTitle("Cuentas"), accountsList, actionRow, offlineRow);
 
         // tab launcher
         launcherTab = new VBox(10);
@@ -429,12 +464,23 @@ public final class SettingsPanel implements Panel {
     // ---------------------------------------------------------------- cuentas
 
     private void wireAccounts() {
-        addRow.setOnMouseClicked(e -> {
-            shell.popupOpen("Iniciando sesion", "Por favor espere...", "var(--color)", false, false, false);
-            shell.showLoginCancel();
-            shell.openLoginWindow();
-            ctx.runLater(shell::popupClose);
+        msAccountBtn.setOnAction(e -> shell.loginMicrosoft());
+        offlineAccountBtn.setOnAction(e -> toggleOfflineRow(!offlineRow.isVisible()));
+        offlineCreateBtn.setOnAction(e -> {
+            String name = offlineNameField.getText() == null ? "" : offlineNameField.getText().trim();
+            offlineNameField.clear();
+            toggleOfflineRow(false);
+            shell.createOfflineAccount(name);
         });
+        offlineCancelBtn.setOnAction(e -> {
+            offlineNameField.clear();
+            toggleOfflineRow(false);
+        });
+    }
+
+    private void toggleOfflineRow(boolean visible) {
+        offlineRow.setVisible(visible);
+        offlineRow.setManaged(visible);
     }
 
     /** Click de fila de cuenta: popup, readData, `setInstance`, select y `account_selected`. */

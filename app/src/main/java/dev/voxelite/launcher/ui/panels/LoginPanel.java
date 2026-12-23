@@ -1,6 +1,7 @@
 package dev.voxelite.launcher.ui.panels;
 
 import java.net.CookieHandler;
+import java.net.URL;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -12,6 +13,8 @@ import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextField;
+import javafx.scene.image.Image;
+import javafx.scene.image.ImageView;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
@@ -59,17 +62,14 @@ public final class LoginPanel implements Panel {
     private StackPane loginCodeTab;
 
     private Button connectHome;
-    private Button cancelHome;
+    private Button offlineHome;
     private Button connectOffline;
+    private Button cancelOffline;
     private Button connectCode;
 
     private TextField emailOffline;
     private TextField msCodeInput;
 
-    /** Accesorios para el harness E2E (Verificación Fase 4). */
-    public Button cancelHome() {
-        return cancelHome;
-    }
 
     private LauncherContext ctx;
     private AppShell shell;
@@ -84,12 +84,26 @@ public final class LoginPanel implements Panel {
     public StackPane build() {
         StackPane root = new StackPane();
 
+        // Pestaña de elección (2026-12-23): dos accesos al login — Microsoft
+        // (flow actual, WebView embebido) u offline (field del nombre).
         loginHomeTab = new StackPane();
-        connectHome = button("connect", "connect-home", "Log in");
-        cancelHome = button("cancel", "cancel-home", "Cancelar");
-        VBox homeBox = new VBox(20,
+        connectHome = button("connect", "connect-home", "Microsoft");
+        offlineHome = button("cancel", "cancel-home", "Offline");
+        /* Logo del launcher arriba del texto (2026-12-23): la ventana de login
+           es la card de bienvenida — jerarquía logo → título → acciones. */
+        ImageView loginLogo = new ImageView();
+        URL iconUrl = LoginPanel.class.getResource("/images/icon.png");
+        if (iconUrl != null) {
+            loginLogo.setImage(new Image(iconUrl.toExternalForm()));
+            loginLogo.setPreserveRatio(true);
+            loginLogo.setFitWidth(72);
+            loginLogo.setFitHeight(72);
+        }
+        loginLogo.getStyleClass().add("login-logo");
+        VBox homeBox = new VBox(18,
+            loginLogo,
             text("Inicia sesión para jugar :)", "login-text"),
-            options(connectHome, cancelHome));
+            options(connectHome, offlineHome));
         homeBox.getStyleClass().add("login-tabs");
         homeBox.getStyleClass().add("login-tabs-home");
         loginHomeTab.getChildren().add(homeBox);
@@ -97,9 +111,7 @@ public final class LoginPanel implements Panel {
         loginOfflineTab = new StackPane();
         emailOffline = input("email", "email-offline", "Username");
         connectOffline = button("connect", "connect-offline", "Log in");
-        Button cancelOffline = button("cancel", "cancel-offline", "Cancelar");
-        cancelOffline.setVisible(false);
-        cancelOffline.setManaged(false);
+        cancelOffline = button("cancel", "cancel-offline", "Atrás");
         VBox offlineBox = new VBox(20,
             text("Ingresa tu nombre", "login-text"),
             inputs(emailOffline),
@@ -133,8 +145,6 @@ public final class LoginPanel implements Panel {
         hide(loginHomeTab);
         hide(loginOfflineTab);
         hide(loginCodeTab);
-        cancelHome.setVisible(false);
-        cancelHome.setManaged(false);
 
         if (config != null && config.isMicrosoft()) {
             show(loginHomeTab);
@@ -142,23 +152,29 @@ public final class LoginPanel implements Panel {
             show(loginOfflineTab);
         }
 
-        cancelHome.setOnAction(e -> {
-            cancelHome.setVisible(false);
-            cancelHome.setManaged(false);
-            shell.closeLoginWindow(); /* settings queda detrás, ya activo */
-        });
-
         connectHome.setOnAction(e -> startMicrosoft());
-        connectOffline.setOnAction(e -> startOffline());
+        offlineHome.setOnAction(e -> {
+            hide(loginHomeTab);
+            show(loginOfflineTab);
+            shell.refitLoginWindow(); /* la ventana abraza la pestaña del field */
+        });
+        connectOffline.setOnAction(e -> startOffline(emailOffline.getText()));
+        cancelOffline.setOnAction(e -> {
+            hide(loginOfflineTab);
+            show(loginHomeTab);
+            shell.refitLoginWindow();
+        });
         connectCode.setOnAction(e -> startCode());
     }
 
-    /** Add row de Settings: `showLoginCancel()` muestra `Cancelar`. */
-    public void showCancelHome() {
-        ctx.runLater(() -> {
-            cancelHome.setVisible(true);
-            cancelHome.setManaged(true);
-        });
+    /** Botón Microsoft de Cuentas (Settings): flow actual, WebView embebido. */
+    public void loginMicrosoft() {
+        startMicrosoft();
+    }
+
+    /** Botón offline de Cuentas (Settings): field del nombre → cuenta offline. */
+    public void createOffline(String name) {
+        startOffline(name);
     }
 
     // -------------------------------------------------------------- microsoft
@@ -323,8 +339,7 @@ public final class LoginPanel implements Panel {
 
     // -------------------------------------------------------------- offline
 
-    private void startOffline() {
-        String name = emailOffline.getText();
+    private void startOffline(String name) {
         if (name == null || name.length() < 3) {
             shell.popupOpen("Error", "Su nombre debe tener mas de 3 caracteres.", "red", true, true, false);
             return;

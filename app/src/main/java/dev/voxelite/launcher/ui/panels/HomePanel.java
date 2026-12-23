@@ -1519,6 +1519,13 @@ public final class HomePanel implements Panel {
     /** Launch de la instancia seleccionada; `force` lanza una instancia puntual
      * (doble-click / chip de play / menú) y sincroniza instance_selct. */
     private void startGame(String force) {
+        // Sin cuenta activa (2026-12-23): el launcher pide login antes de
+        // lanzar (ventana propia con Microsoft / offline); el launcher arranca
+        // igual sin cuentas, solo no deja abrir instancias.
+        if (!shell.hasAccount()) {
+            shell.openLoginWindow();
+            return;
+        }
         ctx.exec(() -> {
             try {
                 JsonObject configClient = ctx.readConfigClient();

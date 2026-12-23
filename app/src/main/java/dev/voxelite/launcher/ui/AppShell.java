@@ -76,9 +76,14 @@ public final class AppShell {
     private StackPane panelsContainer;
     String activePanel;
 
-    /* login en ventana propia (2026-12-23): fuera del panel switch */
+    /* login en ventana propia (2026-12-23): fuera del panel switch. El
+       launcher ARRANCA sin cuentas (sin gate): el bubble muestra "Offline"
+       y el login se pide solo al abrir una instancia o desde Cuentas. */
     private DialogWindow loginWindow;
     private StackPane loginRoot;
+
+    /* cuenta seleccionada (-1 = ninguna): gate del launch + bubble offline */
+    private volatile int selectedAccountId = -1;
 
     LoginPanel loginPanel;
     HomePanel homePanel;
@@ -328,6 +333,31 @@ public final class AppShell {
         return loginWindow != null && loginWindow.showing();
     }
 
+    /** Cuenta activa para el gate del launch (-1 = ninguna). */
+    public boolean hasAccount() {
+        return selectedAccountId >= 0;
+    }
+
+    /**
+     * Sin cuentas (2026-12-23): el bubble del toolbar muestra steve default
+     * desaturado (ColorAdjust saturation -1) + "Offline". El launcher arranca
+     * igual, sin gate de login.
+     */
+    public void showOfflineBubble() {
+        ctx.runLater(() -> {
+            selectedAccountId = -1;
+            if (playerHeadImage != null) {
+                playerHeadImage.setImage(ImageUtil.defaultHead());
+                javafx.scene.effect.ColorAdjust gray = new javafx.scene.effect.ColorAdjust();
+                gray.setSaturation(-1);
+                playerHeadImage.setEffect(gray);
+            }
+            if (playerHeadName != null) {
+                playerHeadName.setText("Offline");
+            }
+        });
+    }
+
     /** Popup thread-safe. */
     public void popupOpen(String title, String content, String color, boolean background,
         boolean options, boolean exit) {
@@ -368,9 +398,14 @@ public final class AppShell {
         }
     }
 
-    /** Add row de Settings: `showLoginCancel()` muestra el cancel-home. */
-    public void showLoginCancel() {
-        loginPanel.showCancelHome();
+    /** Botón Microsoft de Cuentas: el flow actual (WebView embebido). */
+    public void loginMicrosoft() {
+        ctx.runLater(() -> loginPanel.loginMicrosoft());
+    }
+
+    /** Botón offline de Cuentas: field del nombre → cuenta offline. */
+    public void createOfflineAccount(String name) {
+        ctx.runLater(() -> loginPanel.createOffline(name));
     }
 
     /** `status` del entry: objeto `{ip, port, nameServer}` del raw; null si string. */
@@ -465,6 +500,7 @@ public final class AppShell {
         int id = accountData.get("ID").getAsInt();
         String base64 = skinBase64(accountData);
         String name = str(accountData, "name");
+        selectedAccountId = id;
 
         ctx.runLater(() -> {
             Node row = findAccountRow(id);
@@ -476,6 +512,9 @@ public final class AppShell {
                 if (other != row) {
                     other.getStyleClass().remove("account-select");
                 }
+            }
+            if (playerHeadImage != null) {
+                playerHeadImage.setEffect(null); /* quita el gris del bubble offline */
             }
             if (playerHeadName != null && name != null && !name.isEmpty()) {
                 playerHeadName.setText(name);
@@ -534,6 +573,7 @@ public final class AppShell {
 
     private void headplayerImage(String dataUri) {
         if (playerHeadImage != null) {
+            playerHeadImage.setEffect(null); /* skin real: fuera el gris offline */
             playerHeadImage.setImage(ImageUtil.fromDataUri(dataUri));
         }
     }
@@ -637,14 +677,18 @@ public final class AppShell {
             configClient = ctx.readConfigClient();
         } catch (IOException e) {
             ctx.launcherLog.error("startLauncher: " + e.getMessage());
-            ctx.runLater(() -> openLoginWindow());
+            ctx.runLater(() -> {
+                showOfflineBubble();
+                changePanel("home");
+            });
             return;
         }
         e2eMarker("sl-start accounts=" + accounts.size());
 
         if (accounts.isEmpty()) {
             popupClose();
-            openLoginWindow();
+            changePanel("home");
+            showOfflineBubble();
             return;
         }
 
@@ -683,7 +727,8 @@ public final class AppShell {
 
         if (validIds.isEmpty()) {
             popupClose();
-            openLoginWindow();
+            changePanel("home");
+            showOfflineBubble();
             popupSkipped(skipped);
             return;
         }
@@ -840,7 +885,7 @@ public final class AppShell {
                 ctx.launcherLog.error("updateData: " + e.getMessage());
             }
             popupClose();
-            openLoginWindow();
+            showOfflineBubble();
             return;
         }
         int next = validIds.get(0);

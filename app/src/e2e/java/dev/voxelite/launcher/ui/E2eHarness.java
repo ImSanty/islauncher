@@ -86,12 +86,12 @@ public final class E2eHarness {
         shotWin("VoxeliteLauncher", "12-home.png");
 
         ui(() -> shell.openLoginWindow());
-        ui(() -> { Button c = shell.loginPanel.cancelHome(); c.setVisible(true); c.setManaged(true); }); /* add muestra cancel */
         if (waitFor(() -> ui(() -> shell.loginVisible()), 8000)) {
             Thread.sleep(600);
             shotWin("Iniciar sesión", "11-login.png"); /* login es su propia ventana */
         }
         ui(() -> shell.closeLoginWindow());
+
 
         ui(() -> shell.changePanel("settings"));
         if (waitFor(() -> ui(() -> panelVisible("settings")), 8000)) {
@@ -271,6 +271,13 @@ public final class E2eHarness {
             return;
         }
         e2eMarker("settings-launcher-tab");
+        /* consoleMode queda "window" de run1 previo → el click en "Mostrar"
+           es no-op; primero hidden para que el open sea real. */
+        clickFX(settingsPanel.consoleHiddenButton());
+        if (!waitFor(() -> storedLauncher("consoleMode", "hidden"), 8000)) {
+            e2eMarker("FAIL console-hidden-stored");
+            return;
+        }
         clickFX(settingsPanel.consoleWindowBtn());
         if (waitFor(() -> ui(() -> ctx.consoleWindow.isOpen()), 8000)) {
             e2eMarker("console-open");
@@ -313,22 +320,18 @@ public final class E2eHarness {
         }
         e2eMarker("accounts-rows " + rows + " " + storedAcc());
 
-        clickFX(settingsPanel.addRow());
-        if (waitFor(() -> ui(() -> shell.loginVisible() && loginPanel.cancelHome().isVisible()), 8000)) {
-            e2eMarker("addrow-login-visible");
+        clickFX(settingsPanel.offlineAccountButton());
+        if (waitFor(() -> ui(() -> settingsPanel.offlineRowVisible()), 8000)) {
+            e2eMarker("offline-field-visible");
         } else {
-            e2eMarker("FAIL addrow-login-visible");
+            e2eMarker("FAIL offline-field-visible");
             return;
         }
-        clickFX(popup.okButton());
-        if (waitFor(() -> ui(() -> !popup.showing()), 5000)) {
-            e2eMarker("popup-ok-closed");
-        }
-        clickFX(loginPanel.cancelHome());
-        if (waitFor(() -> ui(() -> panelVisible("settings")), 8000)) {
-            e2eMarker("addrow-cancelled " + storedAcc());
+        clickFX(settingsPanel.offlineCancelButton());
+        if (waitFor(() -> ui(() -> !settingsPanel.offlineRowVisible()), 8000)) {
+            e2eMarker("offline-row-hidden");
         } else {
-            e2eMarker("FAIL addrow-cancelled");
+            e2eMarker("FAIL offline-row-hidden");
             return;
         }
 
@@ -375,6 +378,19 @@ public final class E2eHarness {
         // el handler de JUGAR está en el HBox playInstance, no en el Label playButton
         clickFX(homePanel.playInstance());
         e2eMarker("play-clicked");
+        if (!ui(() -> shell.hasAccount())) {
+            /* gate (2026-12-23): sin cuenta activa, JUGAR pide login en la
+               ventana propia (Microsoft / offline); no se lanza el juego. */
+            if (waitFor(() -> ui(() -> shell.loginVisible()), 8000)) {
+                e2eMarker("play-gate-login");
+                ui(() -> shell.closeLoginWindow());
+            } else {
+                e2eMarker("FAIL play-gate-login");
+                return;
+            }
+            shotWin("VoxeliteLauncher", "11-play.png");
+            return;
+        }
         shotWin("VoxeliteLauncher", "11-play.png");
         if (waitFor(() -> "running".equals(ctx.consoleUi.phase()), 180000)) {
             e2eMarker("game-running");
