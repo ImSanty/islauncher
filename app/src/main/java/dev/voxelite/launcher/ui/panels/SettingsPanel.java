@@ -58,9 +58,8 @@ import static dev.voxelite.launcher.ui.panels.JsonUtil.str;
  * Desviaciones de port documentadas: (1) sin footer OK/Cancel — los cambios
  * siguen escribiendo al `.vdb` en vivo (Prism bufferiza hasta OK; nuestra
  * semántica ya está testeada y bufferizar arriesga perder cambios si el proceso
- * muere); (2) `alert('El nombre del archivo debe ser java o javaw')` del
- * original se muestra con el popup del shell (mismo texto literal) porque
- * JavaFX no tiene alert nativo.
+ * muere); (2) el `alert()` del original se muestra con el popup del shell
+ * (texto reescrito corto, 2026-12-23) porque JavaFX no tiene alert nativo.
  */
 public final class SettingsPanel implements Panel {
 
@@ -314,16 +313,16 @@ public final class SettingsPanel implements Panel {
         accountsList = new VBox(10);
         accountsList.getStyleClass().add("accounts-list");
 
-        msAccountBtn = styleButton(new Button("Cuenta de Microsoft"), true);
+        msAccountBtn = styleButton(new Button("Iniciar con Microsoft"), true);
         offlineAccountBtn = styleButton(new Button("Cuenta offline"), false);
         clearSelectionBtn = styleButton(new Button("Quitar selección"), false);
         HBox actionRow = new HBox(10, msAccountBtn, offlineAccountBtn, clearSelectionBtn);
         actionRow.getStyleClass().add("account-actions");
         actionRow.setAlignment(Pos.CENTER_LEFT);
         offlineNameField = new TextField();
-        offlineNameField.setPromptText("Nombre de la cuenta offline");
+        offlineNameField.setPromptText("Nombre de la cuenta");
         HBox.setHgrow(offlineNameField, Priority.ALWAYS);
-        offlineCreateBtn = styleButton(new Button("Crear cuenta"), true);
+        offlineCreateBtn = styleButton(new Button("Crear"), true);
         offlineCancelBtn = styleButton(new Button("Cancelar"), false);
         offlineRow = new HBox(10, offlineNameField, offlineCreateBtn, offlineCancelBtn);
         offlineRow.getStyleClass().add("account-offline-row");
@@ -376,7 +375,7 @@ public final class SettingsPanel implements Panel {
 
     /** Click de fila de cuenta: popup, readData, `setInstance`, select y `account_selected`. */
     private void selectAccount(JsonObject data) {
-        shell.popupOpen("Iniciando sesion", "Por favor espere...", "var(--color)", false, false, false);
+        shell.popupOpen("Cuentas", "Cambiando de cuenta...", "var(--color)", false, false, false);
         ctx.exec(() -> {
             try {
                 int id = data.get("ID").getAsInt();
@@ -400,7 +399,7 @@ public final class SettingsPanel implements Panel {
 
     /** `delete-profile`: deleteData, quitar fila, y si era la seleccionada re-seleccionar la primera. */
     private void deleteAccount(int id, Node row) {
-        shell.popupOpen("Iniciando sesion", "Por favor espere...", "var(--color)", false, false, false);
+        shell.popupOpen("Cuentas", "Eliminando cuenta...", "var(--color)", false, false, false);
         ctx.exec(() -> {
             try {
                 ctx.db.deleteData("accounts", id);
@@ -477,9 +476,9 @@ public final class SettingsPanel implements Panel {
         maxFilesInput.getStyleClass().add("input-max-files");
         maxFilesReset = new Label("Por defecto");
         maxFilesReset.getStyleClass().addAll("max-files-btn", "reset", "settings-btn");
-        consoleHiddenBtn = new Label("Ocultar consola");
+        consoleHiddenBtn = new Label("Ocultar");
         consoleHiddenBtn.getStyleClass().addAll("console-btn", "settings-btn");
-        consoleWindowBtn = new Label("Mostrar consola");
+        consoleWindowBtn = new Label("Mostrar en ventana");
         consoleWindowBtn.getStyleClass().addAll("console-btn", "settings-btn");
         rpcOnBtn = new Label("Activar");
         rpcOnBtn.getStyleClass().addAll("rpc-btn", "settings-btn");
@@ -511,19 +510,19 @@ public final class SettingsPanel implements Panel {
 
         page.getChildren().addAll(
             groupTitle("Descargas simultáneas"),
-            settingsBox(settingText("Indicá cuántos archivos querés descargar al mismo tiempo durante una actualización o instalación.\n\nValores muy altos pueden saturar tu conexión, así que subilo solo si necesitás acelerar descargas grandes."),
+            settingsBox(settingText("Cuántos archivos baja a la vez. Valores altos aceleran descargas grandes, pero pueden saturar tu conexión."),
                 row(maxFilesInput, maxFilesReset)),
             groupTitle("Consola del juego"),
-            settingsBox(settingText("Elegí si preferís ocultar la consola o verla en una ventana aparte cuando el juego arranca. Verla ayuda a seguir el progreso y revisar logs si algo falla."),
+            settingsBox(settingText("Mostrá la consola en ventana para ver logs y progreso, u ocultala del todo."),
                 row(consoleHiddenBtn, consoleWindowBtn)),
             groupTitle("Discord Rich Presence"),
-            settingsBox(settingText("Mostrá tu estado en Discord mientras usás el launcher. Podés apagarlo si preferís mantenerlo oculto."),
+            settingsBox(settingText("Compartí tu estado en Discord mientras jugás. Apagalo si preferís privacidad."),
                 row(rpcOnBtn, rpcOffBtn)),
             groupTitle("Resolución del juego"),
-            settingsBox(settingText("Ajustá la resolución si la predeterminada no te resulta cómoda.\nPodés elegir la que quieras; 1280 x 720 suele funcionar bien en la mayoría de las pantallas."),
+            settingsBox(settingText("Ancho y alto del juego. 1280 x 720 es un buen punto de partida."),
                 row(widthSize, cross, heightSize, sizeReset)),
             groupTitle("Launcher durante el juego"),
-            settingsBox(settingText("Definí qué pasa con el launcher una vez que el juego está en marcha."),
+            settingsBox(settingText("Qué hacer con el launcher cuando el juego ya está en marcha."),
                 row(closeLauncherBtn, closeNoneBtn, closeAllBtn)));
         return page;
     }
@@ -798,17 +797,17 @@ public final class SettingsPanel implements Panel {
 
         // .ram-info-block del original: bloque con las dos líneas de RAM
         VBox ramInfo = new VBox(2,
-            new HBox(4, new Label("Tenés un total de"), totalRamLabel, new Label("GB de RAM.")),
-            new HBox(4, new Label("Tenés"), freeRamLabel, new Label("GB de RAM disponible.")));
+            new HBox(4, new Label("Total:"), totalRamLabel),
+            new HBox(4, new Label("Disponible:"), freeRamLabel));
         ramInfo.getStyleClass().add("ram-info-block");
         page.getChildren().addAll(
-            groupTitle("Configuración de Java"),
-            settingsBox(settingText("Asigná la RAM que querés destinar al juego. Para ModPacks grandes tal vez necesites un poco más.\n\nMové el control para definir la memoria total. Evitá superar el 65% de la RAM disponible para mantener la estabilidad."),
+            groupTitle("Memoria RAM"),
+            settingsBox(settingText("RAM que usa el juego. ModPacks grandes piden más; evitá superar el 65% disponible."),
                 row(memorySlider, sliderMaxLabel), ramInfo),
             groupTitle("Java runtime"),
             settingsBox(settingText("El launcher instala y actualiza Java por vos."),
                 javaPathTxt,
-                settingText("Si preferís usar otra versión, seleccionala manualmente."),
+                settingText("O elegí una instalación manual."),
                 javaPathInput,
                 row(javaPathSet, javaPathReset)));
         return page;
@@ -870,8 +869,8 @@ public final class SettingsPanel implements Panel {
                     }
                 });
             } else {
-                // Desviación: alert() del original → popup con el mismo texto.
-                shell.popupOpen("Error", "El nombre del archivo debe ser java o javaw", "red", true, true, false);
+                // Desviación: alert() del original → popup del shell, texto corto.
+                shell.popupOpen("Error", "El archivo debe llamarse java o javaw", "red", true, true, false);
             }
         });
 
@@ -883,7 +882,7 @@ public final class SettingsPanel implements Panel {
                     ctx.updateConfigClient(cc);
                     ctx.runLater(() -> {
                         programmatic = true;
-                        javaPathInput.setText("Dejar que el launcher elija la version de java ");
+                        javaPathInput.setText("Automático (recomendado)");
                         programmatic = false;
                     });
                 } catch (IOException e2) {
@@ -955,7 +954,7 @@ public final class SettingsPanel implements Panel {
         ctx.runLater(() -> {
             javaPathTxt.setText(runtime);
             programmatic = true;
-            javaPathInput.setText(javaPath != null ? javaPath : "Dejar que el launcher elija la version de java");
+            javaPathInput.setText(javaPath != null ? javaPath : "Automático (recomendado)");
             programmatic = false;
         });
     }
@@ -980,12 +979,12 @@ public final class SettingsPanel implements Panel {
         creditsList = new VBox(16); /* gap 1rem */
         creditsList.getStyleClass().add("credits-list");
         creditsList.getChildren().addAll(
-            creditRow("github", "GitHub", "https://github.com/ImSanty", "Código fuente y aportes", "@ImSanty"),
-            creditRow("youtube", "YouTube", "https://www.youtube.com/ImSanty", "Videos y guías del launcher", "@ImSanty"),
+            creditRow("github", "GitHub", "https://github.com/ImSanty", "Código del launcher", "@ImSanty"),
+            creditRow("youtube", "YouTube", "https://www.youtube.com/ImSanty", "Videos y guías", "@ImSanty"),
             creditRow("discord", "Discord", "", "Soporte y comunidad", "Próximamente"));
         page.getChildren().addAll(
             groupTitle("Créditos y redes"),
-            settingsBox(settingText("Seguí las novedades del proyecto en estas redes oficiales."),
+            settingsBox(settingText("Novedades y soporte en las redes oficiales."),
                 creditsList));
         return page;
     }

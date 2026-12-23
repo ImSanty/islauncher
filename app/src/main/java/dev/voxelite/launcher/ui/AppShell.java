@@ -1089,7 +1089,7 @@ public final class AppShell {
         popupOpen("Error",
             "Algunas cuentas no se pudieron cargar y fueron omitidas:\n"
                 + String.join("\n", skipped)
-                + "\n\nRevisá la consola de juego (Ajustes → Mostrar consola) para más detalle.",
+                + "\n\nRevisá la consola de juego (Ajustes → Mostrar en ventana) para más detalle.",
             "red", true, true, false);
     }
 
