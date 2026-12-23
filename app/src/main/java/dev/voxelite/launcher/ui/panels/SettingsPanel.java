@@ -1015,14 +1015,13 @@ public final class SettingsPanel implements Panel {
         page.setId("credits-page");
         page.getStyleClass().add("settings-page");
 
-        creditsList = new VBox(16); /* gap 1rem */
+        creditsList = new VBox(12);
         creditsList.getStyleClass().add("credits-list");
         creditsList.getChildren().addAll(
-            creditRow("github", "GitHub", "https://github.com/ImSanty", "Código del launcher", "@ImSanty"),
-            creditRow("youtube", "YouTube", "https://www.youtube.com/ImSanty", "Videos y guías", "@ImSanty"),
-            creditRow("discord", "Discord", "", "Soporte y comunidad", "Próximamente"));
+            creditCard("github", "GitHub", "https://github.com/ImSanty", "Código del launcher", "@ImSanty"),
+            creditCard("youtube", "YouTube", "https://www.youtube.com/ImSanty", "Videos y guías", "@ImSanty"),
+            creditCard("discord", "Discord", "", "Soporte y comunidad", "Próximamente"));
         page.getChildren().addAll(
-            groupTitle("Créditos y redes"),
             settingsBox(settingText("Novedades y soporte en las redes oficiales."),
                 creditsList));
         return page;
@@ -1030,7 +1029,9 @@ public final class SettingsPanel implements Panel {
 
     private void wireCredits() {
         for (Node row : creditsList.getChildren()) {
-            String url = row.getUserData() instanceof String s ? s : "";
+            if (!(row.getUserData() instanceof String url) || url.isEmpty()) {
+                continue; /* sin url (Discord "Próximamente") → no clickeable */
+            }
             row.setOnMouseClicked(e -> shell.openExternal(url));
         }
     }
@@ -1120,30 +1121,33 @@ public final class SettingsPanel implements Panel {
         return box;
     }
 
-    /** .credit-item del original: icono social (SVG→ImageView, T5.8), label,
-     *  description, handle y arrow verde. */
-    private static HBox creditRow(String icon, String label, String url, String description, String handle) {
-        ImageView symbol = new ImageView(
-            new Image(SettingsPanel.class.getResource("/images/svgs/" + icon + ".svg").toExternalForm()));
-        symbol.setFitWidth(32);
-        symbol.setFitHeight(32);
-        symbol.setSmooth(true);
-        StackPane iconBox = new StackPane(symbol);
-        iconBox.getStyleClass().add("credit-icon-box");
+    /** Tarjeta de crédito (rediseño 2026-12-23): tile de marca con glyph del
+     *  font SocialIcons, nombre + descripción apilados, handle y flecha verde.
+     *  Sin url → sin flecha ni click (Discord "Próximamente"). */
+    private static HBox creditCard(String icon, String label, String url, String description, String handle) {
+        Label symbol = Fonts.iconLabel("icon-" + icon);
+        symbol.getStyleClass().add("credit-symbol");
+        StackPane tile = new StackPane(symbol);
+        tile.getStyleClass().addAll("credit-tile", "credit-tile-" + icon);
         Label labelText = new Label(label);
-        labelText.getStyleClass().add("label");
+        labelText.getStyleClass().add("credit-name");
         Label descriptionText = new Label(description);
-        descriptionText.setWrapText(true);
-        descriptionText.getStyleClass().add("description");
+        descriptionText.getStyleClass().add("credit-desc");
+        VBox info = new VBox(2, labelText, descriptionText);
+        HBox.setHgrow(info, Priority.ALWAYS);
         Label handleText = new Label(handle);
-        handleText.getStyleClass().add("handle");
-        Label arrow = Fonts.iconLabel("icon-arrow");
-        arrow.getStyleClass().add("arrow");
-        HBox box = new HBox(16, iconBox, labelText, descriptionText, handleText, arrow);
-        box.getStyleClass().add("credit-item");
+        handleText.getStyleClass().add("credit-handle");
+        HBox box = new HBox(14);
+        box.getStyleClass().add("credit-card");
         box.setAlignment(Pos.CENTER_LEFT);
-        HBox.setHgrow(descriptionText, Priority.ALWAYS);
-        box.setUserData(url);
+        box.getChildren().addAll(tile, info, handleText);
+        if (!url.isEmpty()) {
+            Label arrow = Fonts.iconLabel("icon-arrow");
+            arrow.getStyleClass().add("credit-arrow");
+            box.getChildren().add(arrow);
+            box.getStyleClass().add("credit-card-link");
+            box.setUserData(url);
+        }
         return box;
     }
 

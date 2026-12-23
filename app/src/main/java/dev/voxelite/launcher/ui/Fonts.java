@@ -24,7 +24,8 @@ import javafx.scene.text.Font;
  *
  * <p>El mapping de abajo espeja verbatim el font.css del original. Los
  * iconos sociales (discord, github, …) en el original eran background-images
- * SVG, no glyphs: no pertenecen acá (van como ImageView en T5.8).
+ * SVG; acá las tarjetas de créditos usan los glyphs equivalentes del cmap del
+ * SocialIcons.ttf (el font bundleado los trae aunque el original no los usaba).
  */
 public final class Fonts {
 
@@ -38,8 +39,12 @@ public final class Fonts {
             Map.entry("icon-account-delete", "\ue902"),
             Map.entry("icon-settings", "\ue909"),
             Map.entry("icon-monitor", "\ue90a"),
-            // del font 'Social-icons' (único glyph que se usa de él)
-            Map.entry("icon-arrow", "\ue002"));
+            // del font 'Social-icons' (glyphs del cmap del ttf bundleado):
+            // arrow E002, discord E001, github E004, youtube-play E00A.
+            Map.entry("icon-arrow", "\ue002"),
+            Map.entry("icon-discord", "\ue001"),
+            Map.entry("icon-github", "\ue004"),
+            Map.entry("icon-youtube", "\ue00a"));
 
     private static Font icons;
     private static Font socialIcons;
