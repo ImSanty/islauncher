@@ -26,6 +26,8 @@ import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.Slider;
 import javafx.scene.control.TextField;
+import javafx.scene.layout.ColumnConstraints;
+import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
@@ -40,6 +42,7 @@ import dev.voxelite.launcher.ui.AppShell;
 import dev.voxelite.launcher.ui.Fonts;
 import dev.voxelite.launcher.ui.ImageUtil;
 import dev.voxelite.launcher.ui.Motion;
+import dev.voxelite.launcher.update.UpdateChecker;
 
 import static dev.voxelite.launcher.ui.panels.JsonUtil.doubleOrNull;
 import static dev.voxelite.launcher.ui.panels.JsonUtil.ensureObj;
@@ -1035,8 +1038,9 @@ public final class SettingsPanel implements Panel {
 
     /**
      * Hero de identidad: tile verde 56 con el logo blanco del launcher, nombre
-     * + chip de versión (solid verde, mismo lenguaje que .section-count) y el
-     * sitio web como link (flecha verde de las credit cards, click = externo).
+     * + chip de versión (solid verde, mismo lenguaje que .section-count) y la
+     * meta de la build en ejecución (canal, Java, SO, JavaFX si el módulo la
+     * expone). Sin links: la tarjeta informa, no navega.
      */
     private HBox aboutCard() {
         ImageView logo = new ImageView(ImageUtil.defaultIcon());
@@ -1053,22 +1057,45 @@ public final class SettingsPanel implements Panel {
         HBox nameRow = new HBox(10, name, version);
         nameRow.setAlignment(Pos.CENTER_LEFT);
 
-        Label url = new Label("voxelite.com");
-        url.getStyleClass().add("about-url");
-        Label arrow = Fonts.iconLabel("icon-arrow");
-        arrow.getStyleClass().add("credit-arrow");
-        HBox link = new HBox(8, url, arrow);
-        link.getStyleClass().add("about-link");
-        link.setAlignment(Pos.CENTER_LEFT);
-        link.setOnMouseClicked(e -> shell.openExternal("https://voxelite.com"));
-        Motion.attachAll(link);
+        GridPane meta = new GridPane();
+        meta.getStyleClass().add("about-meta");
+        meta.setHgap(24);
+        meta.setVgap(6);
+        ColumnConstraints keyCol = new ColumnConstraints();
+        keyCol.setMinWidth(56);
+        meta.getColumnConstraints().add(keyCol);
+        int r = 0;
+        r = metaRow(meta, r, "Canal",
+            UpdateChecker.isDev(LauncherApp.appVersion()) ? "Dev" : "Release");
+        r = metaRow(meta, r, "Java", System.getProperty("java.version")
+            + " · " + System.getProperty("java.vendor"));
+        r = metaRow(meta, r, "SO", System.getProperty("os.name")
+            + " · " + System.getProperty("os.arch"));
+        String jfx = Region.class.getModule().isNamed()
+            ? Region.class.getModule().getDescriptor().version()
+                .map(v -> v.toString()).orElse(null)
+            : null;
+        if (jfx != null) {
+            metaRow(meta, r, "JavaFX", jfx);
+        }
 
-        VBox info = new VBox(6, nameRow, link);
+        VBox info = new VBox(8, nameRow, meta);
         HBox.setHgrow(info, Priority.ALWAYS);
         HBox card = new HBox(16, tile, info);
         card.getStyleClass().add("about-card");
         card.setAlignment(Pos.CENTER_LEFT);
         return card;
+    }
+
+    /** Fila del meta-grid (key muted + valor); devuelve la fila siguiente. */
+    private static int metaRow(GridPane grid, int row, String key, String value) {
+        Label k = new Label(key);
+        k.getStyleClass().add("about-key");
+        Label v = new Label(value);
+        v.getStyleClass().add("about-val");
+        grid.add(k, 0, row);
+        grid.add(v, 1, row);
+        return row + 1;
     }
 
     private void wireCredits() {

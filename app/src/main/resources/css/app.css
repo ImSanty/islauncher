@@ -800,9 +800,10 @@ TextField:focused, PasswordField:focused {
     -fx-background-radius: 8;
     -fx-padding: 2 8;
 }
-.about-link { -fx-cursor: hand; -fx-padding: 2 0; }
-.about-url { -fx-font-size: 13px; -fx-font-weight: bold; -fx-text-fill: #0dd166; }
-.about-link:hover .about-url { -fx-underline: true; -fx-text-fill: #2edc68; }
+/* meta-grid de la build en ejecución: key muted + valor claro (2 columnas). */
+.about-meta { -fx-padding: 2 0 0 0; }
+.about-key { -fx-font-size: 12px; -fx-text-fill: -text-muted; }
+.about-val { -fx-font-size: 12px; -fx-text-fill: rgba(245, 245, 245, 0.85); }
 
 /* ---------------------------------------------------------------- accounts */
 
