@@ -313,22 +313,17 @@ public final class SettingsPanel implements Panel {
         accountsList = new VBox(10);
         accountsList.getStyleClass().add("accounts-list");
 
-        msAccountBtn = new Button("Cuenta de Microsoft");
-        msAccountBtn.getStyleClass().addAll("connect", "account-action");
-        offlineAccountBtn = new Button("Cuenta offline");
-        offlineAccountBtn.getStyleClass().addAll("cancel", "account-action");
-        clearSelectionBtn = new Button("Quitar selección");
-        clearSelectionBtn.getStyleClass().addAll("cancel", "account-action");
+        msAccountBtn = styleButton(new Button("Cuenta de Microsoft"), true);
+        offlineAccountBtn = styleButton(new Button("Cuenta offline"), false);
+        clearSelectionBtn = styleButton(new Button("Quitar selección"), false);
         HBox actionRow = new HBox(10, msAccountBtn, offlineAccountBtn, clearSelectionBtn);
         actionRow.getStyleClass().add("account-actions");
         actionRow.setAlignment(Pos.CENTER_LEFT);
         offlineNameField = new TextField();
         offlineNameField.setPromptText("Nombre de la cuenta offline");
         HBox.setHgrow(offlineNameField, Priority.ALWAYS);
-        offlineCreateBtn = new Button("Crear cuenta");
-        offlineCreateBtn.getStyleClass().addAll("connect", "account-action");
-        offlineCancelBtn = new Button("Cancelar");
-        offlineCancelBtn.getStyleClass().addAll("cancel", "account-action");
+        offlineCreateBtn = styleButton(new Button("Crear cuenta"), true);
+        offlineCancelBtn = styleButton(new Button("Cancelar"), false);
         offlineRow = new HBox(10, offlineNameField, offlineCreateBtn, offlineCancelBtn);
         offlineRow.getStyleClass().add("account-offline-row");
         offlineRow.setAlignment(Pos.CENTER_LEFT);
@@ -480,32 +475,29 @@ public final class SettingsPanel implements Panel {
         maxFilesInput.getStyleClass().add("max-files");
         maxFilesInput.getStyleClass().add("input-max-files");
         maxFilesReset = new Label("Por defecto");
-        maxFilesReset.getStyleClass().add("max-files-btn");
-        maxFilesReset.getStyleClass().add("reset");
+        maxFilesReset.getStyleClass().addAll("max-files-btn", "reset", "settings-btn");
         consoleHiddenBtn = new Label("Ocultar consola");
-        consoleHiddenBtn.getStyleClass().add("console-btn");
+        consoleHiddenBtn.getStyleClass().addAll("console-btn", "settings-btn");
         consoleWindowBtn = new Label("Mostrar consola");
-        consoleWindowBtn.getStyleClass().add("console-btn");
+        consoleWindowBtn.getStyleClass().addAll("console-btn", "settings-btn");
         rpcOnBtn = new Label("Activar");
-        rpcOnBtn.getStyleClass().add("rpc-btn");
+        rpcOnBtn.getStyleClass().addAll("rpc-btn", "settings-btn");
         rpcOffBtn = new Label("Desactivar");
-        rpcOffBtn.getStyleClass().add("rpc-btn");
+        rpcOffBtn.getStyleClass().addAll("rpc-btn", "settings-btn");
         widthSize = new TextField();
         widthSize.getStyleClass().add("input-resolution");
         heightSize = new TextField();
         heightSize.getStyleClass().add("input-resolution");
         sizeReset = new Label("Por defecto");
-        sizeReset.getStyleClass().add("size-btn");
-        sizeReset.getStyleClass().add("reset");
-        closeLauncherBtn = new Label("Cerrar launcher al iniciar el juego");
-        closeLauncherBtn.getStyleClass().add("close-btn");
-        closeLauncherBtn.getStyleClass().add("close-launcher");
-        closeNoneBtn = new Label("Mantener launcher abierto");
-        closeNoneBtn.getStyleClass().add("close-btn");
-        closeNoneBtn.getStyleClass().add("close-none");
-        closeAllBtn = new Label("Cerrar juego si se cierra el launcher");
-        closeAllBtn.getStyleClass().add("close-btn");
-        closeAllBtn.getStyleClass().add("close-all");
+        sizeReset.getStyleClass().addAll("size-btn", "reset", "settings-btn");
+        /* textos cortos (2026-12-23): los literales largos se truncaban en la
+           fila de tres opciones; el group box ya explica el contexto. */
+        closeLauncherBtn = new Label("Cerrar al iniciar");
+        closeLauncherBtn.getStyleClass().addAll("close-btn", "close-launcher", "settings-btn");
+        closeNoneBtn = new Label("Mantener abierto");
+        closeNoneBtn.getStyleClass().addAll("close-btn", "close-none", "settings-btn");
+        closeAllBtn = new Label("Cerrar con el launcher");
+        closeAllBtn.getStyleClass().addAll("close-btn", "close-all", "settings-btn");
 
         // filas de opción estiradas (original flex 1 1 0)
         for (Label b : new Label[] { consoleHiddenBtn, consoleWindowBtn, rpcOnBtn, rpcOffBtn,
@@ -799,10 +791,9 @@ public final class SettingsPanel implements Panel {
         javaPathInput.getStyleClass().add("java-path-input-text");
         javaPathInput.setDisable(true);
         javaPathSet = new Label("Abrir");
-        javaPathSet.getStyleClass().add("java-path-btn");
+        javaPathSet.getStyleClass().addAll("java-path-btn", "settings-btn");
         javaPathReset = new Label("Por defecto");
-        javaPathReset.getStyleClass().add("java-path-btn");
-        javaPathReset.getStyleClass().add("reset");
+        javaPathReset.getStyleClass().addAll("java-path-btn", "reset", "settings-btn");
 
         // .ram-info-block del original: bloque con las dos líneas de RAM
         VBox ramInfo = new VBox(2,
@@ -1001,6 +992,24 @@ public final class SettingsPanel implements Panel {
     }
 
     // ---------------------------------------------------------------- builders
+
+    /**
+     * Botón de acción de la config: geometría + color unificados por style
+     * inline. El cascade de clases (.connect/.cancel) no pinta el background
+     * de los Button dentro de este dialog (sondeado 2026-12-23: getBackground()
+     * null con las clases puestas) → inline es determinista.
+     */
+    private static Button styleButton(Button b, boolean primary) {
+        b.getStyleClass().add("settings-btn");
+        b.setStyle((primary
+            ? "-fx-background-color: #0dd166; -fx-text-fill: #091204;"
+            : "-fx-background-color: -surface; -fx-text-fill: #f5f5f5;"
+                + "-fx-border-color: -border; -fx-border-width: 1;")
+            + "-fx-background-radius: 10; -fx-border-radius: 10;"
+            + "-fx-font-size: 14px; -fx-font-weight: bold;"
+            + "-fx-padding: 0 18; -fx-min-height: 38; -fx-cursor: hand;");
+        return b;
+    }
 
     /** Fila del sidebar: icono SVG + label (fallback text-only si el SVG falla). */
     private Button navItem(String id, String icon, String text) {

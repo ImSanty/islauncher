@@ -649,6 +649,20 @@ TextField:focused, PasswordField:focused {
     -fx-background-color: #0dd166; /* el texto hereda #f5f5f5, como el original */
 }
 
+/* Geometría unificada de los botones de la config (2026-12-23): mismo alto,
+   radio, padding y tipografía en todas las páginas; el color lo da la variante
+   (connect/active-* verde, cancel/console-btn solid). Va después de las reglas
+   individuales para pisar sus paddings/radios heredados del original. */
+.settings-btn {
+    -fx-min-height: 38;
+    -fx-padding: 0 18;
+    -fx-font-size: 14px;
+    -fx-font-weight: bold;
+    -fx-background-radius: 10;
+    -fx-border-radius: 10;
+    -fx-alignment: center;
+}
+
 /* inputs oscuros solidos (el original no cambia el fondo al focus) */
 .input-max-files, .input-resolution, .java-path-input-text {
     -fx-background-color: #262626;
