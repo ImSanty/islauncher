@@ -111,6 +111,8 @@ public final class SettingsPanel implements Panel {
     private TextField javaPathInput;
     private Label javaPathSet;
     private Label javaPathReset;
+    private TextField javaArgsInput;
+    private String lastJavaArgs;
 
     private VBox creditsList;
 
@@ -783,6 +785,9 @@ public final class SettingsPanel implements Panel {
         javaPathSet.getStyleClass().addAll("java-path-btn", "settings-btn");
         javaPathReset = new Label("Por defecto");
         javaPathReset.getStyleClass().addAll("java-path-btn", "reset", "settings-btn");
+        javaArgsInput = new TextField();
+        javaArgsInput.getStyleClass().add("input-java-args");
+        HBox.setHgrow(javaArgsInput, Priority.ALWAYS);
 
         // .ram-info-block del original: bloque con las dos líneas de RAM
         VBox ramInfo = new VBox(2,
@@ -798,7 +803,10 @@ public final class SettingsPanel implements Panel {
                 javaPathTxt,
                 settingText("O elegí una instalación manual."),
                 javaPathInput,
-                row(javaPathSet, javaPathReset)));
+                row(javaPathSet, javaPathReset)),
+            groupTitle("Argumentos JVM"),
+            settingsBox(settingText("Arguments extra que el launcher pasa al JVM del juego, separados por espacios."),
+                row(javaArgsInput)));
         return page;
     }
 
@@ -828,6 +836,8 @@ public final class SettingsPanel implements Panel {
                 commitRam(round1(Math.max(minAttr, Math.min(memorySlider.getValue(), maxAttr))));
             }
         });
+
+        commitOnEdit(javaArgsInput, () -> lastJavaArgs, this::commitJavaArgs);
 
         javaPathSet.setOnMouseClicked(e -> {
             FileChooser chooser = new FileChooser();
@@ -940,15 +950,30 @@ public final class SettingsPanel implements Panel {
     private void initJavaPath(JsonObject configClient) {
         String runtime = ctx.runtimePath();
         String javaPath = str(obj(configClient, "java_config"), "java_path");
+        String javaArgs = str(obj(configClient, "java_config"), "java_args");
         ctx.runLater(() -> {
             javaPathTxt.setText(runtime);
             programmatic = true;
             javaPathInput.setText(javaPath != null ? javaPath : "Automático (recomendado)");
+            javaArgsInput.setText(javaArgs != null ? javaArgs : "");
             programmatic = false;
+            lastJavaArgs = javaArgs != null ? javaArgs : "";
         });
     }
 
-    /** JS imprime `16` y `15.9` sin decimales sobrantes. */
+    private void commitJavaArgs(String value) {
+        lastJavaArgs = value;
+        ctx.exec(() -> {
+            try {
+                JsonObject cc = ctx.readConfigClient();
+                ensureObj(cc, "java_config").addProperty("java_args", value);
+                ctx.updateConfigClient(cc);
+            } catch (IOException e) {
+                ctx.launcherLog.error("java_args: " + e.getMessage());
+            }
+        });
+    }
+
     /** Un decimal es suficiente para GB (el drag del slider deja float ruido). */
     private static String fmtGb(double value) {
         return new BigDecimal(value).setScale(1, RoundingMode.HALF_UP).toPlainString();

@@ -664,7 +664,7 @@ TextField:focused, PasswordField:focused {
 }
 
 /* inputs oscuros solidos (el original no cambia el fondo al focus) */
-.input-max-files, .input-resolution, .java-path-input-text {
+.input-max-files, .input-resolution, .java-path-input-text, .input-java-args {
     -fx-background-color: #262626;
     -fx-background-radius: 8;
     -fx-text-fill: #f5f5f5;
@@ -672,7 +672,7 @@ TextField:focused, PasswordField:focused {
     -fx-padding: 8 16; /* 0.5rem 1rem */
     -fx-font-size: 16px;
 }
-.input-max-files:focused, .input-resolution:focused, .java-path-input-text:focused {
+.input-max-files:focused, .input-resolution:focused, .java-path-input-text:focused, .input-java-args:focused {
     -fx-background-color: #262626;
 }
 .input-max-files {
@@ -681,6 +681,10 @@ TextField:focused, PasswordField:focused {
 }
 .input-resolution {
     -fx-pref-width: 96; /* 6rem */
+}
+/* java_args crece (Hgrow) desde pref 0 para ocupar la fila entera. */
+.input-java-args {
+    -fx-pref-width: 0;
 }
 .java-path-input-text { -fx-pref-width: 420; } /* 65% aprox */
 /* form de instancia: el campo java crece (Hgrow) desde pref 0; dos clases

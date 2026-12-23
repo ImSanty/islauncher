@@ -1634,6 +1634,16 @@ public final class HomePanel implements Panel {
         JsonObject javaConfig = obj(configClient, "java_config");
         String javaPath = str(javaConfig, "java_path");
         opt.java = new LaunchOptions.JavaOptions(javaPath, null, "jre");
+        /* java_args custom del usuario (settings Java): separados por espacios,
+           se appendean a options.jvmArgs que el engine ya consume. */
+        String javaArgs = str(javaConfig, "java_args");
+        if (javaArgs != null) {
+            for (String a : javaArgs.trim().split("\\s+")) {
+                if (!a.isEmpty()) {
+                    opt.jvmArgs.add(a);
+                }
+            }
+        }
         JsonObject screenSize = obj(obj(configClient, "game_config"), "screen_size");
         opt.screen = new LaunchOptions.ScreenOptions(
             intOrNull(screenSize, "width"), intOrNull(screenSize, "height"), false);
