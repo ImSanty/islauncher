@@ -432,7 +432,7 @@ public final class SettingsPanel implements Panel {
         addRow.setOnMouseClicked(e -> {
             shell.popupOpen("Iniciando sesion", "Por favor espere...", "var(--color)", false, false, false);
             shell.showLoginCancel();
-            shell.changePanel("login");
+            shell.openLoginWindow();
             ctx.runLater(shell::popupClose);
         });
     }
@@ -470,7 +470,7 @@ public final class SettingsPanel implements Panel {
                 ctx.runLater(() -> {
                     accountsList.getChildren().remove(row);
                     if (accountsList.getChildren().size() == 1) {
-                        shell.changePanel("login");
+                        shell.openLoginWindow();
                     }
                 });
                 JsonObject configClient = ctx.readConfigClient();

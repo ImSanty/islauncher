@@ -144,6 +144,10 @@ TextField:focused, PasswordField:focused {
     -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.58), 30, 0, 0, 26);
 }
 
+/* Login en ventana propia (2026-12-23): el root del scene del DialogWindow
+   lleva el surface para que no asome el fill blanco default del Scene. */
+.login-window-root { -fx-background-color: -surface; }
+
 /* T5.12: el StackPane estira el hijo a la región cuando pref/max son -1
    (sonda); un max-height positivo compacta (patrón .popup-tab). Valores =
    altura de contenido del original (card centrada dentro). */

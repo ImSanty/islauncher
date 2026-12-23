@@ -85,13 +85,13 @@ public final class E2eHarness {
         Thread.sleep(1200); /* fades de splash/T5.10 terminados */
         shotWin("VoxeliteLauncher", "12-home.png");
 
-        ui(() -> shell.changePanel("login"));
+        ui(() -> shell.openLoginWindow());
         ui(() -> { Button c = shell.loginPanel.cancelHome(); c.setVisible(true); c.setManaged(true); }); /* add muestra cancel */
-        if (waitFor(() -> ui(() -> panelVisible("login")), 8000)) {
+        if (waitFor(() -> ui(() -> shell.loginVisible()), 8000)) {
             Thread.sleep(600);
-            shotWin("VoxeliteLauncher", "11-login.png");
+            shotWin("Iniciar sesión", "11-login.png"); /* login es su propia ventana */
         }
-        ui(() -> shell.changePanel("home"));
+        ui(() -> shell.closeLoginWindow());
 
         ui(() -> shell.changePanel("settings"));
         if (waitFor(() -> ui(() -> panelVisible("settings")), 8000)) {
@@ -314,7 +314,7 @@ public final class E2eHarness {
         e2eMarker("accounts-rows " + rows + " " + storedAcc());
 
         clickFX(settingsPanel.addRow());
-        if (waitFor(() -> ui(() -> panelVisible("login") && loginPanel.cancelHome().isVisible()), 8000)) {
+        if (waitFor(() -> ui(() -> shell.loginVisible() && loginPanel.cancelHome().isVisible()), 8000)) {
             e2eMarker("addrow-login-visible");
         } else {
             e2eMarker("FAIL addrow-login-visible");

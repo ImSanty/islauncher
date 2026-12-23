@@ -145,7 +145,7 @@ public final class LoginPanel implements Panel {
         cancelHome.setOnAction(e -> {
             cancelHome.setVisible(false);
             cancelHome.setManaged(false);
-            shell.changePanel("settings");
+            shell.closeLoginWindow(); /* settings queda detrás, ya activo */
         });
 
         connectHome.setOnAction(e -> startMicrosoft());
@@ -250,6 +250,7 @@ public final class LoginPanel implements Panel {
             "Por favor sea paciente...<br/>Inicia sesion en el navegador y pega aqui el codigo de la URL (code=).",
             "var(--color)", false, false, false);
         show(loginCodeTab);
+        shell.refitLoginWindow(); /* la ventana abraza la pestaña código */
         shell.openExternal(ms.authorizationUrl());
     }
 
@@ -297,7 +298,10 @@ public final class LoginPanel implements Panel {
     }
 
     private void finish(AuthOutcome outcome) {
-        ctx.runLater(() -> hide(loginCodeTab));
+        ctx.runLater(() -> {
+            hide(loginCodeTab);
+            shell.refitLoginWindow();
+        });
         if (outcome instanceof AuthOutcome.Success success) {
             shell.popupClose();
             saveData(LauncherContext.toJson(success.user()));
@@ -373,7 +377,10 @@ public final class LoginPanel implements Panel {
                 ctx.updateConfigClient(configClient);
                 shell.addAccount(account);
                 shell.accountSelect(account);
-                ctx.runLater(() -> shell.changePanel("home"));
+                ctx.runLater(() -> {
+                    shell.closeLoginWindow();
+                    shell.changePanel("home");
+                });
             } catch (Exception e) {
                 ctx.launcherLog.error("saveData: " + e.getMessage());
                 shell.popupOpen("Error", e.getMessage(), "red", true, true, false);

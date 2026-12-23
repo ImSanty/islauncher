@@ -76,6 +76,10 @@ public final class AppShell {
     private StackPane panelsContainer;
     String activePanel;
 
+    /* login en ventana propia (2026-12-23): fuera del panel switch */
+    private DialogWindow loginWindow;
+    private StackPane loginRoot;
+
     LoginPanel loginPanel;
     HomePanel homePanel;
     SettingsPanel settingsPanel;
@@ -213,8 +217,16 @@ public final class AppShell {
             loginPanel = new LoginPanel();
             homePanel = new HomePanel();
             settingsPanel = new SettingsPanel();
-            Panel[] panels = { loginPanel, homePanel, settingsPanel };
-            String[] names = { "login", "home", "settings" };
+            // Login (2026-12-23): ya NO es un panel — vive en su propia ventana
+            // (openLoginWindow → DialogWindow). El root se construye/engancha
+            // igual pero queda fuera de panelRoots/panelsContainer.
+            StackPane loginRoot = loginPanel.build();
+            loginRoot.getStyleClass().add("login-window-root");
+            loginPanel.attach(ctx, this);
+            Motion.attachAll(loginRoot); /* T5.10: hover/press 1:1 */
+            this.loginRoot = loginRoot;
+            Panel[] panels = { homePanel, settingsPanel };
+            String[] names = { "home", "settings" };
             for (int i = 0; i < panels.length; i++) {
                 Panel panel = panels[i];
                 StackPane panelRoot = panel.build();
@@ -278,6 +290,44 @@ public final class AppShell {
         ctx.presence.setPage("home".equals(id) || "settings".equals(id) ? id : null);
     }
 
+    // ---------------------------------------------------------------- login window
+
+    /**
+     * Login (2026-12-23): su propia ventana (DialogWindow) en vez de cambio de
+     * panel. NO modal: el login Microsoft abre el WebView embebido como Stage
+     * propio y una modality lo bloquearía. El panel que queda detrás (home o
+     * settings) sigue activo.
+     */
+    public void openLoginWindow() {
+        ctx.runLater(() -> {
+            if (loginWindow == null) {
+                loginWindow = new DialogWindow(ctx);
+            }
+            loginWindow.open(loginRoot, "Iniciar sesión", 460, false);
+        });
+    }
+
+    public void closeLoginWindow() {
+        ctx.runLater(() -> {
+            if (loginWindow != null) {
+                loginWindow.close();
+            }
+        });
+    }
+
+    /** Re-mide tras cambio de pestaña (home → código) con la ventana abierta. */
+    public void refitLoginWindow() {
+        ctx.runLater(() -> {
+            if (loginWindow != null) {
+                loginWindow.refit();
+            }
+        });
+    }
+
+    public boolean loginVisible() {
+        return loginWindow != null && loginWindow.showing();
+    }
+
     /** Popup thread-safe. */
     public void popupOpen(String title, String content, String color, boolean background,
         boolean options, boolean exit) {
@@ -320,12 +370,7 @@ public final class AppShell {
 
     /** Add row de Settings: `showLoginCancel()` muestra el cancel-home. */
     public void showLoginCancel() {
-        for (Panel p : panelList) {
-            if (p instanceof dev.voxelite.launcher.ui.panels.LoginPanel lp) {
-                lp.showCancelHome();
-                return;
-            }
-        }
+        loginPanel.showCancelHome();
     }
 
     /** `status` del entry: objeto `{ip, port, nameServer}` del raw; null si string. */
@@ -592,14 +637,14 @@ public final class AppShell {
             configClient = ctx.readConfigClient();
         } catch (IOException e) {
             ctx.launcherLog.error("startLauncher: " + e.getMessage());
-            ctx.runLater(() -> changePanel("login"));
+            ctx.runLater(() -> openLoginWindow());
             return;
         }
         e2eMarker("sl-start accounts=" + accounts.size());
 
         if (accounts.isEmpty()) {
             popupClose();
-            changePanel("login");
+            openLoginWindow();
             return;
         }
 
@@ -638,7 +683,7 @@ public final class AppShell {
 
         if (validIds.isEmpty()) {
             popupClose();
-            changePanel("login");
+            openLoginWindow();
             popupSkipped(skipped);
             return;
         }
@@ -795,7 +840,7 @@ public final class AppShell {
                 ctx.launcherLog.error("updateData: " + e.getMessage());
             }
             popupClose();
-            changePanel("login");
+            openLoginWindow();
             return;
         }
         int next = validIds.get(0);
