@@ -542,8 +542,17 @@ public final class AppShell {
         row.setUserData(data);
         Motion.attachAll(row); /* T5.10: hover/press de .account/.delete-profile */
         row.setOnMouseClicked(e -> {
-            Node t = e.getTarget() instanceof Node n ? n : null;
-            if (t == delete && accountDeleteHandler != null) {
+            /* El click sobre el glyph cae en el LabeledText interno del Label
+               (no en el Label) → se sube por los padres hasta la fila para
+               detectar si el target es (o descendió de) el boton delete. */
+            boolean onDelete = false;
+            for (Node n = e.getTarget() instanceof Node n0 ? n0 : null; n != null && n != row; n = n.getParent()) {
+                if (n == delete) {
+                    onDelete = true;
+                    break;
+                }
+            }
+            if (onDelete && accountDeleteHandler != null) {
                 accountDeleteHandler.accept(id, row);
             } else if (accountSelectHandler != null) {
                 accountSelectHandler.accept(data);
