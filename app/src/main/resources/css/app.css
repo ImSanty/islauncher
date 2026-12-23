@@ -570,7 +570,9 @@ TextField:focused, PasswordField:focused {
     -fx-font-weight: bold;
     -fx-text-fill: #f5f5f5;
 }
-.settings-page { -fx-alignment: top-left; }
+/* padding derecho: las cards/boxes quedan pegadas al scrollbar sin el gap
+   del original (reportado 2026-12-23) */
+.settings-page { -fx-alignment: top-left; -fx-padding: 0 10 0 0; }
 
 /* Scroll de las páginas: sin fondo, scrollbar fina (mismo patrón que popup-scroll) */
 .settings-scroll {
