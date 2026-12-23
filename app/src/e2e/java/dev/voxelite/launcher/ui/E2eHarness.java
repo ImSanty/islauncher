@@ -86,6 +86,17 @@ public final class E2eHarness {
         Thread.sleep(1200); /* fades de splash/T5.10 terminados */
         shotWin("VoxeliteLauncher", "12-home.png");
 
+        /* Novedades (rediseño 2026-12-23): accordion en ventana propia → shot
+           del dialog con la primera card expandeda y las demás colapsadas. */
+        clickFX(shell.homePanel.newsButton());
+        if (waitFor(() -> ui(() -> shell.homePanel.newsDialog() != null
+            && shell.homePanel.newsDialog().showing()), 8000)) {
+            Thread.sleep(600);
+            shotWin("Novedades", "20-news.png");
+            ui(() -> shell.homePanel.newsDialog().close());
+            Thread.sleep(300);
+        }
+
         ui(() -> shell.openLoginWindow());
         if (waitFor(() -> ui(() -> shell.loginVisible()), 8000)) {
             Thread.sleep(600);

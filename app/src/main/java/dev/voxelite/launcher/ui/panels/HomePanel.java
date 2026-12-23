@@ -119,6 +119,8 @@ public final class HomePanel implements Panel {
     private DialogWindow newsDialog;
     private DialogWindow importDialog;
     private VBox newsContent;
+    /** Chip de count del header del dialog de novedades (section-count). */
+    private Label newsCount;
     private VBox pickerTab;
     private Region newsClose;
     /** Nombre de la instancia seleccionada (lo usan el rail y el launch). */
@@ -242,6 +244,16 @@ public final class HomePanel implements Panel {
 
     public Button dlBtn() {
         return dlBtn;
+    }
+
+    /** Seam del harness E2E: abre el dialog de novedades para el shot. */
+    public Button newsButton() {
+        return newsBtn;
+    }
+
+    /** Seam del harness E2E: dialog de novedades (close tras el shot). */
+    public DialogWindow newsDialog() {
+        return newsDialog;
     }
 
     public Label serverStatusText() {
@@ -468,9 +480,11 @@ public final class HomePanel implements Panel {
         newsClose.setOnMouseClicked(e -> hideNewsPopup());
         Label newsTitle = new Label("Novedades");
         newsTitle.getStyleClass().add("instances-title");
+        newsCount = new Label();
+        newsCount.getStyleClass().add("section-count");
         Region newsSpacer = new Region();
         HBox.setHgrow(newsSpacer, Priority.ALWAYS);
-        HBox newsHeader = new HBox(12, newsTitle, newsSpacer, newsClose);
+        HBox newsHeader = new HBox(12, newsTitle, newsCount, newsSpacer, newsClose);
         newsHeader.setAlignment(Pos.CENTER_LEFT);
         newsScroll.setMaxHeight(420);
         newsContent = new VBox(12, newsHeader, newsScroll);
@@ -637,57 +651,88 @@ public final class HomePanel implements Panel {
             newsTicker.setText(first);
         }
         newsList.getChildren().clear();
+        if (newsCount != null) {
+            newsCount.setText(String.valueOf(news.size()));
+        }
         if (!news.isEmpty()) {
-            for (NewsItem item : news) {
-                newsList.getChildren().add(newsBlock(
-                    item.title(), dayOf(item.publishDate()), monthOf(item.publishDate()),
-                    item.content(), item.author()));
+            for (int i = 0; i < news.size(); i++) {
+                NewsItem item = news.get(i);
+                newsList.getChildren().add(newsBlock(item.title(), dayOf(item.publishDate()),
+                    monthOf(item.publishDate()), item.content(), item.author(), i == 0));
             }
             return;
         }
         if (failed) {
             newsList.getChildren().add(newsBlock("Error.", 1, "Enero",
-                "No se pudo contactar con el servidor.\nPor favor verifique la configuracion :(", null));
+                "No se pudo contactar con el servidor.\nPor favor verifique la configuracion :(", null, true));
         } else {
             newsList.getChildren().add(newsBlock("No se encontraron novedades.", 1, "Month",
-                "Podes ver todas las novedades del server aca.", null));
+                "Podes ver todas las novedades del server aca.", null, true));
         }
     }
 
-    private VBox newsBlock(String title, int day, String month, String content, String author) {
-        // El original (.header-text .title) usa text-decoration underline; JavaFX
-        // no tiene underline por CSS en Label → se usa Text con setUnderline(true).
-        javafx.scene.text.Text titleLabel = new javafx.scene.text.Text(title == null ? "" : title);
-        titleLabel.setUnderline(true);
-        titleLabel.getStyleClass().add("title");
+    /**
+     * Card de novedad (rediseño 2026-12-23): fecha-tile verde (dia bold + mes
+     * abreviado), titulo bold que crece, chevron a la derecha; el body (texto +
+     * autor) colapsa al click del header. `open` decide el estado inicial
+     * (el feed llega con la primera expandeda, como el accordion esperado).
+     */
+    private VBox newsBlock(String title, int day, String month, String content, String author, boolean open) {
         Label dayLabel = new Label(String.valueOf(day));
-        dayLabel.getStyleClass().add("day");
-        Label monthLabel = new Label(month);
-        monthLabel.getStyleClass().add("month");
-        VBox headerText = new VBox(titleLabel);
-        headerText.getStyleClass().add("header-text");
-        HBox.setHgrow(headerText, Priority.ALWAYS);
-        VBox date = new VBox(dayLabel, monthLabel);
-        date.getStyleClass().add("date");
-        HBox header = new HBox(8, headerText, date);
+        dayLabel.getStyleClass().add("news-day");
+        Label monthLabel = new Label(
+            month.substring(0, Math.min(3, month.length())).toUpperCase(java.util.Locale.ROOT));
+        monthLabel.getStyleClass().add("news-month");
+        VBox dateTile = new VBox(0, dayLabel, monthLabel);
+        dateTile.getStyleClass().add("news-date-tile");
+
+        Label titleLabel = new Label(title == null ? "" : title);
+        titleLabel.getStyleClass().add("news-title");
+        titleLabel.setWrapText(true);
+        /* maxWidth explícito antes de hgrow: sin él el Label con wrapText no
+           absorbe el ancho extra del HBox y el chevron queda pegado al texto
+           (mismo patrón que las filas del log de descargas). */
+        titleLabel.setMaxWidth(Double.MAX_VALUE);
+        HBox.setHgrow(titleLabel, Priority.ALWAYS);
+
+        Label chevron = new Label(open ? "▾" : "▸");
+        chevron.getStyleClass().add("news-chevron");
+
+        HBox header = new HBox(12, dateTile, titleLabel, chevron);
         header.getStyleClass().add("news-header");
+        header.setAlignment(Pos.CENTER_LEFT);
 
         Label contentLabel = new Label(content);
         contentLabel.setWrapText(true);
-        contentLabel.getStyleClass().add("news-content-text");
-        VBox contentBox = new VBox(contentLabel);
-        contentBox.getStyleClass().add("bbWrapper");
+        contentLabel.getStyleClass().add("news-body");
+        contentLabel.setMaxWidth(Double.MAX_VALUE);
+        VBox bodyBox = new VBox(8, contentLabel);
         if (author != null && !author.isEmpty()) {
             Label authorLabel = new Label("Autor - " + author);
             authorLabel.getStyleClass().add("news-author");
             authorLabel.setMaxWidth(Double.MAX_VALUE);
             authorLabel.setAlignment(Pos.CENTER_RIGHT);
-            VBox.setMargin(authorLabel, new Insets(16, 0, 0, 0));
-            contentBox.getChildren().add(authorLabel);
+            bodyBox.getChildren().add(authorLabel);
         }
+        bodyBox.setVisible(open);
+        bodyBox.setManaged(open);
 
-        VBox block = new VBox(header, contentBox);
-        block.getStyleClass().add("news-block");
+        VBox block = new VBox(10, header, bodyBox);
+        block.getStyleClass().add("news-card");
+        if (open) {
+            block.getStyleClass().add("open");
+        }
+        header.setOnMouseClicked(e -> {
+            boolean show = !bodyBox.isVisible();
+            bodyBox.setVisible(show);
+            bodyBox.setManaged(show);
+            chevron.setText(show ? "▾" : "▸");
+            if (show) {
+                block.getStyleClass().add("open");
+            } else {
+                block.getStyleClass().remove("open");
+            }
+        });
         return block;
     }
 

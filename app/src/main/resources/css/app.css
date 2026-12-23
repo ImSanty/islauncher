@@ -254,34 +254,39 @@ TextField:focused, PasswordField:focused {
     -fx-border-color: rgba(255, 4, 9, 0.35);
 }
 
-/* novedades: barra de título full-width + cards solidas */
-.titre-tab-new {
-    -fx-font-size: 22px; /* 1.4rem */
-    -fx-font-weight: bold;
-    -fx-padding: 12 40; /* 0.75rem 2.5rem */
+/* novedades (rediseño 2026-12-23): cards compactas con fecha-tile de acento
+   verde + accordion (chevron colapsa el body); mismo lenguaje que los tiles
+   de credits y los headers de sección. */
+.news-list { -fx-padding: 4 0 4 0; }
+.news-card {
     -fx-background-color: -surface;
-    -fx-background-radius: 14;
+    -fx-background-radius: 12;
     -fx-border-color: -border;
-    -fx-border-radius: 14;
+    -fx-border-radius: 12;
     -fx-border-width: 1;
-    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.5), 20, 0, 0, 10);
+    -fx-padding: 12 16;
 }
-.news-list { -fx-padding: 16 0 8 0; }
-.news-block {
-    -fx-background-color: -surface;
+.news-card.open { -fx-border-color: rgba(13, 209, 102, 0.45); }
+.news-header { -fx-cursor: hand; }
+.news-header:hover .news-title { -fx-text-fill: #2edc68; }
+.news-date-tile {
+    -fx-min-width: 42;
+    -fx-min-height: 42;
+    -fx-pref-width: 42;
+    -fx-pref-height: 42;
+    -fx-background-color: rgba(13, 209, 102, 0.12);
+    -fx-border-color: rgba(13, 209, 102, 0.35);
+    -fx-border-width: 1;
     -fx-background-radius: 10;
-    -fx-border-color: -border;
     -fx-border-radius: 10;
-    -fx-border-width: 1;
+    -fx-alignment: center;
 }
-.news-header { -fx-padding: 16 24; } /* 1rem 1.5rem */
-/* .title es un Text (underline del original); 1.2rem sin bold (body 500).
-   .day/.month del original no tienen CSS propio → heredan el body. */
-.title { -fx-font-size: 19px; -fx-fill: #f5f5f5; }
-.date { -fx-alignment: center; }
-.bbWrapper { -fx-padding: 0 24 16 24; }
-.news-content-text { -fx-font-size: 19px; -fx-text-fill: #f5f5f5; } /* 1.2rem; p weight 100 → normal */
-.news-author { -fx-font-size: 13px; -fx-text-fill: #f5f5f5; } /* 0.8rem */
+.news-day { -fx-font-size: 16px; -fx-font-weight: bold; -fx-text-fill: #0dd166; }
+.news-month { -fx-font-size: 9px; -fx-font-weight: bold; -fx-text-fill: rgba(245, 245, 245, 0.55); }
+.news-title { -fx-font-size: 15px; -fx-font-weight: bold; -fx-text-fill: #f5f5f5; }
+.news-chevron { -fx-font-size: 11px; -fx-text-fill: -text-muted; }
+.news-body { -fx-font-size: 13px; -fx-text-fill: rgba(245, 245, 245, 0.8); }
+.news-author { -fx-font-size: 12px; -fx-text-fill: rgba(245, 245, 245, 0.55); }
 
 /* sidebar: barra solida horizontal abajo (player izq / play centro / gear der) */
 .sidebar {
