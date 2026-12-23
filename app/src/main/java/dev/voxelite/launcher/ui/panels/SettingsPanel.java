@@ -1038,15 +1038,17 @@ public final class SettingsPanel implements Panel {
     // ---------------------------------------------------------------- builders
 
     /**
-     * Botón de acción de la config: geometría + color unificados por style
-     * inline. El cascade de clases (.connect/.cancel) no pinta el background
-     * de los Button dentro de este dialog (sondeado 2026-12-23: getBackground()
-     * null con las clases puestas) → inline es determinista.
+     * Botón de acción de la config: misma variante que los Label de las demás
+     * páginas — primario verde con texto blanco (.max-files-btn et al.), ghost
+     * surface + borde con texto blanco (.console-btn et al.). El cascade de
+     * clases no pinta el background de los Button en este dialog (sondeado
+     * 2026-12-23: getBackground() null) → geometría y color inline,
+     * deterministas y con los mismos números que el CSS (.settings-btn).
      */
     private static Button styleButton(Button b, boolean primary) {
         b.getStyleClass().add("settings-btn");
         b.setStyle((primary
-            ? "-fx-background-color: #0dd166; -fx-text-fill: #091204;"
+            ? "-fx-background-color: #0dd166; -fx-text-fill: #f5f5f5;"
             : "-fx-background-color: -surface; -fx-text-fill: #f5f5f5;"
                 + "-fx-border-color: -border; -fx-border-width: 1;")
             + "-fx-background-radius: 10; -fx-border-radius: 10;"
