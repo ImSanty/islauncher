@@ -27,10 +27,14 @@ import javafx.util.Duration;
 public final class Motion {
 
     /** Clases clicables del port que reciben motion; {@link Button} va por tipo. */
+    /* Las filas de cuenta (.account/.delete-profile) quedan fuera del lift:
+       son items de lista que empiezan en el borde del viewport del scroll → el
+       translateY(-4) del hover las recorta por arriba (cliping, reportado
+       2026-12-23). Su feedback es solo el hover de CSS (fondo/borde). */
     private static final Set<String> CLICKABLE = Set.of(
             "settings-btn", "player-head", "play-instance", "instance-select",
             "close-popup", "instance-elements", "settings-nav-item", "credit-item",
-            "account", "add", "delete-profile", "console-btn", "rpc-btn",
+            "console-btn", "rpc-btn",
             "close-btn", "max-files-btn", "size-btn", "java-path-btn",
             "tile-play", /* chip de play: hover/press con respuesta */
             "tile"); /* tile completo de instancia: hover/press con respuesta */

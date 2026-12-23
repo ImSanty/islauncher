@@ -742,7 +742,9 @@ TextField:focused, PasswordField:focused {
     -fx-background-color: -surface-hover;
     -fx-border-color: rgba(245, 245, 245, 0.25);
 }
-.account-select {
+/* (0,2,0) + posterior a .account:hover → la selección conserva el borde verde
+   incluso en hover (con .account-select solo, el hover gris la pisaba) */
+.account.account-select {
     -fx-border-color: #0dd166;
     -fx-border-width: 2;
 }
