@@ -28,7 +28,10 @@ import javafx.scene.image.ImageView;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.MouseButton;
 import javafx.scene.input.TransferMode;
+import javafx.animation.KeyFrame;
+import javafx.animation.KeyValue;
 import javafx.animation.RotateTransition;
+import javafx.animation.Timeline;
 import javafx.scene.shape.Circle;
 import javafx.scene.shape.Rectangle;
 import javafx.util.Duration;
@@ -104,7 +107,10 @@ public final class HomePanel implements Panel {
     private Button newInstanceButton;
     private Button importFileButton;
     // --- Fase 1 (PLAN-UI): ticker de novedades + selección ---
-    private Label newsTicker;
+    /** Texto del título de la primera noticia dentro de la pill del strip. */
+    private Label newsTickerText;
+    /** Dot verde de la pill; pulse al renderizar noticia nueva. */
+    private Circle newsDot;
     // --- rework v4: iconos de toolbar derecha (novedades + descargas flyout) ---
     private Button dlBtn;
     private StackPane dlPop;
@@ -465,12 +471,24 @@ public final class HomePanel implements Panel {
         playPanel.getStyleClass().add("play-panel");
         playPanel.setAlignment(Pos.TOP_LEFT);
 
-        // ---- strip (bottom): ticker de novedades (Fase 1.3) ----
-        newsTicker = new Label("Novedades");
-        newsTicker.getStyleClass().add("text-muted");
+        // ---- strip (bottom): aviso de novedades (pill clickeable con dot que
+        // pulse al renderizar noticia nueva; abre el dialog de novedades) ----
+        newsDot = new Circle(4);
+        newsDot.getStyleClass().add("news-dot");
+        Label newsPillTitle = new Label("Novedades");
+        newsPillTitle.getStyleClass().add("news-pill-title");
+        newsTickerText = new Label();
+        newsTickerText.getStyleClass().add("news-pill-text");
+        newsTickerText.setVisible(false);
+        newsTickerText.setManaged(false);
+        HBox newsPill = new HBox(10, newsDot, newsPillTitle, newsTickerText);
+        newsPill.getStyleClass().add("news-pill");
+        newsPill.setAlignment(Pos.CENTER_LEFT);
+        newsPill.setOnMouseClicked(e -> showNewsPopup());
+        Motion.attachAll(newsPill);
         Region stripSpacer = new Region();
         HBox.setHgrow(stripSpacer, Priority.ALWAYS);
-        HBox statusStrip = new HBox(12, newsTicker, stripSpacer);
+        HBox statusStrip = new HBox(12, newsPill, stripSpacer);
         statusStrip.getStyleClass().add("status-strip");
 
         // ---- popup de novedades: ventana propia (DialogWindow); la X nativa
@@ -641,10 +659,15 @@ public final class HomePanel implements Panel {
     }
 
     private void renderNewsList(List<NewsItem> news, boolean failed) {
-        if (newsTicker != null) {
-            String first = news.isEmpty() || news.get(0).title() == null
-                ? "Novedades" : news.get(0).title();
-            newsTicker.setText(first);
+        String first = news.isEmpty() || news.get(0).title() == null ? "" : news.get(0).title();
+        if (newsTickerText != null) {
+            newsTickerText.setText(truncateTitle(first, 48));
+            boolean show = !first.isEmpty();
+            newsTickerText.setVisible(show);
+            newsTickerText.setManaged(show);
+        }
+        if (!news.isEmpty()) {
+            pulseNewsDot();
         }
         newsList.getChildren().clear();
         if (newsCount != null) {
@@ -665,6 +688,26 @@ public final class HomePanel implements Panel {
             newsList.getChildren().add(newsBlock("No se encontraron novedades.", 1, "Month",
                 "Podes ver todas las novedades del server aca.", null, true));
         }
+    }
+
+    /** Título truncado con elipsis para la pill del strip (no rompe el layout). */
+    private static String truncateTitle(String title, int max) {
+        return title.length() <= max ? title : title.substring(0, max - 1) + "…";
+    }
+
+    /** Pulse del dot de la pill: escala 1 → 1.5 → 1 al renderizar noticia nueva. */
+    private void pulseNewsDot() {
+        if (newsDot == null) {
+            return;
+        }
+        Timeline pulse = new Timeline(
+            new KeyFrame(Duration.millis(450),
+                new KeyValue(newsDot.scaleXProperty(), 1.5),
+                new KeyValue(newsDot.scaleYProperty(), 1.5)),
+            new KeyFrame(Duration.millis(900),
+                new KeyValue(newsDot.scaleXProperty(), 1.0),
+                new KeyValue(newsDot.scaleYProperty(), 1.0)));
+        pulse.play();
     }
 
     /**

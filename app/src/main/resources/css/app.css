@@ -290,6 +290,22 @@ TextField:focused, PasswordField:focused {
 .news-body { -fx-font-size: 13px; -fx-text-fill: rgba(245, 245, 245, 0.8); }
 .news-author { -fx-font-size: 12px; -fx-text-fill: rgba(245, 245, 245, 0.55); }
 
+/* aviso de novedades en el strip inferior: pill clickeable con dot verde
+   (pulse al renderizar noticia nueva); abre el dialog al click. */
+.news-pill {
+    -fx-background-color: rgba(13, 209, 102, 0.10);
+    -fx-border-color: rgba(13, 209, 102, 0.35);
+    -fx-border-width: 1;
+    -fx-background-radius: 999;
+    -fx-border-radius: 999;
+    -fx-padding: 5 14;
+    -fx-cursor: hand;
+}
+.news-pill:hover { -fx-border-color: rgba(13, 209, 102, 0.6); }
+.news-pill-title { -fx-font-size: 12px; -fx-font-weight: bold; -fx-text-fill: #0dd166; }
+.news-pill-text { -fx-font-size: 12px; -fx-text-fill: rgba(245, 245, 245, 0.75); }
+.news-dot { -fx-fill: #0dd166; }
+
 /* sidebar: barra solida horizontal abajo (player izq / play centro / gear der) */
 .sidebar {
     -fx-background-color: -surface;
