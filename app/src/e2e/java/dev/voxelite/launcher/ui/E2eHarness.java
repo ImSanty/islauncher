@@ -131,6 +131,11 @@ public final class E2eHarness {
         clickFX(shell.homePanel.newInstanceButton());
         Thread.sleep(1500); /* loadVersions (worker) resuelve antes del shot */
         shotWin("Nueva instancia", "18-instance-form.png");
+        /* loader custom: la fila de build aparece y la ventana debe re-medir
+           (footer visible) — regresion del sizeToScene. */
+        ui(() -> shell.homePanel.instanceForm().loaderCombo().getSelectionModel().select("NeoForge"));
+        Thread.sleep(1500);
+        shotWin("Nueva instancia", "19-instance-form-loader.png");
         clickFX(shell.homePanel.instanceForm().cancelButton());
         Thread.sleep(400);
 

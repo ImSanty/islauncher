@@ -211,6 +211,11 @@ public final class InstanceForm {
         return cancelButton;
     }
 
+    /** Seam del combo de loader para el harness E2E (shot con loader custom). */
+    public ComboBox<String> loaderCombo() {
+        return loaderCombo;
+    }
+
     public void onCreated(Consumer<LocalInstance> handler) {
         this.onCreated = handler == null ? instance -> {
         } : handler;
@@ -265,6 +270,7 @@ public final class InstanceForm {
         /* despues del setTitle: applyToStage resuelve el titulo en el call y
            registra el HWND por titulo (retry cubre el show). */
         TitleBarTheme.applyToStage(window);
+        window.sizeToScene();
         loadVersions();
     }
 
@@ -290,6 +296,7 @@ public final class InstanceForm {
         window.show();
         window.toFront();
         TitleBarTheme.applyToStage(window);
+        window.sizeToScene();
         loadVersions();
     }
 
@@ -312,6 +319,12 @@ public final class InstanceForm {
         boolean vanilla = loaderCombo.getValue() == null || "Sin loader".equals(loaderCombo.getValue());
         buildField.setVisible(!vanilla);
         buildField.setManaged(!vanilla);
+        /* la ventana abraza el contenido con alto computado, pero ese alto se
+           fija al crear la scene: al mostrar la fila de build hay que re-medir
+           o el footer (Cancelar/Crear) queda fuera (feedback del usuario). */
+        if (window != null && window.isShowing()) {
+            window.sizeToScene();
+        }
     }
 
     private void setExtrasVisible(boolean visible) {
