@@ -1516,11 +1516,11 @@ public final class HomePanel implements Panel {
     /** Launch de la instancia seleccionada; `force` lanza una instancia puntual
      * (doble-click / chip de play / menú) y sincroniza instance_selct. */
     private void startGame(String force) {
-        // Sin cuenta activa (2026-12-23): el launcher pide login antes de
-        // lanzar (ventana propia con Microsoft / offline); el launcher arranca
-        // igual sin cuentas, solo no deja abrir instancias.
+        // Sin cuenta activa (2026-12-23): en vez del popup/ventana de login, se
+        // abre la ventana de settings en la seccion Cuentas (Microsoft / offline);
+        // el launcher arranca igual sin cuentas, solo no deja abrir instancias.
         if (!shell.hasAccount()) {
-            shell.openLoginWindow();
+            shell.focusAccountSettingsTab();
             return;
         }
         ctx.exec(() -> {
@@ -1801,8 +1801,9 @@ public final class HomePanel implements Panel {
         return name;
     }
 
-    /** Cierra el juego en ejecución (CTA stop / chip stop / doble-click). */
-    private void stopGame() {
+    /** Cierra el juego en ejecución (CTA stop / chip stop / doble-click).
+     *  Public para el seam del harness E2E: cierra el juego automatizado. */
+    public void stopGame() {
         Launch l = currentLaunch;
         if (l != null) {
             l.closeGame();

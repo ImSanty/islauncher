@@ -402,22 +402,26 @@ public final class E2eHarness {
         clickFX(homePanel.playInstance());
         e2eMarker("play-clicked");
         if (!ui(() -> shell.hasAccount())) {
-            /* gate (2026-12-23): sin cuenta activa, JUGAR pide login en la
-               ventana propia (Microsoft / offline); no se lanza el juego. */
-            if (waitFor(() -> ui(() -> shell.loginVisible()), 8000)) {
-                e2eMarker("play-gate-login");
-                ui(() -> shell.closeLoginWindow());
+            /* gate (2026-12-23): sin cuenta activa, JUGAR abre la ventana de
+               settings en la seccion Cuentas; no se lanza el juego. */
+            if (waitFor(() -> ui(() -> shell.settingsWindowVisible()), 8000)) {
+                e2eMarker("play-gate-settings");
+                ui(() -> shell.closeSettingsWindow());
             } else {
-                e2eMarker("FAIL play-gate-login");
+                e2eMarker("FAIL play-gate-settings");
                 return;
             }
-            shotWin("VoxeliteLauncher", "11-play.png");
+            shotWin("Configuración", "11-play.png");
             return;
         }
         shotWin("VoxeliteLauncher", "11-play.png");
         if (waitFor(() -> "running".equals(ctx.consoleUi.phase()), 180000)) {
             e2eMarker("game-running");
             e2eMarker("close-game-window");
+            /* Automatizado (2026-12-23): el harness cierra el juego el mismo
+               (closeGame destroy) — no depende de que el usuario cierre la
+               ventana a mano, así el run1 continua sin supervision. */
+            homePanel.stopGame();
         } else {
             e2eMarker("FAIL game-running phase=" + ctx.consoleUi.phase());
             return;
