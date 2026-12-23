@@ -97,6 +97,7 @@ public final class HomePanel implements Panel {
     private ImageView playSelectedIcon;
     private Label playSelectedName;
     private Label playSelectedBadge;
+    private HBox playSelectedCard;
     private Region infoStartingBox;
     private ProgressBar progressBar;
     private Label infoStartingText;
@@ -364,6 +365,7 @@ public final class HomePanel implements Panel {
         HBox playSelected = new HBox(12, playSelectedIcon, selText);
         playSelected.getStyleClass().add("play-selected");
         playSelected.setAlignment(Pos.CENTER_LEFT);
+        playSelectedCard = playSelected;
 
         // CTA real (Button, no Label): verde, alto, para nuevos jugadores.
         playButton = new Button("JUGAR", iconView("play", 16));
@@ -386,8 +388,8 @@ public final class HomePanel implements Panel {
 
         // caption fija de la card de status ("Servidor"), no el nombre de la
         // instancia (ese ya vive en playSelected); vive/ muere con el status.
-        instanceSelectLabel = new Label("Servidor");
-        instanceSelectLabel.getStyleClass().add("play-selected-sub");
+        instanceSelectLabel = new Label("SERVIDOR");
+        instanceSelectLabel.getStyleClass().add("section-title");
         instanceSelectLabel.setMaxWidth(Double.MAX_VALUE);
         instanceSelectLabel.setWrapText(true);
         instanceSelectLabel.setVisible(false);
@@ -1225,6 +1227,10 @@ public final class HomePanel implements Panel {
         boolean local = selected != null && selected.isLocal();
         playButton.setDisable(selected == null);
 
+        playSelectedCard.getStyleClass().remove("active");
+        if (selected != null) {
+            playSelectedCard.getStyleClass().add("active");
+        }
         playSelectedName.setText(selected != null ? selected.name() : "Sin instancia");
         playSelectedBadge.getStyleClass().removeAll("local", "server");
         if (selected != null) {
