@@ -29,11 +29,21 @@ public final class DialogWindow {
     }
 
     public void open(Region content, String title, double width, boolean modal) {
+        open(content, title, width, Region.USE_COMPUTED_SIZE, modal);
+    }
+
+    /**
+     * Variante de alto fijo (settings, 2026-12-23): la ventana NO abraza el
+     * contenido — todas las páginas comparten un mismo tamaño fijo y el scroll
+     * de la página absorbe el excedente (la más alta se ve casi completa con
+     * apenas scroll). `height <= 0` → alto computado (como {@link #open}).
+     */
+    public void open(Region content, String title, double width, double height, boolean modal) {
         if (stage == null) {
             stage = new Stage();
             stage.initOwner(ctx.shell != null ? ctx.shell.stage() : null);
             stage.setResizable(false);
-            Scene scene = new Scene(content, width, Region.USE_COMPUTED_SIZE);
+            Scene scene = new Scene(content, width, height <= 0 ? Region.USE_COMPUTED_SIZE : height);
             scene.getStylesheets().add(DialogWindow.class.getResource("/css/base.css").toExternalForm());
             scene.getStylesheets().add(DialogWindow.class.getResource("/css/app.css").toExternalForm());
             stage.setScene(scene);
@@ -48,7 +58,12 @@ public final class DialogWindow {
         stage.setTitle(title);
         stage.toFront();
         TitleBarTheme.applyToStage(stage);
-        stage.sizeToScene();
+        if (height <= 0) {
+            stage.sizeToScene();
+        } else {
+            stage.setWidth(width);
+            stage.setHeight(height);
+        }
     }
 
     /** Re-mide tras cambios de contenido (visibilidad de filas). */

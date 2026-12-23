@@ -312,11 +312,18 @@ public final class AppShell {
 
     // ---------------------------------------------------------------- settings window
 
+    /* Tamaño FIJO de la ventana de settings (2026-12-23): todas las páginas
+       comparten el mismo tamaño; el scroll de la página absorbe el excedente.
+       900 de alto deja la página Launcher (la más alta, ~850 de contenido)
+       casi completa con apenas scroll. */
+    private static final double SETTINGS_WIDTH = 920;
+    private static final double SETTINGS_HEIGHT = 900;
+
     /**
-     * Settings (PLAN-SETTINGS S.1): ventana propia (DialogWindow, ~920 de ancho,
-     * NO modal — el WebView MS de Cuentas se abre como Stage hijo del main y una
-     * modality lo bloquearía). `pageId` selecciona la página del sidebar
-     * (bubble de perfil → "account"); la X cierra y vuelve a "home".
+     * Settings (PLAN-SETTINGS S.1): ventana propia (DialogWindow, tamaño fijo
+     * 920x900, NO modal — el WebView MS de Cuentas se abre como Stage hijo del
+     * main y una modality lo bloquearía). `pageId` selecciona la página del
+     * sidebar (bubble de perfil → "account"); la X cierra y vuelve a "home".
      */
     public void openSettingsWindow(String pageId) {
         ctx.runLater(() -> {
@@ -326,7 +333,7 @@ public final class AppShell {
             if (settingsWindow == null) {
                 settingsWindow = new DialogWindow(ctx);
             }
-            settingsWindow.open(settingsRoot, "Configuración", 920, false);
+            settingsWindow.open(settingsRoot, "Configuración", SETTINGS_WIDTH, SETTINGS_HEIGHT, false);
             /* La X nativa hide()ea el stage → hay que restaurar el presence page
                (DialogWindow.close() no dispara close request). */
             Stage s = settingsWindow.stage();
@@ -335,7 +342,6 @@ public final class AppShell {
                 s.setOnCloseRequest(e -> ctx.presence.setPage("home"));
             }
             settingsPanel.selectPage(pageId == null || pageId.isEmpty() ? "account" : pageId);
-            settingsWindow.refit();
             clampSettingsToScreen();
             ctx.presence.setPage("settings");
         });
@@ -352,17 +358,6 @@ public final class AppShell {
 
     public boolean settingsWindowVisible() {
         return settingsWindow != null && settingsWindow.showing();
-    }
-
-
-    /** Re-mide tras cambios de contenido (filas de cuenta, fila offline). */
-    public void refitSettingsWindow() {
-        ctx.runLater(() -> {
-            if (settingsWindow != null && settingsWindow.showing()) {
-                settingsWindow.refit();
-                clampSettingsToScreen();
-            }
-        });
     }
 
     /** La ventana puede quedar parcialmente off-screen (el peer la coloca
@@ -563,7 +558,6 @@ public final class AppShell {
             if (accountsList != null) {
                 accountsList.getChildren().add(row);
             }
-            refitSettingsWindow(); /* la lista de cuentas crece → re-mide */
         });
         if (base64 != null) {
             ctx.exec(() -> {
@@ -870,7 +864,6 @@ public final class AppShell {
                 return;
             }
             accountsList.getChildren().removeIf(n -> String.valueOf(id).equals(n.getId()));
-            refitSettingsWindow();
         });
     }
 

@@ -50,7 +50,8 @@ import static dev.voxelite.launcher.ui.panels.JsonUtil.str;
  * el layout del `PageDialog` de PrismLauncher adaptado al estilo solid-dark de
  * Voxelite: sidebar izquierda (fila icono + label, activa con acento verde) +
  * header con el nombre de la página + páginas apiladas (visible/managed) con sus
- * group boxes; `refit()` al cambiar de página (la ventana abraza el contenido).
+ * group boxes; la ventana es de tamaño FIJO (920x900) — el scroll de la página
+ * absorbe el excedente de la más alta (Launcher se ve casi completa).
  * Cuentas/Launcher/Java/Créditos conservan el contenido y la semántica de
  * escritura (commit-on-blur/Enter, slider en release, worker `ctx.exec`).
  *
@@ -220,9 +221,9 @@ public final class SettingsPanel implements Panel {
         ScrollPane scroll = new ScrollPane(pagesStack);
         scroll.setFitToWidth(true);
         scroll.setPannable(false);
-        /* Acota la ventana: Launcher tiene 5 group boxes (~900 de contenido) →
-           sin tope la ventana superaría el monitor. */
-        scroll.setMaxHeight(620);
+        /* Ventana de tamaño FIJO (920x900): el scroll llena el alto disponible
+           y absorbe el excedente de la página más alta (Launcher, ~850 de
+           contenido → se ve casi completa con apenas scroll). */
         scroll.getStyleClass().add("settings-scroll");
         VBox.setVgrow(scroll, Priority.ALWAYS);
 
@@ -284,9 +285,6 @@ public final class SettingsPanel implements Panel {
             page.setManaged(active);
         }
         pageTitle.setText(pageTitleOf(id));
-        /* La ventana abraza el contenido de cada página (DialogWindow
-           USE_COMPUTED_SIZE) → se re-mide al cambiar. */
-        shell.refitSettingsWindow();
     }
 
     private static String pageTitleOf(String id) {
@@ -359,7 +357,6 @@ public final class SettingsPanel implements Panel {
     private void toggleOfflineRow(boolean visible) {
         offlineRow.setVisible(visible);
         offlineRow.setManaged(visible);
-        shell.refitSettingsWindow();
     }
 
     /** Click de fila de cuenta: popup, readData, `setInstance`, select y `account_selected`. */
@@ -394,7 +391,6 @@ public final class SettingsPanel implements Panel {
                 ctx.db.deleteData("accounts", id);
                 ctx.runLater(() -> {
                     accountsList.getChildren().remove(row);
-                    shell.refitSettingsWindow();
                     if (accountsList.getChildren().size() == 1) {
                         shell.openLoginWindow();
                     }
