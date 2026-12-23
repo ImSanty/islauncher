@@ -3,6 +3,7 @@ package dev.voxelite.launcher.ui;
 import java.awt.Robot;
 import java.awt.event.InputEvent;
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.function.BooleanSupplier;
@@ -91,6 +92,26 @@ public final class E2eHarness {
             shotWin("Iniciar sesión", "11-login.png"); /* login es su propia ventana */
         }
         ui(() -> shell.closeLoginWindow());
+
+        /* Diagnóstico MS (2026-12-23): el usuario reportó que el popup de
+           "paciente" reemplazaba al webview → probe: fire Microsoft y leer el
+           log para saber si el load del WebView cae al fallback. */
+        Path log = Path.of(System.getenv("APPDATA"), "voxelite-launcher", "logs",
+            "launcher-" + java.time.LocalDate.now() + ".log");
+        long before = Files.exists(log) ? Files.size(log) : 0;
+        ui(() -> shell.loginPanel.microsoftButton().fire());
+        Thread.sleep(6000);
+        shotWin("Iniciar sesion", "ms-webview.png"); /* ventana del WebView embebido */
+        String tail = "";
+        try {
+            String all = Files.readString(log);
+            tail = all.substring((int) Math.min(before, all.length()));
+        } catch (Exception ignore) {
+        }
+        String flat = tail.replaceAll("\\s+", " ");
+        e2eMarker("ms-probe fallback=" + tail.contains("WebEngine no cargo")
+            + " exception=" + tail.contains("webview load exception")
+            + " detail=" + flat.substring(0, Math.min(300, flat.length())));
 
 
         ui(() -> shell.changePanel("settings"));

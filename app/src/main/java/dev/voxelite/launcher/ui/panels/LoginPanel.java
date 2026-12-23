@@ -33,6 +33,7 @@ import dev.voxelite.launcher.core.config.RemoteConfig.InstanceEntry;
 import dev.voxelite.launcher.core.db.VdbDatabase;
 import dev.voxelite.launcher.state.LauncherContext;
 import dev.voxelite.launcher.ui.AppShell;
+import dev.voxelite.launcher.ui.TitleBarTheme;
 import dev.voxelite.launcher.ui.WebCookieStore;
 
 import static dev.voxelite.launcher.ui.panels.JsonUtil.str;
@@ -172,6 +173,11 @@ public final class LoginPanel implements Panel {
         startMicrosoft();
     }
 
+    /** Seam E2E: botón Microsoft de la pestaña de elección. */
+    public Button microsoftButton() {
+        return connectHome;
+    }
+
     /** Botón offline de Cuentas (Settings): field del nombre → cuenta offline. */
     public void createOffline(String name) {
         startOffline(name);
@@ -197,8 +203,12 @@ public final class LoginPanel implements Panel {
         // original solo borra live.com antes de cada login). Sin cookies, cada
         // login es un dispositivo nuevo → Microsoft exige 2FA push y el push
         // falla en el WebView ("We couldn't send a request to your mobile device").
+        // El popup "paciente" YA NO se abre (2026-12-23): popupOpen corre vía
+        // runLater → su ventana aparecía DESPUÉS del webview y centrada en
+        // pantalla, tapando el form de Microsoft (el usuario veía el popup
+        // "reemplazando" al webview). El propio webview es la feedback del
+        // flow embebido; el popup queda solo para el fallback sin webview.
         Microsoft ms = new Microsoft(config.clientId(), Microsoft.DEFAULT_REDIRECT_URI);
-        shell.popupOpen("Iniciando sesion", "Por favor sea paciente...", "var(--color)", false, false, false);
         WebView view = new WebView();
         WebEngine engine = view.getEngine();
         engine.setUserAgent(WEBVIEW_USER_AGENT);
@@ -210,6 +220,7 @@ public final class LoginPanel implements Panel {
         win.setScene(new Scene(view, 1000, 650));
         win.setResizable(false);
         win.centerOnScreen();
+        TitleBarTheme.applyToStage(win); /* barra nativa oscura como el resto (regla CLAUDE.md) */
         AtomicBoolean done = new AtomicBoolean();
         engine.locationProperty().addListener((obs, oldUrl, url) -> {
             if (url != null && url.startsWith(Microsoft.DEFAULT_REDIRECT_URI)
@@ -219,17 +230,17 @@ public final class LoginPanel implements Panel {
             }
         });
         engine.getLoadWorker().exceptionProperty().addListener((obs, oldEx, ex) -> {
-            if (ex != null && done.compareAndSet(false, true)) {
-                win.close();
-                fallbackBrowserLogin(ms);
+            if (ex != null) {
+                /* diagnóstico (2026-12-23): el fallback reemplazaba el webview sin
+                   decir POR QUE; el exception queda en el log para poder diagnosticar */
+                ctx.launcherLog.error("webview load exception: " + ex);
+                if (done.compareAndSet(false, true)) {
+                    win.close();
+                    fallbackBrowserLogin(ms);
+                }
             }
         });
-        win.setOnHidden(e -> {
-            CookieHandler.setDefault(prevCookies); // el store solo vive con la ventana
-            if (done.compareAndSet(false, true)) {
-                shell.popupClose(); // lo cerro el usuario sin terminar
-            }
-        });
+        win.setOnHidden(e -> CookieHandler.setDefault(prevCookies)); // el store solo vive con la ventana
         engine.load(ms.authorizationUrl());
         win.show();
     }
