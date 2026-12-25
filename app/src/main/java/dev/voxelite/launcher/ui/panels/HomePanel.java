@@ -490,8 +490,11 @@ public final class HomePanel implements Panel {
         ScrollPane presenceScroll = new ScrollPane(presenceRows);
         presenceScroll.setFitToWidth(true);
         presenceScroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
-        presenceScroll.setMaxHeight(240); /* ~4 filas visibles; el resto scrollea */
         presenceScroll.getStyleClass().add("presence-scroll");
+        /* la card crece hasta el fondo del rail (feedback 2026-12-25): el
+           scroll interno absorbe las filas, no un max fijo que corta la
+           seccion y deja hueco muerto debajo. */
+        VBox.setVgrow(presenceScroll, Priority.ALWAYS);
         VBox presenceCard = new VBox(presenceScroll);
         presenceCard.getStyleClass().add("presence-card");
         presenceCard.setMaxWidth(Double.MAX_VALUE);
@@ -502,6 +505,7 @@ public final class HomePanel implements Panel {
             presenceHeader, presenceCard);
         playPanel.getStyleClass().add("play-panel");
         playPanel.setAlignment(Pos.TOP_LEFT);
+        VBox.setVgrow(presenceCard, Priority.ALWAYS);
 
         // ---- strip (bottom): aviso de novedades (pill clickeable con dot que
         // pulse al renderizar noticia nueva; abre el dialog de novedades) ----
