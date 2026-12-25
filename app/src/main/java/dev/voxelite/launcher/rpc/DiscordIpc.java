@@ -62,8 +62,25 @@ import dev.voxelite.launcher.core.log.Logger;
  * su duración (inicio + fin) y TODO frame del servidor también — antes el
  * silencio impedía distinguir "Discord consumió el SET_ACTIVITY" de "la
  * escritura quedó pendiente" (el probe mode 3 mostró writes pendientes 99+ s).
+ *
+ * X10 (bug hallado 2026-12-25): con probe en vivo (JNA síncrono vs libuv de
+ * node) se demostró que Discord consume los SET_ACTIVITY de forma
+ * INTERMITENTE por conexión: cuando no los consume, el WriteFile del writer
+ * queda colgado (o se absorbe y el server ignora el frame) y `connected`
+ * sigue en true → la conexión muerta nunca se recupera → presencia ausente
+ * para siempre. Watchdog: write > 6 s, o cero frames del server > 12 s tras
+ * el primer push → CancelIoEx (falla la ReadFile del loop → reconexión en
+ * 15 s) y onReady re-envía la presencia. Las conexiones sanas responden con
+ * el eco SET_ACTIVITY en < 1 s (medido), así que el umbral de 12 s no falsifica.
  */
 public final class DiscordIpc {
+
+    /** X10: CancelIoEx no existe en JNA-platform → interfaz propia. */
+    public interface K32Ext extends com.sun.jna.Library {
+        K32Ext INSTANCE = com.sun.jna.Native.load("kernel32", K32Ext.class);
+
+        boolean CancelIoEx(WinNT.HANDLE hFile, com.sun.jna.Pointer lpOverlapped);
+    }
 
     public static final String APPLICATION_ID = System.getenv("VOXELITE_DISCORD_APP_ID") != null
         ? System.getenv("VOXELITE_DISCORD_APP_ID")
@@ -86,6 +103,10 @@ public final class DiscordIpc {
     private static final int WRITE_QUEUE_CAPACITY = 32;
     /** Umbral del log pasivo de escritura lenta (el writer NO cancela nada). */
     private static final long SLOW_WRITE_LOG_MS = 10_000;
+    /** X10: escritura colgada > 6 s → abortar I/O y reconectar (ver javadoc). */
+    private static final long STUCK_WRITE_MS = 6_000;
+    /** X10: conexión viva sin NINGÚN frame de Discord > 12 s tras el push → abortar. */
+    private static final long NO_RESPONSE_MS = 12_000;
 
     private final String clientId;
     private volatile boolean connected;
@@ -94,6 +115,13 @@ public final class DiscordIpc {
     private volatile WinNT.HANDLE handle;
     private Thread loopThread;
     private Thread writerThread;
+    private Thread watchdogThread;
+    // X10: estado que el watchdog observa para detectar conexiones muertas.
+    private volatile boolean writeInFlight;
+    private volatile long writeStartMs;
+    private volatile long connectedMs;
+    private volatile long lastServerFrameMs;
+    private volatile long firstPushMs;
     private int activePipe = -1;
     private Runnable onReady;
     private long lastFailLogMs;
@@ -124,6 +152,9 @@ public final class DiscordIpc {
         writerThread = new Thread(this::writerLoop, "discord-ipc-writer");
         writerThread.setDaemon(true);
         writerThread.start();
+        watchdogThread = new Thread(this::watchdogLoop, "discord-ipc-watchdog");
+        watchdogThread.setDaemon(true);
+        watchdogThread.start();
     }
 
     /**
@@ -139,6 +170,7 @@ public final class DiscordIpc {
         connected = false;
         interruptQuietly(loopThread);
         interruptQuietly(writerThread);
+        interruptQuietly(watchdogThread);
     }
 
     private static void interruptQuietly(Thread t) {
@@ -156,6 +188,9 @@ public final class DiscordIpc {
                 handle = h;
                 handshake(h);
                 connected = true;
+                connectedMs = System.currentTimeMillis();
+                lastServerFrameMs = 0;
+                firstPushMs = 0;
                 log.log("Conectado a Discord IPC (pipe discord-ipc-" + activePipe + ")");
                 if (onReady != null) {
                     onReady.run();
@@ -292,6 +327,9 @@ public final class DiscordIpc {
             return;
         }
         byte[] frame = buildFrame(opcode, json);
+        if (firstPushMs == 0) {
+            firstPushMs = System.currentTimeMillis(); // X10: ancla del timer sin-respuesta
+        }
         if (!writeQueue.offer(frame)) {
             log.warn("Discord IPC: cola de escritura llena (" + WRITE_QUEUE_CAPACITY + "), frame descartado");
         }
@@ -335,6 +373,8 @@ public final class DiscordIpc {
             // escritura rápida OK. Antes solo se logueaba el caso lento.
             log.log("Escribiendo frame al pipe Discord (" + frame.length + " bytes)");
             long startMs = System.currentTimeMillis();
+            writeInFlight = true;
+            writeStartMs = startMs;
             try {
                 writeFrame(h, frame);
                 long elapsedMs = System.currentTimeMillis() - startMs;
@@ -349,9 +389,55 @@ public final class DiscordIpc {
             } catch (IOException e) {
                 log.warn("WriteFile falló: " + e.getMessage());
                 connected = false; // readLoop lo detectará pronto y reconectará
+            } finally {
+                writeInFlight = false;
             }
         }
         log.log("Hilo writer de Discord IPC terminado");
+    }
+
+    /**
+     * X10 (bug hallado 2026-12-25 con probe en vivo): Discord consume los
+     * frames SET_ACTIVITY de forma INTERMITENTE por conexión — cuando no los
+     * consume, el `WriteFile` del writer queda colgado indefinidamente (o se
+     * absorbe y el server ignora el frame) y `connected` sigue en true → la
+     * conexión MUERTA nunca se recupera → "no se muestra nada en Discord"
+     * para siempre. El watchdog detecta los dos modos y aborta la I/O:
+     *  - escritura colgada > STUCK_WRITE_MS (writer bloqueado en WriteFile);
+     *  - conexión viva sin NINGÚN frame del server > NO_RESPONSE_MS tras el
+     *    primer push (write absorbed pero no consumido; las conexiones sanas
+     *    responden en < 1 s con el eco SET_ACTIVITY).
+     * `CancelIoEx` falla la ReadFile pendiente del loop (err 995 → reconexión
+     * en 15 s) y la WriteFile del writer (se libera). A diferencia del
+     * watchdog X5, el re-push de onReady en la reconexión vuelve a poner la
+     * presencia: el parpadeo queda acotado a la ventana muerta.
+     */
+    private void watchdogLoop() {
+        while (!stopped) {
+            try {
+                Thread.sleep(2000);
+            } catch (InterruptedException e) {
+                break; // stop()
+            }
+            if (!connected) {
+                continue;
+            }
+            long now = System.currentTimeMillis();
+            if (writeInFlight && now - writeStartMs > STUCK_WRITE_MS) {
+                abortDeadConnection("write colgada " + ((now - writeStartMs) / 1000) + " s");
+            } else if (firstPushMs > 0 && lastServerFrameMs == 0 && now - connectedMs > NO_RESPONSE_MS) {
+                abortDeadConnection("sin respuesta de Discord tras el push");
+            }
+        }
+    }
+
+    private void abortDeadConnection(String why) {
+        log.warn("Discord IPC: conexión muerta (" + why + ") → abortando I/O y reconectando");
+        connected = false; // readLoop falla su ReadFile (995) → reconexión en 15 s
+        WinNT.HANDLE h = handle;
+        if (!invalidHandle(h)) {
+            K32Ext.INSTANCE.CancelIoEx(h, null);
+        }
     }
 
     private void readLoop(WinNT.HANDLE h) {
@@ -374,6 +460,7 @@ public final class DiscordIpc {
                     break;
                 }
                 String payload = new String(body, StandardCharsets.UTF_8);
+                lastServerFrameMs = System.currentTimeMillis(); // X10: señal de conexión viva
                 if (opcode == 3) {
                     // Paridad discord-rpc (transports/ipc.js:122-123): PING se
                     // responde con PONG, eco del payload. Inline y no por la
