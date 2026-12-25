@@ -521,7 +521,10 @@ public final class HomePanel implements Panel {
         presenceCard.setMaxWidth(Double.MAX_VALUE);
 
         // ---- play panel (right): selección + CTA + status + presence board
-        // (rework v3: las opciones de management viven en el click de la instancia) ----
+        // (rework v3: las opciones de management viven en el click de la instancia).
+        // Feedback 2026-12-25: SIN línea entre grupos del rail — headers y cards
+        // ya delimitan las secciones; la línea solo vive en el grupo de instancias
+        // y bajo el toolbar.
         VBox playPanel = new VBox(12, playSelected, playButton, instanceSelectLabel, statusServer,
             presenceHeader, presenceCard);
         playPanel.getStyleClass().add("play-panel");
@@ -594,7 +597,7 @@ public final class HomePanel implements Panel {
 
         dlMeta = new HBox(6);
         dlDivider = new Region();
-        dlDivider.getStyleClass().add("dl-divider");
+        dlDivider.getStyleClass().add("section-divider");
         dlDivider.setMaxWidth(Double.MAX_VALUE);
         dlDivider.setVisible(false);
         dlDivider.setManaged(false);
@@ -630,9 +633,15 @@ public final class HomePanel implements Panel {
 
         HBox.setHgrow(instanceArea, Priority.ALWAYS);
         HBox main = new HBox(instanceArea, playPanel);
+        /* Línea bajo el toolbar (feedback 2026-12-25): separa las acciones
+           globales (Nueva instancia/Importar) del contenido. */
+        Region headerDivider = new Region();
+        headerDivider.getStyleClass().add("section-divider");
+        headerDivider.setMaxWidth(Double.MAX_VALUE);
+        VBox centerCol = new VBox(headerDivider, main);
         BorderPane layout = new BorderPane();
         layout.setTop(toolbar);
-        layout.setCenter(main);
+        layout.setCenter(centerCol);
         layout.setBottom(statusStrip);
         root.getChildren().addAll(layout, dlPop);
         panelRoot = root;
@@ -1127,6 +1136,14 @@ public final class HomePanel implements Panel {
                     }
                     if (anyServer) {
                         instancesList.getChildren().add(sectionBox("Instancias", serverTiles));
+                        if (anyLocal) {
+                            /* línea 1px entre grupos (Instancias | Custom) para
+                               que cada sección se lea como unidad. */
+                            Region groupDivider = new Region();
+                            groupDivider.getStyleClass().add("section-divider");
+                            groupDivider.setMaxWidth(Double.MAX_VALUE);
+                            instancesList.getChildren().add(groupDivider);
+                        }
                     }
                     if (anyLocal) {
                         instancesList.getChildren().add(sectionBox("Custom", localTiles));
