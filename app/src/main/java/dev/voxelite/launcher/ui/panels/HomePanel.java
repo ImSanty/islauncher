@@ -634,14 +634,16 @@ public final class HomePanel implements Panel {
         HBox.setHgrow(instanceArea, Priority.ALWAYS);
         HBox main = new HBox(instanceArea, playPanel);
         /* Línea bajo el toolbar (feedback 2026-12-25): separa las acciones
-           globales (Nueva instancia/Importar) del contenido. */
+           globales (Nueva instancia/Importar) del contenido. Vive en el top
+           (VBox toolbar+divider): envolver el center en un VBox dejaba main a
+           su pref height (rail cortado a mitad) — el top no se estira. */
         Region headerDivider = new Region();
         headerDivider.getStyleClass().add("section-divider");
         headerDivider.setMaxWidth(Double.MAX_VALUE);
-        VBox centerCol = new VBox(headerDivider, main);
+        VBox topCol = new VBox(toolbar, headerDivider);
         BorderPane layout = new BorderPane();
-        layout.setTop(toolbar);
-        layout.setCenter(centerCol);
+        layout.setTop(topCol);
+        layout.setCenter(main);
         layout.setBottom(statusStrip);
         root.getChildren().addAll(layout, dlPop);
         panelRoot = root;
