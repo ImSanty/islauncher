@@ -454,7 +454,7 @@ public final class AppShell {
             }
         });
         if (presenceBoardRefresh != null) {
-            presenceBoardRefresh.run();
+            presenceBoardRefresh.accept(null);
         }
     }
 
@@ -490,10 +490,12 @@ public final class AppShell {
 
     /* Refresh del presence board (tarjeta de usuarios conectados del home):
        HomePanel lo registra y se dispara al cambiar la cuenta activa
-       (accountSelect/showOfflineBubble) para que la fila refleje el perfil. */
-    private Runnable presenceBoardRefresh;
+       (accountSelect/showOfflineBubble). Lleva el account resuelto (null =
+       offline): el configClient.account_selected se escribe DESPUES del
+       select, así que releerlo daba el perfil viejo hasta reiniciar. */
+    private java.util.function.Consumer<JsonObject> presenceBoardRefresh;
 
-    public void setPresenceBoardRefresh(Runnable refresh) {
+    public void setPresenceBoardRefresh(java.util.function.Consumer<JsonObject> refresh) {
         presenceBoardRefresh = refresh;
     }
 
@@ -668,7 +670,7 @@ public final class AppShell {
         ctx.presence.setPlayerName(name);
 
         if (presenceBoardRefresh != null) {
-            presenceBoardRefresh.run();
+            presenceBoardRefresh.accept(accountData);
         }
 
         if (base64 != null) {

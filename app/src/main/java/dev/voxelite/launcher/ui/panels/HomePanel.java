@@ -602,7 +602,7 @@ public final class HomePanel implements Panel {
             statusPlayerContainer, playerCount, serverStatusIcon);
         shell.registerPlayerHead(playerHeadImage, playerHeadName);
         // el presence board se re-renderiza al cambiar la cuenta activa
-        shell.setPresenceBoardRefresh(this::refreshPresenceBoard);
+        shell.setPresenceBoardRefresh(this::refreshPresenceAccount);
 
         // V3: attach corre en el hilo FX — un runLater acá solo encolaba otra
         // tarea del mismo hilo y readConfigClient() (decrypt del .vdb) seguía
@@ -1463,7 +1463,7 @@ public final class HomePanel implements Panel {
 
     /** Refresh del presence board usando currentSelected (transiciones de juego). */
     private void refreshPresenceBoard() {
-        refreshPresenceBoard(null);
+        refreshPresenceBoard(null, null);
     }
 
     /**
@@ -1476,23 +1476,38 @@ public final class HomePanel implements Panel {
      *
      * `instanceOverride`: la instancia recién elegida — currentSelected aún no
      * se actualizó en el hilo FX y leerlo daría el valor viejo.
+     * `accountOverride`: el account resuelto que dispara el hook de AppShell —
+     * el configClient.account_selected se escribe DESPUES del select, así que
+     * releerlo daría el perfil viejo (bug: había que reiniciar para verlo).
      */
     private void refreshPresenceBoard(String instanceOverride) {
+        refreshPresenceBoard(null, instanceOverride);
+    }
+
+    /** Hook de AppShell: cuenta activa cambiada (account null = offline). */
+    private void refreshPresenceAccount(JsonObject account) {
+        refreshPresenceBoard(account, null);
+    }
+
+    private void refreshPresenceBoard(JsonObject accountOverride, String instanceOverride) {
         ctx.exec(() -> {
             String name = null;
             String base64 = null;
-            try {
-                JsonObject configClient = ctx.readConfigClient();
-                Integer accountSelected = intOrNull(configClient, "account_selected");
-                JsonObject account = accountSelected != null
-                    ? ctx.db.readData("accounts", accountSelected).orElse(null)
-                    : null;
-                if (account != null) {
-                    name = str(account, "name");
-                    base64 = AppShell.skinBase64(account);
+            JsonObject account = accountOverride;
+            if (account == null) {
+                try {
+                    JsonObject configClient = ctx.readConfigClient();
+                    Integer accountSelected = intOrNull(configClient, "account_selected");
+                    account = accountSelected != null
+                        ? ctx.db.readData("accounts", accountSelected).orElse(null)
+                        : null;
+                } catch (Exception e) {
+                    ctx.launcherLog.error("presenceBoard: " + e.getMessage());
                 }
-            } catch (Exception e) {
-                ctx.launcherLog.error("presenceBoard: " + e.getMessage());
+            }
+            if (account != null) {
+                name = str(account, "name");
+                base64 = AppShell.skinBase64(account);
             }
             String headUri = null;
             if (base64 != null) {
@@ -1534,11 +1549,21 @@ public final class HomePanel implements Panel {
             }
             Label name = new Label(row.name() != null && !row.name().isEmpty() ? row.name() : "Offline");
             name.getStyleClass().add("presence-name");
+            javafx.scene.Node nameNode = name;
+            if (row.self()) {
+                /* chip "TÚ" junto al nombre: distingue la fila propia de los
+                   ajenos sin abultar (tinte de acento, 10px). */
+                Label you = new Label("TÚ");
+                you.getStyleClass().addAll("badge", "you");
+                HBox nameRow = new HBox(6, name, you);
+                nameRow.setAlignment(Pos.CENTER_LEFT);
+                nameNode = nameRow;
+            }
             Label instance = new Label(row.instance() != null && !row.instance().isEmpty() ? row.instance() : "—");
             instance.getStyleClass().add("presence-sub");
             instance.setMaxWidth(Double.MAX_VALUE);
             instance.setWrapText(true);
-            VBox text = new VBox(1, name, instance);
+            VBox text = new VBox(1, nameNode, instance);
             HBox.setHgrow(text, Priority.ALWAYS);
             Label status = new Label(row.playing() ? "JUGANDO" : "EN ESPERA");
             status.getStyleClass().add("badge");

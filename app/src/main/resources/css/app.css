@@ -1417,6 +1417,12 @@ TextField:focused, PasswordField:focused {
 /* gap contenido↔scrollbar: las filas llegan al borde del viewport y el
    thumb pegaba a los badges (feedback 2026-12-25) → padding-right en fila. */
 .presence-row { -fx-padding: 0 10 0 0; }
+/* chip "TÚ" de la fila propia: tinte de acento (mismo que .badge.local). */
+.badge.you {
+    -fx-background-color: rgba(13, 209, 102, 0.12);
+    -fx-border-color: rgba(13, 209, 102, 0.35);
+    -fx-text-fill: #0dd166;
+}
 .presence-head { -fx-pref-width: 40; -fx-pref-height: 40; }
 .presence-name { -fx-font-size: 14px; -fx-font-weight: bold; -fx-text-fill: #f5f5f5; }
 .presence-sub { -fx-font-size: 12px; -fx-text-fill: -text-muted; }
