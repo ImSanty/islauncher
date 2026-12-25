@@ -68,19 +68,46 @@ import dev.voxelite.launcher.core.log.Logger;
  * INTERMITENTE por conexión: cuando no los consume, el WriteFile del writer
  * queda colgado (o se absorbe y el server ignora el frame) y `connected`
  * sigue en true → la conexión muerta nunca se recupera → presencia ausente
- * para siempre. Watchdog: write > 6 s, o cero frames del server > 12 s tras
- * el primer push → CancelIoEx (falla la ReadFile del loop → reconexión en
+ * para siempre. Watchdog: write colgada, o cero frames del server tras el
+ * primer push → CancelIoEx (falla la ReadFile del loop → reconexión en
  * 15 s) y onReady re-envía la presencia. Las conexiones sanas responden con
- * el eco SET_ACTIVITY en < 1 s (medido), así que el umbral de 12 s no falsifica.
+ * el eco SET_ACTIVITY en < 1 s (medido). Umbrales originales 6 s/12 s:
+ * elevados en X12 (el server duerme 12-42 s).
+ *
+ * X11 (fix real 2026-12-25, tras X10): el patrón medido con probes en vivo fue
+ * libuv (overlapped) 4/4 consumos vs JNA síncrono 1/10 — el WriteFile síncrono
+ * de una pipe se queda colgado cuando Discord no consume, y cada reconexión
+ * vuelve a colgarse (el watchdog X10 recuperaba la conexión pero nunca la
+ * presencia). Fix: la E/S pasa a overlapped real como libuv — CreateFile
+ * FILE_FLAG_OVERLAPPED + OVERLAPPED con evento auto-reset + espera por chunk;
+ * el writer aborta la conexión si su write no completa en STUCK_WRITE_MS y el
+ * loop lee con espera idle (READ_IDLE_MS) en vez de bloquearse para siempre.
+ *
+ * X12 (retune de umbrales 2026-12-25): probes concurrentes libuv + JNA y el
+ * app en vivo mostraron que el server IPC de Discord se DUERME entre rafagas —
+ * stalls medidos de 12, 42, 61 y >181 s. Los umbrales fijos (6/12 s, luego
+ * 60 s, luego 180 s) morían antes del despertar → reconexión → mismo stall →
+ * la presencia nunca llegaba. Ningún umbral fijo cubre stalls variables.
+ *
+ * X13 (fix final 2026-12-25): paridad con libuv — los writes NO hacen timeout:
+ * el writer espera indefinidamente (hasta que el server consume, o stop()/cierre)
+ * y solo una escritura lenta (>10 s) se loguea. El watchdog X10/X12 se
+ * ELIMINA: combatía stalls sanos, no conexiones muertas — una pipe realmente
+ * muerta se detecta sola (err 109/232 → reconexión).
+ *
+ * X14 (causa raíz medida 2026-12-25): el handle de JNA es SÍNCRONO —
+ * FILE_FLAG_OVERLAPPED NO se aplica (probe controlado: ReadFile overlapped
+ * sin datos BLOQUEA 4 s en vez de retornar 997). Con handle síncrono, una
+ * LECTURA PENDIENTE concurrente (readLoop bloqueado en ReadFile nativo)
+ * starvation la ESCRITURA del writer: probe sin lectura pendiente consume
+ * en 0 ms; probe con lectura pendiente colga 120 s+; el launcher (lectura
+ * pendiente + write) llevaba >10 min colgado. libuv (overlapped real) no
+ * sufre: lectura+write concurrentes consumen en 1 ms. Fix: E/S síncrona pura
+ * (WriteFile/ReadFile con overlapped NULL) + PeekNamedPipe para leer solo
+ * cuando hay datos — nunca queda una lectura pendiente que starve el write.
+ * Los writes bloquean hasta consumo (paridad libuv: sin timeout).
  */
 public final class DiscordIpc {
-
-    /** X10: CancelIoEx no existe en JNA-platform → interfaz propia. */
-    public interface K32Ext extends com.sun.jna.Library {
-        K32Ext INSTANCE = com.sun.jna.Native.load("kernel32", K32Ext.class);
-
-        boolean CancelIoEx(WinNT.HANDLE hFile, com.sun.jna.Pointer lpOverlapped);
-    }
 
     public static final String APPLICATION_ID = System.getenv("VOXELITE_DISCORD_APP_ID") != null
         ? System.getenv("VOXELITE_DISCORD_APP_ID")
@@ -99,14 +126,16 @@ public final class DiscordIpc {
     private static final int ERROR_BROKEN_PIPE = 109;
     private static final int ERROR_NO_DATA = 232;
     private static final int ERROR_OPERATION_ABORTED = 995;
+    /** X14: poll de PeekNamedPipe mientras no hay datos (lecturas nunca pendientes). */
+    private static final long PEEK_POLL_MS = 100;
+    /** Espera de lectura idle del loop (sin frame del server) antes de re-chequear. */
+    private static final long READ_IDLE_MS = 2000;
 
     private static final int WRITE_QUEUE_CAPACITY = 32;
     /** Umbral del log pasivo de escritura lenta (el writer NO cancela nada). */
     private static final long SLOW_WRITE_LOG_MS = 10_000;
-    /** X10: escritura colgada > 6 s → abortar I/O y reconectar (ver javadoc). */
-    private static final long STUCK_WRITE_MS = 6_000;
-    /** X10: conexión viva sin NINGÚN frame de Discord > 12 s tras el push → abortar. */
-    private static final long NO_RESPONSE_MS = 12_000;
+    /** X13: bound del handshake (fase de conexión; los writes NO tienen bound). */
+    private static final long HANDSHAKE_MS = 180_000;
 
     private final String clientId;
     private volatile boolean connected;
@@ -115,13 +144,8 @@ public final class DiscordIpc {
     private volatile WinNT.HANDLE handle;
     private Thread loopThread;
     private Thread writerThread;
-    private Thread watchdogThread;
-    // X10: estado que el watchdog observa para detectar conexiones muertas.
-    private volatile boolean writeInFlight;
-    private volatile long writeStartMs;
-    private volatile long connectedMs;
-    private volatile long lastServerFrameMs;
-    private volatile long firstPushMs;
+    /** true cuando la última lectura marcó el pipe cerrado (distinto de idle). */
+    private volatile boolean lastReadClosed;
     private int activePipe = -1;
     private Runnable onReady;
     private long lastFailLogMs;
@@ -152,9 +176,6 @@ public final class DiscordIpc {
         writerThread = new Thread(this::writerLoop, "discord-ipc-writer");
         writerThread.setDaemon(true);
         writerThread.start();
-        watchdogThread = new Thread(this::watchdogLoop, "discord-ipc-watchdog");
-        watchdogThread.setDaemon(true);
-        watchdogThread.start();
     }
 
     /**
@@ -170,7 +191,6 @@ public final class DiscordIpc {
         connected = false;
         interruptQuietly(loopThread);
         interruptQuietly(writerThread);
-        interruptQuietly(watchdogThread);
     }
 
     private static void interruptQuietly(Thread t) {
@@ -188,9 +208,6 @@ public final class DiscordIpc {
                 handle = h;
                 handshake(h);
                 connected = true;
-                connectedMs = System.currentTimeMillis();
-                lastServerFrameMs = 0;
-                firstPushMs = 0;
                 log.log("Conectado a Discord IPC (pipe discord-ipc-" + activePipe + ")");
                 if (onReady != null) {
                     onReady.run();
@@ -224,6 +241,10 @@ public final class DiscordIpc {
         int lastErr = 0;
         for (int i = 0; i <= MAX_PIPE_ID; i++) {
             String path = "\\\\.\\pipe\\discord-ipc-" + i;
+            // X14: handle SÍNCRONO (FILE_FLAG_OVERLAPPED no se aplicaba vía JNA y
+            // con handle síncrono una lectura pendiente serializa el write — ver
+            // javadoc X14). La E/S síncrona + PeekNamedPipe evita lecturas
+            // pendientes; el flag overlapped se omite (no tenía efecto).
             WinNT.HANDLE h = Kernel32.INSTANCE.CreateFile(path,
                 GENERIC_READ | GENERIC_WRITE, 0, null, OPEN_EXISTING, 0, null);
             if (h == null || WinBase.INVALID_HANDLE_VALUE.equals(h)) {
@@ -246,7 +267,7 @@ public final class DiscordIpc {
         handshake.addProperty("v", 1);
         handshake.addProperty("client_id", clientId);
         writeFrame(h, buildFrame(0, handshake.toString()));
-        readFrame(h);
+        readFrame(h, HANDSHAKE_MS);
     }
 
     /**
@@ -327,18 +348,20 @@ public final class DiscordIpc {
             return;
         }
         byte[] frame = buildFrame(opcode, json);
-        if (firstPushMs == 0) {
-            firstPushMs = System.currentTimeMillis(); // X10: ancla del timer sin-respuesta
-        }
         if (!writeQueue.offer(frame)) {
             log.warn("Discord IPC: cola de escritura llena (" + WRITE_QUEUE_CAPACITY + "), frame descartado");
         }
     }
 
+    /**
+     * X14: escritura síncrona (overlapped NULL). Bloquea hasta que el pipe
+     * acepta el frame — con el handle síncrono y NINGUNA lectura pendiente
+     * (peek), el write completa en ms (medido: probe5 0 ms). Error duro →
+     * IOException; pipe cerrado → reconexión.
+     */
     private void writeFrame(WinNT.HANDLE h, byte[] frame) throws IOException {
         IntByReference written = new IntByReference();
-        boolean ok = Kernel32.INSTANCE.WriteFile(h, frame, frame.length, written, null);
-        if (!ok) {
+        if (!Kernel32.INSTANCE.WriteFile(h, frame, frame.length, written, null)) {
             int err = Kernel32.INSTANCE.GetLastError();
             throw new IOException("WriteFile: err=" + err + " (" + describeWinError(err) + ")");
         }
@@ -373,80 +396,34 @@ public final class DiscordIpc {
             // escritura rápida OK. Antes solo se logueaba el caso lento.
             log.log("Escribiendo frame al pipe Discord (" + frame.length + " bytes)");
             long startMs = System.currentTimeMillis();
-            writeInFlight = true;
-            writeStartMs = startMs;
             try {
+                // X14: write síncrono — completa en ms porque NINGUNA lectura
+                // queda pendiente (peek) que serialice el handle síncrono.
                 writeFrame(h, frame);
                 long elapsedMs = System.currentTimeMillis() - startMs;
                 if (elapsedMs > SLOW_WRITE_LOG_MS) {
-                    // Discord dejó de consumir temporalmente; la escritura se
-                    // completó sola y la conexión sigue viva (no se cancela).
-                    log.warn("WriteFile tardó " + (elapsedMs / 1000)
-                        + " s (Discord consumió lento; la conexión sigue viva)");
+                    log.warn("WriteFile tardó " + (elapsedMs / 1000) + " s (la conexión sigue viva)");
                 } else {
                     log.log("Frame escrito al pipe en " + elapsedMs + " ms");
                 }
             } catch (IOException e) {
                 log.warn("WriteFile falló: " + e.getMessage());
                 connected = false; // readLoop lo detectará pronto y reconectará
-            } finally {
-                writeInFlight = false;
             }
         }
         log.log("Hilo writer de Discord IPC terminado");
     }
 
-    /**
-     * X10 (bug hallado 2026-12-25 con probe en vivo): Discord consume los
-     * frames SET_ACTIVITY de forma INTERMITENTE por conexión — cuando no los
-     * consume, el `WriteFile` del writer queda colgado indefinidamente (o se
-     * absorbe y el server ignora el frame) y `connected` sigue en true → la
-     * conexión MUERTA nunca se recupera → "no se muestra nada en Discord"
-     * para siempre. El watchdog detecta los dos modos y aborta la I/O:
-     *  - escritura colgada > STUCK_WRITE_MS (writer bloqueado en WriteFile);
-     *  - conexión viva sin NINGÚN frame del server > NO_RESPONSE_MS tras el
-     *    primer push (write absorbed pero no consumido; las conexiones sanas
-     *    responden en < 1 s con el eco SET_ACTIVITY).
-     * `CancelIoEx` falla la ReadFile pendiente del loop (err 995 → reconexión
-     * en 15 s) y la WriteFile del writer (se libera). A diferencia del
-     * watchdog X5, el re-push de onReady en la reconexión vuelve a poner la
-     * presencia: el parpadeo queda acotado a la ventana muerta.
-     */
-    private void watchdogLoop() {
-        while (!stopped) {
-            try {
-                Thread.sleep(2000);
-            } catch (InterruptedException e) {
-                break; // stop()
-            }
-            if (!connected) {
-                continue;
-            }
-            long now = System.currentTimeMillis();
-            if (writeInFlight && now - writeStartMs > STUCK_WRITE_MS) {
-                abortDeadConnection("write colgada " + ((now - writeStartMs) / 1000) + " s");
-            } else if (firstPushMs > 0 && lastServerFrameMs == 0 && now - connectedMs > NO_RESPONSE_MS) {
-                abortDeadConnection("sin respuesta de Discord tras el push");
-            }
-        }
-    }
-
-    private void abortDeadConnection(String why) {
-        log.warn("Discord IPC: conexión muerta (" + why + ") → abortando I/O y reconectando");
-        connected = false; // readLoop falla su ReadFile (995) → reconexión en 15 s
-        WinNT.HANDLE h = handle;
-        if (!invalidHandle(h)) {
-            K32Ext.INSTANCE.CancelIoEx(h, null);
-        }
-    }
-
     private void readLoop(WinNT.HANDLE h) {
-        while (connected) {
+        while (connected && !stopped) {
             try {
-                byte[] header = readFully(h, 8);
+                byte[] header = readN(h, 8, READ_IDLE_MS);
                 if (header == null) {
-                    log.log("Discord cerró el pipe (se reconectará en 15 s)");
-                    break;
+                    if (lastReadClosed) {
+                        log.log("Discord cerró el pipe (se reconectará en 15 s)");
+                        break;
+                    }
+                    continue; // X14: idle — sin frame del server todavía
                 }
                 int opcode = leInt(header, 0);
                 int length = leInt(header, 4);
@@ -454,18 +431,20 @@ public final class DiscordIpc {
                     log.error("Discord IPC: frame inválido (op=" + opcode + ", len=" + length + ")");
                     break;
                 }
-                byte[] body = readFully(h, length);
+                byte[] body = readN(h, length, READ_IDLE_MS);
                 if (body == null) {
-                    log.log("Discord cerró el pipe a mitad de frame (se reconectará en 15 s)");
-                    break;
+                    if (lastReadClosed) {
+                        log.log("Discord cerró el pipe a mitad de frame (se reconectará en 15 s)");
+                        break;
+                    }
+                    continue;
                 }
                 String payload = new String(body, StandardCharsets.UTF_8);
-                lastServerFrameMs = System.currentTimeMillis(); // X10: señal de conexión viva
                 if (opcode == 3) {
                     // Paridad discord-rpc (transports/ipc.js:122-123): PING se
                     // responde con PONG, eco del payload. Inline y no por la
                     // cola: es una sonda de keep-alive y no debe encolar
-                    // detrás de una escritura de actividad colgada.
+                    // detrás de una escritura de actividad.
                     writeFrame(h, buildFrame(4, body));
                     log.log("PING de Discord recibido → PONG enviado");
                 }
@@ -487,17 +466,17 @@ public final class DiscordIpc {
         connected = false;
     }
 
-    private void readFrame(WinNT.HANDLE h) throws IOException {
-        byte[] header = readFully(h, 8);
+    private void readFrame(WinNT.HANDLE h, long waitMs) throws IOException {
+        byte[] header = readN(h, 8, waitMs);
         if (header == null) {
-            throw new IOException("handshake sin respuesta (Discord cerró el pipe)");
+            throw new IOException("handshake sin respuesta (pipe cerrado o " + (waitMs / 1000) + " s sin señal)");
         }
         int opcode = leInt(header, 0);
         int length = leInt(header, 4);
         if (length < 0 || length > MAX_FRAME) {
             throw new IOException("handshake con frame inválido (op=" + opcode + ", len=" + length + ")");
         }
-        byte[] body = readFully(h, length);
+        byte[] body = readN(h, length, waitMs);
         if (body == null) {
             throw new IOException("handshake truncado");
         }
@@ -509,34 +488,57 @@ public final class DiscordIpc {
     }
 
     /**
-     * Lee exactamente n bytes de un pipe síncrono. Devuelve null solo si el
-     * pipe cerró ANTES de leer bytes de esta llamada (EOF limpio); un cierre a
-     * mitad lanza IOException. ReadFile puede devolver lecturas parciales → loop.
+     * X14: lectura de exactamente n bytes SIN quedar pendiente — PeekNamedPipe
+     * primero; si no hay datos, poll (PEEK_POLL_MS) hasta el deadline (null =
+     * idle) o cierre (lastReadClosed). Cuando hay datos, ReadFile síncrono
+     * completa al instante. así NUNCA hay una lectura pendiente que serialice
+     * el handle síncrono contra el write del writer (causa raíz del bug: ver
+     * javadoc X14). Las lecturas parciales se acumulan en loop.
      */
-    private byte[] readFully(WinNT.HANDLE h, int n) throws IOException {
+    private byte[] readN(WinNT.HANDLE h, int n, long waitMs) throws IOException {
+        lastReadClosed = false;
         byte[] out = new byte[n];
         int off = 0;
+        long deadline = System.currentTimeMillis() + waitMs;
         while (off < n) {
-            byte[] chunk = new byte[n - off];
-            IntByReference rd = new IntByReference();
-            boolean ok = Kernel32.INSTANCE.ReadFile(h, chunk, chunk.length, rd, null);
-            int got = rd.getValue();
-            if (!ok) {
+            IntByReference avail = new IntByReference();
+            IntByReference total = new IntByReference();
+            IntByReference msgLen = new IntByReference();
+            byte[] probe = new byte[1];
+            if (!Kernel32.INSTANCE.PeekNamedPipe(h, probe, 1, avail, total, msgLen)) {
                 int err = Kernel32.INSTANCE.GetLastError();
-                if (off == 0 && (err == ERROR_BROKEN_PIPE || err == ERROR_NO_DATA
-                    || err == ERROR_OPERATION_ABORTED)) {
+                if (err == ERROR_BROKEN_PIPE || err == ERROR_NO_DATA || err == ERROR_OPERATION_ABORTED) {
+                    lastReadClosed = true;
+                    return null;
+                }
+                throw new IOException("PeekNamedPipe: err=" + err + " (" + describeWinError(err) + ")");
+            }
+            if (avail.getValue() <= 0) {
+                // X14: NO se chequea `connected` — durante el handshake es false
+                // y cortaría la lectura al instante. Solo stop() + deadline.
+                if (stopped || System.currentTimeMillis() > deadline) {
+                    return null; // idle / stop
+                }
+                try {
+                    Thread.sleep(PEEK_POLL_MS);
+                } catch (InterruptedException e) {
+                    return null; // stop()
+                }
+                continue;
+            }
+            int want = Math.min(avail.getValue(), n - off);
+            byte[] chunk = new byte[want];
+            IntByReference rd = new IntByReference();
+            if (!Kernel32.INSTANCE.ReadFile(h, chunk, want, rd, null)) {
+                int err = Kernel32.INSTANCE.GetLastError();
+                if (err == ERROR_BROKEN_PIPE || err == ERROR_NO_DATA || err == ERROR_OPERATION_ABORTED) {
+                    lastReadClosed = true;
                     return null;
                 }
                 throw new IOException("ReadFile: err=" + err + " (" + describeWinError(err) + ")");
             }
-            if (got <= 0) {
-                if (off == 0) {
-                    return null;
-                }
-                throw new IOException("pipe cerrado a mitad de frame");
-            }
-            System.arraycopy(chunk, 0, out, off, got);
-            off += got;
+            System.arraycopy(chunk, 0, out, off, rd.getValue());
+            off += rd.getValue();
         }
         return out;
     }
