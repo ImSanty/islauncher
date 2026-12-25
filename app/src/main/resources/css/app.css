@@ -1414,6 +1414,9 @@ TextField:focused, PasswordField:focused {
     -fx-border-radius: 12;
     -fx-padding: 10 14;
 }
+/* gap contenido↔scrollbar: las filas llegan al borde del viewport y el
+   thumb pegaba a los badges (feedback 2026-12-25) → padding-right en fila. */
+.presence-row { -fx-padding: 0 10 0 0; }
 .presence-head { -fx-pref-width: 40; -fx-pref-height: 40; }
 .presence-name { -fx-font-size: 14px; -fx-font-weight: bold; -fx-text-fill: #f5f5f5; }
 .presence-sub { -fx-font-size: 12px; -fx-text-fill: -text-muted; }
