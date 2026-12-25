@@ -1206,17 +1206,62 @@ TextField:focused, PasswordField:focused {
     -fx-background-radius: 14;
     -fx-border-radius: 14;
     -fx-padding: 18;
-    -fx-min-width: 240;
-    /* el StackPane padre estira los hijos sin max → el flyout tapaba la ventana */
-    -fx-max-width: 480;
-    -fx-max-height: 360; /* wide-and-short: más filas por pantalla, menos scroll */
+    -fx-min-width: 320;
+    /* el StackPane padre estira los hijos sin max → el flyout tapaba la ventana;
+       el alto lo pone el código (max=pref → la card sigue al contenido). */
+    -fx-max-width: 520;
     -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.5), 24, 0, 0, 10);
 }
-.dl-percent { -fx-font-size: 18px; -fx-font-weight: bold; -fx-text-fill: #f5f5f5; }
+/* rework v5: header (titulo + count), fase + velocidad, barra slim, chips de
+   meta y lista de archivos con dot de estado (mismo lenguaje verde del port). */
+.dl-title { -fx-font-size: 15px; -fx-font-weight: bold; -fx-text-fill: #f5f5f5; }
+.dl-count {
+    -fx-font-size: 11px; -fx-font-weight: bold;
+    -fx-text-fill: -text-muted;
+    -fx-background-color: rgba(245, 245, 245, 0.08);
+    -fx-background-radius: 999;
+    -fx-padding: 2 9;
+}
+.dl-phase { -fx-font-size: 16px; -fx-font-weight: bold; -fx-text-fill: #f5f5f5; }
+.dl-phase.done { -fx-text-fill: #0dd166; }
+.dl-phase.idle { -fx-font-size: 14px; -fx-font-weight: normal; -fx-text-fill: -text-muted; }
+.dl-speed { -fx-font-size: 12px; -fx-text-fill: -text-muted; }
+/* barra slim (mismo verde que la del overlay de launch, 10px sin borde) */
+.dl-progress { -fx-pref-height: 10; -fx-max-height: 10; }
+.dl-progress .track {
+    -fx-background-color: rgba(245, 245, 245, 0.10);
+    -fx-background-radius: 999;
+    -fx-pref-height: 10;
+}
+.dl-progress .bar {
+    -fx-background-color: #0dd166;
+    -fx-background-radius: 999;
+    -fx-pref-height: 10;
+}
+.dl-chip {
+    -fx-font-size: 11px; -fx-font-weight: bold;
+    -fx-text-fill: rgba(245, 245, 245, 0.75);
+    -fx-background-color: rgba(245, 245, 245, 0.08);
+    -fx-background-radius: 999;
+    -fx-padding: 3 10;
+}
+.dl-divider { -fx-min-height: 1; -fx-max-height: 1; -fx-background-color: -border; }
+.dl-row { -fx-padding: 3 6; -fx-background-radius: 6; }
+.dl-row:hover { -fx-background-color: rgba(245, 245, 245, 0.05); }
 .dl-log-label { -fx-font-size: 13px; -fx-text-fill: -text-muted; }
 .dl-log-state { -fx-font-size: 12px; -fx-text-fill: -text-muted; }
 .dl-log-state.done { -fx-text-fill: #0dd166; }
 .dl-log-state.ok { -fx-text-fill: rgba(13, 209, 102, 0.65); }
+.dl-log-state.active { -fx-text-fill: rgba(13, 209, 102, 0.85); }
+.dl-dot { -fx-fill: -text-muted; }
+.dl-dot.done { -fx-fill: #0dd166; }
+.dl-dot.active { -fx-fill: rgba(13, 209, 102, 0.55); }
+.dl-scroll .scroll-bar:vertical { -fx-pref-width: 10; }
+.dl-scroll .scroll-bar:vertical .thumb {
+    -fx-background-color: rgba(255, 255, 255, 0.28);
+    -fx-background-radius: 999;
+}
+.dl-scroll .scroll-bar:vertical .track { -fx-background-color: transparent; }
 
 /* Play panel derecho (rework v2): selección + CTA grande + status + acciones.
    Columna fija con borde izquierdo; las cards internas son -surface. */

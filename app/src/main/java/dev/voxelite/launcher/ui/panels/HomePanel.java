@@ -140,6 +140,14 @@ public final class HomePanel implements Panel {
     private Button dlBtn;
     private StackPane dlPop;
     private VBox dlRows;
+    /** rework v5: nodos persistentes del flyout (fase, barra, chips, lista). */
+    private Label dlPhase;
+    private Label dlSpeed;
+    private Label dlCount;
+    private ProgressBar dlProgressBar;
+    private HBox dlMeta;
+    private Region dlDivider;
+    private ScrollPane dlScroll;
     private volatile boolean launchActive;
     private volatile boolean gameRunning;
     private volatile String runningInstance;
@@ -553,13 +561,62 @@ public final class HomePanel implements Panel {
         newsContent = new VBox(12, newsHeader, newsScroll);
         newsContent.getStyleClass().add("dialog-window");
 
-        // ---- dropdown de descargas (rework v4, estilo Modrinth): flyout arriba
-        // a la derecha con estado + porcentaje; click en el icono ↓ lo abre/cierra.
-        dlRows = new VBox(6);
+        // ---- dropdown de descargas (rework v5): flyout arriba a la derecha con
+        // header (titulo + count), fase + velocidad, barra slim, chips de meta y
+        // lista de archivos con dot de estado; click en el icono ↓ abre/cierra.
         Label dlTitle = new Label("Descargas");
-        dlTitle.getStyleClass().add("instances-title");
-        VBox dlCard = new VBox(10, dlTitle, dlRows);
+        dlTitle.getStyleClass().add("dl-title");
+        dlCount = new Label();
+        dlCount.getStyleClass().add("dl-count");
+        dlCount.setVisible(false);
+        dlCount.setManaged(false);
+        Region dlHeaderSpacer = new Region();
+        HBox.setHgrow(dlHeaderSpacer, Priority.ALWAYS);
+        HBox dlHeader = new HBox(8, dlTitle, dlHeaderSpacer, dlCount);
+        dlHeader.setAlignment(Pos.CENTER_LEFT);
+
+        dlPhase = new Label();
+        dlPhase.getStyleClass().add("dl-phase");
+        dlSpeed = new Label();
+        dlSpeed.getStyleClass().add("dl-speed");
+        dlSpeed.setVisible(false);
+        dlSpeed.setManaged(false);
+        Region dlStatusSpacer = new Region();
+        HBox.setHgrow(dlStatusSpacer, Priority.ALWAYS);
+        HBox dlStatus = new HBox(10, dlPhase, dlStatusSpacer, dlSpeed);
+        dlStatus.setAlignment(Pos.CENTER_LEFT);
+
+        dlProgressBar = new ProgressBar(0);
+        dlProgressBar.getStyleClass().add("dl-progress");
+        dlProgressBar.setMaxWidth(Double.MAX_VALUE);
+        dlProgressBar.setVisible(false);
+        dlProgressBar.setManaged(false);
+
+        dlMeta = new HBox(6);
+        dlDivider = new Region();
+        dlDivider.getStyleClass().add("dl-divider");
+        dlDivider.setMaxWidth(Double.MAX_VALUE);
+        dlDivider.setVisible(false);
+        dlDivider.setManaged(false);
+
+        dlRows = new VBox(2);
+        dlScroll = new ScrollPane(dlRows);
+        dlScroll.setFitToWidth(true);
+        /* pref = alto del contenido; max 280 → la lista crece hasta ahí y
+           scrollea internamente (la card sigue al contenido, sin hueco muerto). */
+        dlScroll.setMaxHeight(280);
+        dlScroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        dlScroll.getStyleClass().add("content-scroll");
+        dlScroll.getStyleClass().add("dl-scroll");
+        dlScroll.setVisible(false);
+        dlScroll.setManaged(false);
+
+        VBox dlCard = new VBox(12, dlHeader, dlStatus, dlProgressBar, dlMeta,
+            dlDivider, dlScroll);
         dlCard.getStyleClass().add("dl-pop");
+        /* el StackPane estira los hijos hasta su max → con max=pref la card
+           sigue al contenido (idle compacto, lista larga capea en el scroll). */
+        dlCard.setMaxHeight(Region.USE_PREF_SIZE);
         StackPane dlStack = new StackPane(dlCard);
         StackPane.setAlignment(dlCard, Pos.TOP_RIGHT);
         // abajo del toolbar (56) para no tapar los iconos
@@ -2072,39 +2129,43 @@ public final class HomePanel implements Panel {
     /** Refresca el flyout + label del toolbar según el estado del launch. */
     private void refreshDlPopUi() {
         ctx.runLater(() -> {
-            dlRows.getChildren().clear();
+            dlPhase.getStyleClass().removeAll("done", "idle");
             if (launchActive) {
                 String pctText;
                 if (gameRunning) {
                     /* el proceso del juego ya emite stdout → "Jugando", no el % */
                     pctText = "Jugando";
+                    dlPhase.getStyleClass().add("done");
                 } else {
                     String phase = "download".equals(currentPhase) ? "Descargando"
                         : ("verify".equals(currentPhase) ? "Verificando" : "Preparando");
                     int percent = (int) Math.round(Math.max(0, Math.min(100, lastPercent)));
                     pctText = phase + " " + percent + "%";
                 }
-                Label pct = new Label(pctText);
-                pct.getStyleClass().add("dl-percent");
-                StringBuilder sub = new StringBuilder();
-                if (currentSelected != null) {
-                    sub.append(currentSelected);
-                }
+                dlPhase.setText(pctText);
+                dlProgressBar.setVisible(true);
+                dlProgressBar.setManaged(true);
+                dlProgressBar.setProgress(gameRunning ? 1.0
+                        : Math.max(0, Math.min(100, lastPercent)) / 100.0);
                 String speedText = gameRunning ? null : formatSpeed(getEffectiveSpeed());
-                if (speedText != null) {
-                    if (sub.length() > 0) {
-                        sub.append(" · ");
-                    }
-                    sub.append(speedText);
+                dlSpeed.setText(speedText == null ? "" : speedText);
+                dlSpeed.setVisible(speedText != null);
+                dlSpeed.setManaged(speedText != null);
+                dlMeta.getChildren().clear();
+                if (currentSelected != null) {
+                    Label chip = new Label(currentSelected);
+                    chip.getStyleClass().add("dl-chip");
+                    dlMeta.getChildren().add(chip);
                 }
-                Label info = new Label(sub.length() == 0 ? "En curso" : sub.toString());
-                info.getStyleClass().add("text-muted");
-                dlRows.getChildren().addAll(pct, info);
                 dlBtn.setText(pctText);
             } else {
-                Label idle = new Label("Sin descargas activas");
-                idle.getStyleClass().add("text-muted");
-                dlRows.getChildren().add(idle);
+                dlPhase.setText("Sin descargas activas");
+                dlPhase.getStyleClass().add("idle");
+                dlProgressBar.setVisible(false);
+                dlProgressBar.setManaged(false);
+                dlSpeed.setVisible(false);
+                dlSpeed.setManaged(false);
+                dlMeta.getChildren().clear();
                 dlBtn.setText("");
             }
             // log de archivos del launch (start → Descargando, end → Listo)
@@ -2112,27 +2173,38 @@ public final class HomePanel implements Panel {
             synchronized (dlLog) {
                 rows = List.copyOf(dlLog);
             }
-            if (!rows.isEmpty()) {
-                VBox logBox = new VBox(3);
-                for (DlRow r : rows) {
-                    Label file = new Label(shortLogLabel(r.label()));
-                    file.getStyleClass().add("dl-log-label");
-                    file.setMaxWidth(Double.MAX_VALUE);
-                    HBox.setHgrow(file, Priority.ALWAYS);
-                    Label state = new Label(r.state());
-                    state.getStyleClass().add("Listo".equals(r.state()) ? "dl-log-state done"
-                            : ("Verificado".equals(r.state()) ? "dl-log-state ok" : "dl-log-state"));
-                    state.setMinWidth(Region.USE_PREF_SIZE); /* no se encoge */
-                    HBox row = new HBox(8, file, state);
-                    row.setAlignment(Pos.CENTER_LEFT);
-                    logBox.getChildren().add(row);
-                }
-                ScrollPane logScroll = new ScrollPane(logBox);
-                logScroll.setFitToWidth(true);
-                logScroll.setPrefHeight(240);
-                logScroll.getStyleClass().add("content-scroll");
-                dlRows.getChildren().add(logScroll);
+            if (rows.isEmpty()) {
+                dlCount.setVisible(false);
+                dlCount.setManaged(false);
+            } else {
+                dlCount.setText(rows.size() + (rows.size() == 1 ? " archivo" : " archivos"));
+                dlCount.setVisible(true);
+                dlCount.setManaged(true);
             }
+            dlRows.getChildren().clear();
+            for (DlRow r : rows) {
+                String state = r.state();
+                boolean done = "Listo".equals(state) || "Verificado".equals(state);
+                Circle dot = new Circle(3);
+                dot.getStyleClass().add(done ? "dl-dot done" : "dl-dot active");
+                Label file = new Label(shortLogLabel(r.label()));
+                file.getStyleClass().add("dl-log-label");
+                file.setMaxWidth(Double.MAX_VALUE);
+                HBox.setHgrow(file, Priority.ALWAYS);
+                Label stateLabel = new Label(state);
+                stateLabel.getStyleClass().add(done
+                        ? ("Listo".equals(state) ? "dl-log-state done" : "dl-log-state ok")
+                        : "dl-log-state active");
+                HBox row = new HBox(8, dot, file, stateLabel);
+                row.getStyleClass().add("dl-row");
+                row.setAlignment(Pos.CENTER_LEFT);
+                dlRows.getChildren().add(row);
+            }
+            boolean hasRows = !rows.isEmpty();
+            dlDivider.setVisible(hasRows);
+            dlDivider.setManaged(hasRows);
+            dlScroll.setVisible(hasRows);
+            dlScroll.setManaged(hasRows);
         });
     }
 
@@ -2162,6 +2234,30 @@ public final class HomePanel implements Panel {
             }
         }
         return name;
+    }
+
+    /**
+     * Seam del harness E2E (no se usa en producción): pinta el flyout de
+     * descargas en estado activo simulado — fase/percent/velocidad/instancia +
+     * filas del log — para capturas de paridad sin lanzar el juego.
+     */
+    public void dlSimulate(String phase, double percent, boolean playing,
+            double speedBps, String instance, String[][] rows) {
+        launchActive = true;
+        gameRunning = playing;
+        currentPhase = phase; /* "download" | "verify" | "preparing" */
+        lastPercent = percent;
+        currentSelected = instance;
+        if (!playing && speedBps > 0) {
+            speedSamples.add(speedBps); /* getEffectiveSpeed = media de samples */
+        }
+        synchronized (dlLog) {
+            dlLog.clear();
+            for (String[] r : rows) {
+                dlLog.add(new DlRow(r[0], r[1]));
+            }
+        }
+        refreshDlPopUi();
     }
 
     /** Cierra el juego en ejecución (CTA stop / chip stop / doble-click).

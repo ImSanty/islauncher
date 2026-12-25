@@ -57,6 +57,8 @@ public final class E2eHarness {
             robot.setAutoWaitForIdle(true);
             if ("shots".equals(mode)) {
                 e2eShots();
+            } else if ("dlshot".equals(mode)) {
+                e2eDlShot();
             } else if ("run2".equals(mode)) {
                 e2eRun2();
             } else {
@@ -179,6 +181,42 @@ public final class E2eHarness {
         clickFX(shell.homePanel.dlBtn());
 
         e2eMarker("shots-done");
+    }
+
+    /**
+     * Flyout de descargas (rediseño 2026-12-25): captura idle + estados activos
+     * simulados (dlSimulate) — sin lanzar el juego ni mutar config.
+     */
+    private void e2eDlShot() throws Exception {
+        if (!waitFor(() -> ui(() -> panelVisible("home")), 60000)) {
+            e2eMarker("FAIL home-visible");
+            return;
+        }
+        Thread.sleep(1200); /* fades de splash terminados */
+        clickFX(shell.homePanel.dlBtn()); /* abre el flyout real */
+        Thread.sleep(400);
+        shotWin("VoxeliteLauncher", "dl-idle.png");
+
+        ui(() -> shell.homePanel.dlSimulate("download", 45, false,
+            12.4 * 1024 * 1024, "Snapshot", new String[][] {
+                {"optifine/OptiFine_1.20.1.jar", "Listo"},
+                {"forge-1.20.1-installer.jar", "Listo"},
+                {"config/fabricmc/loader/metadata.json", "Verificado"},
+                {"libraries/com/electronmc/core.dll", "Verificado"},
+                {"assets/objects/aa/bbccdd...", "Descargando"},
+            }));
+        Thread.sleep(500);
+        shotWin("VoxeliteLauncher", "dl-active.png");
+
+        ui(() -> shell.homePanel.dlSimulate("preparing", 100, true, 0, "Snapshot",
+            new String[][] {
+                {"forge-1.20.1-installer.jar", "Listo"},
+                {"loader/metadata.json", "Verificado"},
+            }));
+        Thread.sleep(500);
+        shotWin("VoxeliteLauncher", "dl-playing.png");
+
+        e2eMarker("dlshot-done");
     }
 
     private void e2eMarker(String msg) {
