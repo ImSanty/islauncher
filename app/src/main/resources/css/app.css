@@ -1401,3 +1401,26 @@ TextField:focused, PasswordField:focused {
     -fx-border-color: rgba(90, 140, 255, 0.4);
     -fx-text-fill: #8ab4ff;
 }
+
+/* Presence board (usuarios conectados): card debajo del status del server.
+   Parte local: fila del perfil propio (head + nombre + instancia + estado);
+   las filas ajenas se apilan en .presence-card cuando el backend comparta la
+   presencia. Mismo lenguaje de cards que .status-server. */
+.presence-card {
+    -fx-background-color: -surface;
+    -fx-border-color: -border;
+    -fx-border-width: 1;
+    -fx-background-radius: 12;
+    -fx-border-radius: 12;
+    -fx-padding: 10 14;
+}
+.presence-head { -fx-pref-width: 40; -fx-pref-height: 40; }
+.presence-name { -fx-font-size: 14px; -fx-font-weight: bold; -fx-text-fill: #f5f5f5; }
+.presence-sub { -fx-font-size: 12px; -fx-text-fill: -text-muted; }
+/* chip de estado: jugando tinte verde (mismo que .badge.local); idle queda
+   con el .badge base (muted). */
+.badge.playing {
+    -fx-background-color: rgba(13, 209, 102, 0.12);
+    -fx-border-color: rgba(13, 209, 102, 0.35);
+    -fx-text-fill: #0dd166;
+}

@@ -32,6 +32,7 @@ import javafx.animation.KeyFrame;
 import javafx.animation.KeyValue;
 import javafx.animation.RotateTransition;
 import javafx.animation.Timeline;
+import javafx.scene.effect.ColorAdjust;
 import javafx.scene.shape.Circle;
 import javafx.scene.shape.Rectangle;
 import javafx.util.Duration;
@@ -52,6 +53,7 @@ import dev.voxelite.launcher.core.launch.Launch;
 import dev.voxelite.launcher.core.launch.LaunchListener;
 import dev.voxelite.launcher.core.launch.LaunchOptions;
 import dev.voxelite.launcher.core.launch.MinecraftModels.DownloadFile;
+import dev.voxelite.launcher.core.skin.SkinHead;
 import dev.voxelite.launcher.state.LauncherContext;
 import dev.voxelite.launcher.ui.AppShell;
 import dev.voxelite.launcher.ui.DialogWindow;
@@ -101,6 +103,16 @@ public final class HomePanel implements Panel {
     private Region infoStartingBox;
     private ProgressBar progressBar;
     private Label infoStartingText;
+
+    // --- presence board (tarjeta de usuarios conectados, parte local): el
+    // perfil propio debajo del status del server; cuando el backend comparta
+    // la presencia entre clientes, las filas ajenas se apilan en presenceRows.
+    private VBox presenceRows;
+    private Label presenceCount;
+    private ImageView presenceHeadImage;
+    private Label presenceName;
+    private Label presenceInstance;
+    private Label presenceStatus;
 
     private Button settingsBtn;
 
@@ -466,9 +478,47 @@ public final class HomePanel implements Panel {
             }
         });
 
-        // ---- play panel (right): selección + CTA + status (rework v3: las
-        // opciones de management viven en el click de la instancia) ----
-        VBox playPanel = new VBox(12, playSelected, playButton, instanceSelectLabel, statusServer);
+        // ---- presence board (usuarios conectados): header + card debajo del
+        // status del server. Parte local: solo el perfil propio (cuenta activa
+        // con skin head, instancia seleccionada, estado jugando/idle); las filas
+        // ajenas se apilan en presenceRows cuando el backend comparta la
+        // presencia (lista estilo amigos, sin sistema de amigos). ----
+        Label presenceTitle = new Label("USUARIOS");
+        presenceTitle.getStyleClass().add("section-title");
+        presenceCount = new Label("1");
+        presenceCount.getStyleClass().add("section-count");
+        HBox presenceHeader = new HBox(8, presenceTitle, presenceCount);
+        presenceHeader.setAlignment(Pos.CENTER_LEFT);
+
+        presenceHeadImage = new ImageView(ImageUtil.defaultHead());
+        presenceHeadImage.setFitWidth(40);
+        presenceHeadImage.setFitHeight(40);
+        presenceHeadImage.getStyleClass().add("presence-head");
+        Rectangle headClip = new Rectangle(40, 40);
+        headClip.setArcWidth(10);
+        headClip.setArcHeight(10);
+        presenceHeadImage.setClip(headClip);
+        presenceName = new Label("Offline");
+        presenceName.getStyleClass().add("presence-name");
+        presenceInstance = new Label("—");
+        presenceInstance.getStyleClass().add("presence-sub");
+        presenceInstance.setMaxWidth(Double.MAX_VALUE);
+        presenceInstance.setWrapText(true);
+        VBox presenceText = new VBox(1, presenceName, presenceInstance);
+        HBox.setHgrow(presenceText, Priority.ALWAYS);
+        presenceStatus = new Label("EN ESPERA");
+        presenceStatus.getStyleClass().add("badge");
+        HBox presenceRow = new HBox(12, presenceHeadImage, presenceText, presenceStatus);
+        presenceRow.getStyleClass().add("presence-row");
+        presenceRow.setAlignment(Pos.CENTER_LEFT);
+        presenceRows = new VBox(8, presenceRow);
+        presenceRows.getStyleClass().add("presence-card");
+        presenceRows.setMaxWidth(Double.MAX_VALUE);
+
+        // ---- play panel (right): selección + CTA + status + presence board
+        // (rework v3: las opciones de management viven en el click de la instancia) ----
+        VBox playPanel = new VBox(12, playSelected, playButton, instanceSelectLabel, statusServer,
+            presenceHeader, presenceRows);
         playPanel.getStyleClass().add("play-panel");
         playPanel.setAlignment(Pos.TOP_LEFT);
 
@@ -566,6 +616,8 @@ public final class HomePanel implements Panel {
         shell.registerHomeStatusElements(serverStatusName, serverStatusText,
             statusPlayerContainer, playerCount, serverStatusIcon);
         shell.registerPlayerHead(playerHeadImage, playerHeadName);
+        // el presence board se re-renderiza al cambiar la cuenta activa
+        shell.setPresenceBoardRefresh(this::refreshPresenceBoard);
 
         // V3: attach corre en el hilo FX — un runLater acá solo encolaba otra
         // tarea del mismo hilo y readConfigClient() (decrypt del .vdb) seguía
@@ -934,6 +986,7 @@ public final class HomePanel implements Panel {
 
                 ctx.presence.setPlayerName(accountName);
                 ctx.presence.setInstanceName(finalSelected != null ? finalSelected.name() : null);
+                refreshPresenceBoard(finalChosen);
                 renderInstanceView();
             } catch (Exception e) {
                 ctx.launcherLog.error("instancesSelect: " + e.getMessage());
@@ -1394,6 +1447,85 @@ public final class HomePanel implements Panel {
         instanceSelectLabel.setManaged(show);
     }
 
+    // ------------------------------------------------------- presence board
+
+    /** Refresh del presence board usando currentSelected (transiciones de juego). */
+    private void refreshPresenceBoard() {
+        refreshPresenceBoard(null);
+    }
+
+    /**
+     * Render del presence board (parte local): mi propio perfil — cuenta activa
+     * (nombre + skin head), instancia seleccionada y estado (jugando/idle).
+     * Se dispara al cambiar cuenta (hook de AppShell), instancia o estado del
+     * juego; cuando el backend comparta la presencia entre clientes, esta fila
+     * pasa a ser la propia dentro de la lista (luego se ignora a sí mismo y se
+     * muestran solo los ajenos conectados).
+     *
+     * `instanceOverride`: la instancia recién elegida — currentSelected aún no
+     * se actualizó en el hilo FX y leerlo daría el valor viejo.
+     */
+    private void refreshPresenceBoard(String instanceOverride) {
+        ctx.exec(() -> {
+            String name = null;
+            String base64 = null;
+            try {
+                JsonObject configClient = ctx.readConfigClient();
+                Integer accountSelected = intOrNull(configClient, "account_selected");
+                JsonObject account = accountSelected != null
+                    ? ctx.db.readData("accounts", accountSelected).orElse(null)
+                    : null;
+                if (account != null) {
+                    name = str(account, "name");
+                    base64 = AppShell.skinBase64(account);
+                }
+            } catch (Exception e) {
+                ctx.launcherLog.error("presenceBoard: " + e.getMessage());
+            }
+            String headUri = null;
+            if (base64 != null) {
+                try {
+                    headUri = SkinHead.createHeadTexture(base64);
+                } catch (Exception ignore) {
+                    // skin rota → head default (fallback del original)
+                }
+            }
+            String instance = instanceOverride != null ? instanceOverride : currentSelected;
+            boolean playing = gameRunning;
+            String finalName = name;
+            String finalHeadUri = headUri;
+            ctx.runLater(() -> paintPresenceRow(finalName, finalHeadUri, instance, playing));
+        });
+    }
+
+    /** Pinta la fila del presence board (hilo FX): head, nombre, instancia, estado. */
+    private void paintPresenceRow(String name, String headUri, String instance, boolean playing) {
+        boolean hasName = name != null && !name.isEmpty();
+        presenceName.setText(hasName ? name : "Offline");
+        presenceInstance.setText(instance != null && !instance.isEmpty() ? instance : "—");
+        presenceStatus.getStyleClass().remove("playing");
+        presenceStatus.setText(playing ? "JUGANDO" : "EN ESPERA");
+        if (playing) {
+            presenceStatus.getStyleClass().add("playing");
+        }
+        if (headUri != null) {
+            presenceHeadImage.setEffect(null);
+            presenceHeadImage.setImage(ImageUtil.fromDataUri(headUri));
+        } else if (hasName) {
+            /* cuenta offline sin skin: steve default a color (como el bubble
+               del toolbar al seleccionar una cuenta Mojang). */
+            presenceHeadImage.setEffect(null);
+            presenceHeadImage.setImage(ImageUtil.defaultHead());
+        } else {
+            /* sin cuenta activa: steve desaturado (mismo lenguaje que el
+               bubble offline del toolbar). */
+            ColorAdjust gray = new ColorAdjust();
+            gray.setSaturation(-1);
+            presenceHeadImage.setEffect(gray);
+            presenceHeadImage.setImage(ImageUtil.defaultHead());
+        }
+    }
+
     private void selectInstance(String name) {
         ctx.exec(() -> {
             try {
@@ -1413,6 +1545,7 @@ public final class HomePanel implements Panel {
                     ctx.presence.setPlayerName(str(latest, "name"));
                     ctx.presence.setInstanceName(options.name());
                 }
+                refreshPresenceBoard(name);
                 ctx.runLater(() -> updateStatusVisibility(options));
             } catch (Exception e) {
                 ctx.launcherLog.error("selectInstance: " + e.getMessage());
@@ -2074,6 +2207,7 @@ public final class HomePanel implements Panel {
                         setStopLook();
                         refreshDlPopUi();
                         renderInstanceView(); /* tiles: chips → stop rojo */
+                        refreshPresenceBoard(); /* presence board: JUGANDO */
                     }
                 });
                 consoleState("running", "Minecraft en ejecución");
@@ -2086,6 +2220,7 @@ public final class HomePanel implements Panel {
                 launchActive = false;
                 gameRunning = false;
                 refreshDlPopUi();
+                refreshPresenceBoard(); /* presence board: EN ESPERA */
                 if ("close-launcher".equals(closeLauncher)) {
                     shell.mainWindowShow();
                 }
@@ -2113,6 +2248,7 @@ public final class HomePanel implements Panel {
                 launchActive = false;
                 gameRunning = false;
                 refreshDlPopUi();
+                refreshPresenceBoard(); /* presence board: EN ESPERA */
                 FormattedError formatted = formatLauncherError(message, lastDownloadEntry);
                 shell.popupOpen("Error", formatted.html, "red", false, true, false);
                 if ("close-launcher".equals(closeLauncher)) {

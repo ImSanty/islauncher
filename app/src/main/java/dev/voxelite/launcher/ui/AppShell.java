@@ -453,6 +453,9 @@ public final class AppShell {
                 playerHeadName.setText("Offline");
             }
         });
+        if (presenceBoardRefresh != null) {
+            presenceBoardRefresh.run();
+        }
     }
 
     /** Popup thread-safe. */
@@ -483,6 +486,15 @@ public final class AppShell {
     /** Handler de fila de cuenta registrado por SettingsPanel (select + setInstance). */
     public void setAccountSelectHandler(java.util.function.Consumer<JsonObject> handler) {
         accountSelectHandler = handler;
+    }
+
+    /* Refresh del presence board (tarjeta de usuarios conectados del home):
+       HomePanel lo registra y se dispara al cambiar la cuenta activa
+       (accountSelect/showOfflineBubble) para que la fila refleje el perfil. */
+    private Runnable presenceBoardRefresh;
+
+    public void setPresenceBoardRefresh(Runnable refresh) {
+        presenceBoardRefresh = refresh;
     }
 
     /** `focusAccountSettingsTab()` de `home.js`: click en player-head abre la
@@ -655,6 +667,10 @@ public final class AppShell {
 
         ctx.presence.setPlayerName(name);
 
+        if (presenceBoardRefresh != null) {
+            presenceBoardRefresh.run();
+        }
+
         if (base64 != null) {
             ctx.exec(() -> {
                 String uri = headTexture(base64);
@@ -746,7 +762,8 @@ public final class AppShell {
         }
     }
 
-    private String skinBase64(JsonObject account) {
+    /** Base64 de la skin del account (`profile.skins[0].base64`); null si no tiene. */
+    public static String skinBase64(JsonObject account) {
         try {
             JsonObject profile = account.getAsJsonObject("profile");
             if (profile == null || !profile.has("skins")) {
