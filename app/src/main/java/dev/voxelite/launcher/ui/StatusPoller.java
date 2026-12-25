@@ -115,6 +115,11 @@ final class StatusPoller {
             return;
         }
 
+        /* Estado neutro inmediato (feedback 2026-12-25): entre el cambio de
+           instancia y el primer poll, la card mostraba el online/offline +
+           número de la instancia ANTERIOR (color y jugadores bugeados hasta
+           que el fetch resolvía) → gris sin afirmar estado ni número. */
+        ctx.runLater(() -> applyNeutral(session));
         ctx.exec(() -> pollCycle(session));
     }
 
@@ -332,6 +337,31 @@ final class StatusPoller {
         return sample.players() != null ? Math.max(0, Math.round(sample.players())) : 0;
     }
 
+    /** Estado neutro: gris, sin afirmar online/offline ni número; lo pisan
+        applyOnline/applyOffline cuando el primer poll resuelve. */
+    private void applyNeutral(StatusSession s) {
+        if (!isCurrent(s)) {
+            return;
+        }
+        if (serverStatusText != null) {
+            serverStatusText.getStyleClass().remove("offline");
+            if (!serverStatusText.getStyleClass().contains("neutral")) {
+                serverStatusText.getStyleClass().add("neutral");
+            }
+            serverStatusText.setText("—");
+        }
+        if (playerCountLabel != null) {
+            playerCountLabel.setText("—");
+        }
+        if (statusPlayerContainer != null) {
+            statusPlayerContainer.getStyleClass().remove("offline");
+            if (!statusPlayerContainer.getStyleClass().contains("neutral")) {
+                statusPlayerContainer.getStyleClass().add("neutral");
+            }
+        }
+        applyServerIcon(s, null);
+    }
+
     private void applyOnline(StatusSession s, Snapshot snapshot) {
         if (!isCurrent(s)) {
             return;
@@ -340,12 +370,14 @@ final class StatusPoller {
             // .server-status-text del original: text-transform uppercase
             serverStatusText.setText(("Online - " + snapshot.ping() + " ms").toUpperCase());
             serverStatusText.getStyleClass().remove("offline");
+            serverStatusText.getStyleClass().remove("neutral");
         }
         if (playerCountLabel != null) {
             playerCountLabel.setText(String.valueOf(snapshot.players()));
         }
         if (statusPlayerContainer != null) {
             statusPlayerContainer.getStyleClass().remove("offline");
+            statusPlayerContainer.getStyleClass().remove("neutral");
         }
         applyServerIcon(s, snapshot.icon() != null ? snapshot.icon() : s.resolvedExternalIcon);
     }
@@ -355,6 +387,7 @@ final class StatusPoller {
             return;
         }
         if (serverStatusText != null) {
+            serverStatusText.getStyleClass().remove("neutral");
             serverStatusText.getStyleClass().add("offline");
             serverStatusText.setText("Server - 0 ms".toUpperCase());
         }
@@ -362,6 +395,7 @@ final class StatusPoller {
             playerCountLabel.setText("0");
         }
         if (statusPlayerContainer != null) {
+            statusPlayerContainer.getStyleClass().remove("neutral");
             statusPlayerContainer.getStyleClass().add("offline");
         }
         applyServerIcon(s, null);

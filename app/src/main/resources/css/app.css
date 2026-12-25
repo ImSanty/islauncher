@@ -254,6 +254,13 @@ TextField:focused, PasswordField:focused {
     -fx-background-color: rgba(242, 85, 115, 0.15);
     -fx-border-color: rgba(242, 85, 115, 0.4);
 }
+/* Estado neutro del status (transición entre instancias): gris, sin afirmar
+   online/offline ni número, hasta que el primer poll resuelve. */
+.server-status-text.neutral { -fx-text-fill: -text-muted; }
+.status-player-count.neutral {
+    -fx-background-color: rgba(245, 245, 245, 0.08);
+    -fx-border-color: rgba(245, 245, 245, 0.18);
+}
 
 /* novedades (rediseño 2026-12-23): cards compactas con fecha-tile de acento
    verde + accordion (chevron colapsa el body); mismo lenguaje que los tiles
