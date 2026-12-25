@@ -24,6 +24,7 @@ import javafx.scene.control.MenuItem;
 import javafx.scene.control.ProgressBar;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.SeparatorMenuItem;
+import javafx.scene.control.Tooltip;
 import javafx.scene.image.ImageView;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.MouseButton;
@@ -1547,8 +1548,17 @@ public final class HomePanel implements Panel {
             if (row.self()) {
                 selfHead = head;
             }
-            Label name = new Label(row.name() != null && !row.name().isEmpty() ? row.name() : "Offline");
+            /* Nombre de cuenta: max 16 chars (Mojang) pero la columna de texto
+               del rail (320px) da ~140px y la fila propia lleva el chip TÚ →
+               se trunca a 12 chars con elipsis y el tooltip muestra el
+               nombre completo (sin perder info ni desbordar el badge). */
+            String rawName = row.name() != null && !row.name().isEmpty() ? row.name() : "Offline";
+            String displayName = rawName.length() > 12 ? rawName.substring(0, 11) + "…" : rawName;
+            Label name = new Label(displayName);
             name.getStyleClass().add("presence-name");
+            if (!displayName.equals(rawName)) {
+                Tooltip.install(name, new Tooltip(rawName));
+            }
             javafx.scene.Node nameNode = name;
             if (row.self()) {
                 /* chip "TÚ" junto al nombre: distingue la fila propia de los
