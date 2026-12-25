@@ -54,6 +54,8 @@ import dev.voxelite.launcher.core.launch.Launch;
 import dev.voxelite.launcher.core.launch.LaunchListener;
 import dev.voxelite.launcher.core.launch.LaunchOptions;
 import dev.voxelite.launcher.core.launch.MinecraftModels.DownloadFile;
+import dev.voxelite.launcher.core.presence.PresenceClient;
+import dev.voxelite.launcher.core.presence.PresenceEntry;
 import dev.voxelite.launcher.core.skin.SkinHead;
 import dev.voxelite.launcher.state.LauncherContext;
 import dev.voxelite.launcher.ui.AppShell;
@@ -105,11 +107,21 @@ public final class HomePanel implements Panel {
     private ProgressBar progressBar;
     private Label infoStartingText;
 
-    // --- presence board (tarjeta de usuarios conectados): filas renderizadas
-    // desde una lista (perfil propio + placeholders mientras el backend no
-    // comparta la presencia entre clientes).
+    // --- presence board (tarjeta de usuarios conectados): fila propia (local)
+    // + presencia remota del backend (PLAN-PRESENCE F3), filtrando el uuid propio.
     private VBox presenceRows;
     private Label presenceCount;
+    /** PLAN-PRESENCE F3: estado del board (hilo FX). La fila propia se recalcula
+        en cada refresh; las remotas llegan del poll y se filtran por uuid propio. */
+    private List<PresenceEntry> remotePlayers = List.of();
+    private Map<String, String> remoteHeads = Map.of();
+    private final Map<String, String[]> remoteHeadCache = new LinkedHashMap<>();
+    private String selfUuid;
+    private String selfName;
+    private String selfInstance;
+    private boolean selfPlaying;
+    private String selfHeadUri;
+    private boolean selfHasName;
 
     private Button settingsBtn;
 
@@ -604,6 +616,37 @@ public final class HomePanel implements Panel {
         shell.registerPlayerHead(playerHeadImage, playerHeadName);
         // el presence board se re-renderiza al cambiar la cuenta activa
         shell.setPresenceBoardRefresh(this::refreshPresenceAccount);
+        // PLAN-PRESENCE F3: la lista remota llega del poll (thread del cliente);
+        // los heads se decodifican acá (fuera del hilo FX) y se cachean por uuid
+        // (se re-decodifican solo si el base64 cambió).
+        ctx.presenceBoard.setPlayersConsumer(players -> {
+            Map<String, String> heads = new LinkedHashMap<>();
+            for (PresenceEntry p : players) {
+                String headBase64 = p.head();
+                if (headBase64 == null || headBase64.isEmpty()) {
+                    continue;
+                }
+                String[] cached = remoteHeadCache.get(p.uuid());
+                if (cached == null || !cached[0].equals(headBase64)) {
+                    String uri = null;
+                    try {
+                        uri = SkinHead.createHeadTexture(headBase64);
+                    } catch (Exception ignore) {
+                        // skin rota → head default
+                    }
+                    cached = new String[] { headBase64, uri };
+                    remoteHeadCache.put(p.uuid(), cached);
+                }
+                if (cached[1] != null) {
+                    heads.put(p.uuid(), cached[1]);
+                }
+            }
+            ctx.runLater(() -> {
+                remotePlayers = players;
+                remoteHeads = heads;
+                repaintPresenceBoard();
+            });
+        });
 
         // V3: attach corre en el hilo FX — un runLater acá solo encolaba otra
         // tarea del mismo hilo y readConfigClient() (decrypt del .vdb) seguía
@@ -1435,32 +1478,9 @@ public final class HomePanel implements Panel {
 
     // ------------------------------------------------------- presence board
 
-    /** Fila del presence board (perfil mostrado: propio o placeholder). */
-    private record PresenceRow(String name, String instance, boolean playing, boolean self) {
+    /** Fila del presence board (perfil mostrado: propio o remoto del backend). */
+    private record PresenceRow(String name, String instance, boolean playing, boolean self, String headUri) {
     }
-
-    /**
-     * Placeholders temporales para testear el scroll con muchos conectados
-     * (nombres inventados, heads default, estados mixtos). Se reemplazan por
-     * la presencia que el backend comparta entre clientes; en ese punto la
-     * fila propia se ignora y quedan solo los ajenos.
-     */
-    private static final List<PresenceRow> MOCK_PLAYERS = List.of(
-        new PresenceRow("Aurora", "Vanilla", true, false),
-        new PresenceRow("Kael", "Snapshot", false, false),
-        new PresenceRow("Vex", "Modpack", true, false),
-        new PresenceRow("Nova", "test", false, false),
-        new PresenceRow("Rune", "Vanilla", true, false),
-        new PresenceRow("Zephyr", "Modpack", false, false),
-        new PresenceRow("Brix", "Snapshot", true, false),
-        new PresenceRow("Cinder", "Vanilla", false, false),
-        new PresenceRow("Dusk", "Modpack", true, false),
-        new PresenceRow("Ember", "test", false, false),
-        new PresenceRow("Frost", "Vanilla", true, false),
-        new PresenceRow("Gale", "Snapshot", false, false),
-        new PresenceRow("Hollow", "Modpack", true, false),
-        new PresenceRow("Ivory", "Vanilla", false, false)
-    );
 
     /** Refresh del presence board usando currentSelected (transiciones de juego). */
     private void refreshPresenceBoard() {
@@ -1471,9 +1491,9 @@ public final class HomePanel implements Panel {
      * Render del presence board (parte local): mi propio perfil — cuenta activa
      * (nombre + skin head), instancia seleccionada y estado (jugando/idle).
      * Se dispara al cambiar cuenta (hook de AppShell), instancia o estado del
-     * juego; cuando el backend comparta la presencia entre clientes, esta fila
-     * pasa a ser la propia dentro de la lista (luego se ignora a sí mismo y se
-     * muestran solo los ajenos conectados).
+     * juego; además pushea la presencia al backend (PLAN-PRESENCE F2/F3) — la
+     * fila propia se muestra con chip TÚ y las remotas llegan del poll filtrando
+     * el uuid propio.
      *
      * `instanceOverride`: la instancia recién elegida — currentSelected aún no
      * se actualizó en el hilo FX y leerlo daría el valor viejo.
@@ -1531,12 +1551,30 @@ public final class HomePanel implements Panel {
             String finalName = name;
             String finalHeadUri = headUri;
             boolean hasName = name != null && !name.isEmpty();
-            List<PresenceRow> rows = new ArrayList<>();
-            rows.add(new PresenceRow(finalName, instance, playing, true));
-            rows.addAll(MOCK_PLAYERS);
-            List<PresenceRow> finalRows = rows;
-            ctx.runLater(() -> paintPresenceRows(finalRows, finalHeadUri, hasName));
+            String finalInstance = instance;
+            boolean finalPlaying = playing;
+            String finalUuid = uuid;
+            ctx.runLater(() -> {
+                selfUuid = finalUuid;
+                selfName = finalName;
+                selfInstance = finalInstance;
+                selfPlaying = finalPlaying;
+                selfHeadUri = finalHeadUri;
+                selfHasName = hasName;
+                repaintPresenceBoard();
+            });
         });
+    }
+
+    /** Combina la fila propia (local) + las remotas del poll (filtro uuid propio). */
+    private void repaintPresenceBoard() {
+        List<PresenceRow> rows = new ArrayList<>();
+        rows.add(new PresenceRow(selfName, selfInstance, selfPlaying, true, null));
+        for (PresenceEntry p : PresenceClient.others(remotePlayers, selfUuid)) {
+            rows.add(new PresenceRow(p.name(), p.instance(), "playing".equals(p.state()), false,
+                remoteHeads.get(p.uuid())));
+        }
+        paintPresenceRows(rows, selfHeadUri, selfHasName);
     }
 
     /** Pinta las filas del presence board (hilo FX): head, nombre, instancia, estado. */
@@ -1553,6 +1591,10 @@ public final class HomePanel implements Panel {
             clip.setArcWidth(10);
             clip.setArcHeight(10);
             head.setClip(clip);
+            if (!row.self() && row.headUri() != null) {
+                // presencia remota con skin: head del payload (cacheado fuera de FX)
+                head.setImage(ImageUtil.fromDataUri(row.headUri()));
+            }
             if (row.self()) {
                 selfHead = head;
             }
