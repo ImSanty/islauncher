@@ -1117,7 +1117,10 @@ public final class HomePanel implements Panel {
             sel.getStyleClass().add("on");
         }
         StackPane.setAlignment(sel, Pos.TOP_RIGHT);
-        StackPane.setMargin(sel, new Insets(8));
+        /* Margen negativo: el badge vive en la esquina del padding de la
+           tarjeta, fuera del icono (antes con margin 8 se superponía al
+           icono; ahora casi del todo, sin salirse del borde redondeado). */
+        StackPane.setMargin(sel, new Insets(-6));
 
         // con el juego corriendo el chip de play se vuelve stop rojo (cuadrado)
         // y cierra la instancia, igual que el CTA del play panel; SOLO en el tile
@@ -1150,7 +1153,9 @@ public final class HomePanel implements Panel {
         }
         chip.getStyleClass().add("tile-play");
         StackPane.setAlignment(chip, Pos.BOTTOM_RIGHT);
-        StackPane.setMargin(chip, new Insets(8));
+        /* Idem sel: el chip de play queda en la esquina del padding, con solo
+           un beso al icono (margin 8 lo superponía ~20px). */
+        StackPane.setMargin(chip, new Insets(-8));
         chip.setOnMouseClicked(e -> {
             if (e.getButton() != MouseButton.PRIMARY) {
                 return; /* derecho cae en el context menu del tile */
