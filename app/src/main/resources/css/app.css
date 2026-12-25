@@ -1424,3 +1424,13 @@ TextField:focused, PasswordField:focused {
     -fx-border-color: rgba(13, 209, 102, 0.35);
     -fx-text-fill: #0dd166;
 }
+/* scroll de la card: fondo transparente + scrollbar pill (lenguaje
+   console-scroll del original). */
+.presence-scroll { -fx-background-color: transparent; -fx-background: transparent; }
+.presence-scroll > .viewport { -fx-background-color: transparent; }
+.presence-scroll .scroll-bar:vertical { -fx-pref-width: 10; }
+.presence-scroll .scroll-bar:vertical .thumb {
+    -fx-background-color: rgba(255, 255, 255, 0.28);
+    -fx-background-radius: 999;
+}
+.presence-scroll .scroll-bar:vertical .track { -fx-background-color: transparent; }

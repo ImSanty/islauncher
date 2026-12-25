@@ -32,6 +32,10 @@ logs/
 # Screenshots del orquestador E2E (tools/e2e.sh → tools/shotwin.ps1)
 e2e-shots/
 
+# Artefactos temporales de desarrollo (shots/scripts/logs de verificacion;
+# politica 2026-12-25: todo artefacto temporal vive dentro del proyecto, ignorado)
+dev-tmp/
+
 # Docs de desarrollo (locales, fuera del repo publico)
 PLAN.md
 PLAN-OPTIMIZACION.md

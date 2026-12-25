@@ -104,15 +104,11 @@ public final class HomePanel implements Panel {
     private ProgressBar progressBar;
     private Label infoStartingText;
 
-    // --- presence board (tarjeta de usuarios conectados, parte local): el
-    // perfil propio debajo del status del server; cuando el backend comparta
-    // la presencia entre clientes, las filas ajenas se apilan en presenceRows.
+    // --- presence board (tarjeta de usuarios conectados): filas renderizadas
+    // desde una lista (perfil propio + placeholders mientras el backend no
+    // comparta la presencia entre clientes).
     private VBox presenceRows;
     private Label presenceCount;
-    private ImageView presenceHeadImage;
-    private Label presenceName;
-    private Label presenceInstance;
-    private Label presenceStatus;
 
     private Button settingsBtn;
 
@@ -490,35 +486,20 @@ public final class HomePanel implements Panel {
         HBox presenceHeader = new HBox(8, presenceTitle, presenceCount);
         presenceHeader.setAlignment(Pos.CENTER_LEFT);
 
-        presenceHeadImage = new ImageView(ImageUtil.defaultHead());
-        presenceHeadImage.setFitWidth(40);
-        presenceHeadImage.setFitHeight(40);
-        presenceHeadImage.getStyleClass().add("presence-head");
-        Rectangle headClip = new Rectangle(40, 40);
-        headClip.setArcWidth(10);
-        headClip.setArcHeight(10);
-        presenceHeadImage.setClip(headClip);
-        presenceName = new Label("Offline");
-        presenceName.getStyleClass().add("presence-name");
-        presenceInstance = new Label("—");
-        presenceInstance.getStyleClass().add("presence-sub");
-        presenceInstance.setMaxWidth(Double.MAX_VALUE);
-        presenceInstance.setWrapText(true);
-        VBox presenceText = new VBox(1, presenceName, presenceInstance);
-        HBox.setHgrow(presenceText, Priority.ALWAYS);
-        presenceStatus = new Label("EN ESPERA");
-        presenceStatus.getStyleClass().add("badge");
-        HBox presenceRow = new HBox(12, presenceHeadImage, presenceText, presenceStatus);
-        presenceRow.getStyleClass().add("presence-row");
-        presenceRow.setAlignment(Pos.CENTER_LEFT);
-        presenceRows = new VBox(8, presenceRow);
-        presenceRows.getStyleClass().add("presence-card");
-        presenceRows.setMaxWidth(Double.MAX_VALUE);
+        presenceRows = new VBox(8);
+        ScrollPane presenceScroll = new ScrollPane(presenceRows);
+        presenceScroll.setFitToWidth(true);
+        presenceScroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        presenceScroll.setMaxHeight(240); /* ~4 filas visibles; el resto scrollea */
+        presenceScroll.getStyleClass().add("presence-scroll");
+        VBox presenceCard = new VBox(presenceScroll);
+        presenceCard.getStyleClass().add("presence-card");
+        presenceCard.setMaxWidth(Double.MAX_VALUE);
 
         // ---- play panel (right): selección + CTA + status + presence board
         // (rework v3: las opciones de management viven en el click de la instancia) ----
         VBox playPanel = new VBox(12, playSelected, playButton, instanceSelectLabel, statusServer,
-            presenceHeader, presenceRows);
+            presenceHeader, presenceCard);
         playPanel.getStyleClass().add("play-panel");
         playPanel.setAlignment(Pos.TOP_LEFT);
 
@@ -1449,6 +1430,33 @@ public final class HomePanel implements Panel {
 
     // ------------------------------------------------------- presence board
 
+    /** Fila del presence board (perfil mostrado: propio o placeholder). */
+    private record PresenceRow(String name, String instance, boolean playing, boolean self) {
+    }
+
+    /**
+     * Placeholders temporales para testear el scroll con muchos conectados
+     * (nombres inventados, heads default, estados mixtos). Se reemplazan por
+     * la presencia que el backend comparta entre clientes; en ese punto la
+     * fila propia se ignora y quedan solo los ajenos.
+     */
+    private static final List<PresenceRow> MOCK_PLAYERS = List.of(
+        new PresenceRow("Aurora", "Vanilla", true, false),
+        new PresenceRow("Kael", "Snapshot", false, false),
+        new PresenceRow("Vex", "Modpack", true, false),
+        new PresenceRow("Nova", "test", false, false),
+        new PresenceRow("Rune", "Vanilla", true, false),
+        new PresenceRow("Zephyr", "Modpack", false, false),
+        new PresenceRow("Brix", "Snapshot", true, false),
+        new PresenceRow("Cinder", "Vanilla", false, false),
+        new PresenceRow("Dusk", "Modpack", true, false),
+        new PresenceRow("Ember", "test", false, false),
+        new PresenceRow("Frost", "Vanilla", true, false),
+        new PresenceRow("Gale", "Snapshot", false, false),
+        new PresenceRow("Hollow", "Modpack", true, false),
+        new PresenceRow("Ivory", "Vanilla", false, false)
+    );
+
     /** Refresh del presence board usando currentSelected (transiciones de juego). */
     private void refreshPresenceBoard() {
         refreshPresenceBoard(null);
@@ -1494,35 +1502,60 @@ public final class HomePanel implements Panel {
             boolean playing = gameRunning;
             String finalName = name;
             String finalHeadUri = headUri;
-            ctx.runLater(() -> paintPresenceRow(finalName, finalHeadUri, instance, playing));
+            boolean hasName = name != null && !name.isEmpty();
+            List<PresenceRow> rows = new ArrayList<>();
+            rows.add(new PresenceRow(finalName, instance, playing, true));
+            rows.addAll(MOCK_PLAYERS);
+            List<PresenceRow> finalRows = rows;
+            ctx.runLater(() -> paintPresenceRows(finalRows, finalHeadUri, hasName));
         });
     }
 
-    /** Pinta la fila del presence board (hilo FX): head, nombre, instancia, estado. */
-    private void paintPresenceRow(String name, String headUri, String instance, boolean playing) {
-        boolean hasName = name != null && !name.isEmpty();
-        presenceName.setText(hasName ? name : "Offline");
-        presenceInstance.setText(instance != null && !instance.isEmpty() ? instance : "—");
-        presenceStatus.getStyleClass().remove("playing");
-        presenceStatus.setText(playing ? "JUGANDO" : "EN ESPERA");
-        if (playing) {
-            presenceStatus.getStyleClass().add("playing");
+    /** Pinta las filas del presence board (hilo FX): head, nombre, instancia, estado. */
+    private void paintPresenceRows(List<PresenceRow> rows, String selfHeadUri, boolean hasName) {
+        presenceCount.setText(String.valueOf(rows.size()));
+        presenceRows.getChildren().clear();
+        ImageView selfHead = null;
+        for (PresenceRow row : rows) {
+            ImageView head = new ImageView(ImageUtil.defaultHead());
+            head.setFitWidth(40);
+            head.setFitHeight(40);
+            head.getStyleClass().add("presence-head");
+            Rectangle clip = new Rectangle(40, 40);
+            clip.setArcWidth(10);
+            clip.setArcHeight(10);
+            head.setClip(clip);
+            if (row.self()) {
+                selfHead = head;
+            }
+            Label name = new Label(row.name() != null && !row.name().isEmpty() ? row.name() : "Offline");
+            name.getStyleClass().add("presence-name");
+            Label instance = new Label(row.instance() != null && !row.instance().isEmpty() ? row.instance() : "—");
+            instance.getStyleClass().add("presence-sub");
+            instance.setMaxWidth(Double.MAX_VALUE);
+            instance.setWrapText(true);
+            VBox text = new VBox(1, name, instance);
+            HBox.setHgrow(text, Priority.ALWAYS);
+            Label status = new Label(row.playing() ? "JUGANDO" : "EN ESPERA");
+            status.getStyleClass().add("badge");
+            if (row.playing()) {
+                status.getStyleClass().add("playing");
+            }
+            HBox line = new HBox(12, head, text, status);
+            line.getStyleClass().add("presence-row");
+            line.setAlignment(Pos.CENTER_LEFT);
+            presenceRows.getChildren().add(line);
         }
-        if (headUri != null) {
-            presenceHeadImage.setEffect(null);
-            presenceHeadImage.setImage(ImageUtil.fromDataUri(headUri));
-        } else if (hasName) {
-            /* cuenta offline sin skin: steve default a color (como el bubble
-               del toolbar al seleccionar una cuenta Mojang). */
-            presenceHeadImage.setEffect(null);
-            presenceHeadImage.setImage(ImageUtil.defaultHead());
-        } else {
-            /* sin cuenta activa: steve desaturado (mismo lenguaje que el
-               bubble offline del toolbar). */
-            ColorAdjust gray = new ColorAdjust();
-            gray.setSaturation(-1);
-            presenceHeadImage.setEffect(gray);
-            presenceHeadImage.setImage(ImageUtil.defaultHead());
+        if (selfHead != null) {
+            if (selfHeadUri != null) {
+                selfHead.setImage(ImageUtil.fromDataUri(selfHeadUri));
+            } else if (!hasName) {
+                /* sin cuenta activa: steve desaturado (mismo lenguaje que el
+                   bubble offline del toolbar); cuenta sin skin queda a color. */
+                ColorAdjust gray = new ColorAdjust();
+                gray.setSaturation(-1);
+                selfHead.setEffect(gray);
+            }
         }
     }
 
