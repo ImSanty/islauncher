@@ -32,11 +32,14 @@ public final class PresenceClient {
     private static final Gson GSON = new Gson();
     private static final Duration PUSH_TIMEOUT = Duration.ofSeconds(10);
     private static final Duration EXIT_TIMEOUT = Duration.ofSeconds(2);
-    private static final long DEFAULT_PERIOD_MS = 30000;
+    /** Poll responsivo: los cambios de estado se ven en los demás clientes en ≤5s. */
+    private static final long DEFAULT_POLL_MS = 5000;
+    private static final long DEFAULT_HEARTBEAT_MS = 30000;
 
     private final String base;
     private final Consumer<String> onError;
-    private final long periodMs;
+    private final long heartbeatMs;
+    private final long pollMs;
 
     private ScheduledExecutorService scheduler;
     private ScheduledFuture<?> heartbeat;
@@ -48,14 +51,20 @@ public final class PresenceClient {
     private Consumer<List<PresenceEntry>> playersConsumer;
 
     public PresenceClient(String base, Consumer<String> onError) {
-        this(base, onError, DEFAULT_PERIOD_MS);
+        this(base, onError, DEFAULT_HEARTBEAT_MS, DEFAULT_POLL_MS);
     }
 
-    /** Período inyectable (tests): heartbeat + poll corren cada {@code periodMs}. */
+    /** Períodos inyectables (tests): heartbeat + poll corren cada {@code periodMs}. */
     public PresenceClient(String base, Consumer<String> onError, long periodMs) {
+        this(base, onError, periodMs, periodMs);
+    }
+
+    /** Períodos separados (producción): heartbeat 30s, poll 5s. */
+    public PresenceClient(String base, Consumer<String> onError, long heartbeatMs, long pollMs) {
         this.base = base.replaceAll("/+$", "");
         this.onError = onError;
-        this.periodMs = periodMs;
+        this.heartbeatMs = heartbeatMs;
+        this.pollMs = pollMs;
     }
 
     public void setPlayersConsumer(Consumer<List<PresenceEntry>> consumer) {
@@ -72,8 +81,8 @@ public final class PresenceClient {
             t.setDaemon(true);
             return t;
         });
-        heartbeat = scheduler.scheduleAtFixedRate(this::pushHeartbeat, periodMs, periodMs, TimeUnit.MILLISECONDS);
-        poll = scheduler.scheduleAtFixedRate(this::pollPlayers, periodMs, periodMs, TimeUnit.MILLISECONDS);
+        heartbeat = scheduler.scheduleAtFixedRate(this::pushHeartbeat, heartbeatMs, heartbeatMs, TimeUnit.MILLISECONDS);
+        poll = scheduler.scheduleAtFixedRate(this::pollPlayers, pollMs, pollMs, TimeUnit.MILLISECONDS);
         Runtime.getRuntime().addShutdownHook(new Thread(this::stop, "presence-shutdown"));
     }
 
@@ -96,7 +105,11 @@ public final class PresenceClient {
             payload.addProperty("head", headBase64);
         }
         lastPayload = payload;
-        tryPush(payload);
+        // Cada acción que cambia estado fuerza el refresco del listado propio
+        // (no esperar el próximo poll): la lista se actualiza al instante.
+        if (tryPush(payload)) {
+            pollPlayers();
+        }
     }
 
     /** Borra mi presencia del servidor (logout/offline/salida) y corta el heartbeat. */
@@ -152,15 +165,19 @@ public final class PresenceClient {
         }
     }
 
-    private void tryPush(JsonObject payload) {
+    /** true si el PUT salió 200 (submit lo usa para forzar el poll inmediato). */
+    private boolean tryPush(JsonObject payload) {
         try {
             HttpResponse<String> r = Http.sendJson("PUT", base + "/launcher/presence",
                     GSON.toJson(payload), null, PUSH_TIMEOUT);
             if (r.statusCode() != 200) {
                 onError.accept("presence push HTTP " + r.statusCode());
+                return false;
             }
+            return true;
         } catch (Exception e) {
             onError.accept("presence push: " + e.getMessage());
+            return false;
         }
     }
 

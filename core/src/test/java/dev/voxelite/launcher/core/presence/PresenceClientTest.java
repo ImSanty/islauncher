@@ -87,9 +87,11 @@ class PresenceClientTest {
 
         client.submit("0123456789abcdef0123456789abcdef", "Steve", "headB64", "Vanilla", true);
 
-        assertEquals(1, requests.size());
+        // El PUT y el GET forzado inmediato (refresh del listado tras el cambio).
+        assertEquals(2, requests.size());
         String request = requests.get(0);
         assertTrue(request.startsWith("PUT /v1/launcher/presence"), request);
+        assertTrue(requests.get(1).startsWith("GET /v1/launcher/presence"));
         assertTrue(request.contains("\"uuid\":\"0123456789abcdef0123456789abcdef\""));
         assertTrue(request.contains("\"name\":\"Steve\""));
         assertTrue(request.contains("\"state\":\"playing\""));
