@@ -22,6 +22,7 @@ import dev.voxelite.launcher.core.config.RemoteConfig;
 import dev.voxelite.launcher.core.db.VdbDatabase;
 import dev.voxelite.launcher.core.instance.InstanceStore;
 import dev.voxelite.launcher.core.log.Logger;
+import dev.voxelite.launcher.core.presence.PresenceClient;
 import dev.voxelite.launcher.rpc.Presence;
 import dev.voxelite.launcher.ui.AppShell;
 import dev.voxelite.launcher.ui.ConsoleUi;
@@ -45,6 +46,8 @@ public final class LauncherContext {
 
     public LauncherConfig config;
     public Presence presence;
+    /** Presencia entre clientes (PLAN-PRESENCE): push/poll contra el backend. */
+    public final PresenceClient presenceBoard;
     public SplashWindow splash;
     public AppShell shell;
     public ConsoleWindow consoleWindow;
@@ -80,6 +83,11 @@ public final class LauncherContext {
         // "Minecraft") y el nivel se mapea a los checkboxes de la consola.
         Logger.addSink((level, name, ansi, message) ->
             consoleUi.log(message, consoleLevel(level), name));
+
+        // PLAN-PRESENCE F2: cliente de presencia entre clientes (push/poll
+        // contra el backend). Los timers NO arrancan acá — los arranca
+        // LauncherApp.start() (una vez por JVM).
+        presenceBoard = new PresenceClient(RemoteConfig.DEFAULT_BASE, launcherLog::warn);
     }
 
     /** Logger.Level → nivel de la consola de juego (checkboxes de ConsoleWindow). */

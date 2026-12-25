@@ -1,9 +1,11 @@
 package dev.voxelite.launcher.core.net;
 
+import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 
 /**
@@ -69,6 +71,34 @@ public final class Http {
             statusText = e.getMessage();
         }
         throw new HttpException(statusText);
+    }
+
+    /**
+     * Envía JSON con el method dado (POST/PUT/DELETE) y devuelve la respuesta
+     * COMPLETA (cualquier status, incluido 304 con headers). Solo lanza
+     * HttpException en errores de IO/interrupción. `jsonBody` null → sin body;
+     * `ifNoneMatch` null → sin header (PLAN-PRESENCE F2).
+     */
+    public static HttpResponse<String> sendJson(String method, String url, String jsonBody,
+            String ifNoneMatch, Duration timeout) {
+        HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create(url)).timeout(timeout);
+        if (jsonBody != null) {
+            builder.header("Content-Type", "application/json; charset=utf-8");
+            builder.method(method, HttpRequest.BodyPublishers.ofString(jsonBody, StandardCharsets.UTF_8));
+        } else {
+            builder.method(method, HttpRequest.BodyPublishers.noBody());
+        }
+        if (ifNoneMatch != null) {
+            builder.header("If-None-Match", ifNoneMatch);
+        }
+        try {
+            return CLIENT.send(builder.build(), HttpResponse.BodyHandlers.ofString());
+        } catch (IOException e) {
+            throw new HttpException(e.getMessage());
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new HttpException("interrupted");
+        }
     }
 
     /** Status no-200 o fallo de conexión; el mensaje literal del original se arma en RemoteConfig. */

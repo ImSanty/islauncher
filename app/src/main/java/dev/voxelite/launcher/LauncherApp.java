@@ -47,6 +47,9 @@ public class LauncherApp extends Application {
 
         LauncherContext ctx = new LauncherContext();
         ctx.presence = new Presence();
+        // PLAN-PRESENCE F2: arranca heartbeat + poll de presencia entre clientes
+        // (timers daemon; el DELETE de salida corre en el shutdown hook).
+        ctx.presenceBoard.start();
 
         // T7.3: equivalente del `uncaughtException` del original. Los workers ya
         // los cubre el catch de LauncherContext.exec (log+popup); faltaban los

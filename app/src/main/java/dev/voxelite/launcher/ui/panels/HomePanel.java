@@ -1520,6 +1520,14 @@ public final class HomePanel implements Panel {
             }
             String instance = instanceOverride != null ? instanceOverride : currentSelected;
             boolean playing = gameRunning;
+            // PLAN-PRESENCE F2: push de mi presencia al backend (PUT síncrono
+            // en el worker); sin cuenta activa se borra la entrada (clear).
+            String uuid = account != null ? str(account, "uuid") : null;
+            if (uuid != null && !uuid.isEmpty() && name != null && !name.isEmpty()) {
+                ctx.presenceBoard.submit(uuid, name, base64, instance, playing);
+            } else {
+                ctx.presenceBoard.clear();
+            }
             String finalName = name;
             String finalHeadUri = headUri;
             boolean hasName = name != null && !name.isEmpty();
