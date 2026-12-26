@@ -51,6 +51,7 @@ public final class ImageUtil {
     private static Image defaultIcon;
     private static Image defaultVanilla;
     private static Image defaultSnapshot;
+    private static Image defaultCustom;
 
     public static Image defaultHead() {
         Image img = defaultHead;
@@ -105,6 +106,21 @@ public final class ImageUtil {
                 if (img == null) {
                     img = resource("/images/default/snapshot.png");
                     defaultSnapshot = img;
+                }
+            }
+        }
+        return img;
+    }
+
+    /** Default de las instancias custom (locales): block custom.png. */
+    public static Image defaultCustom() {
+        Image img = defaultCustom;
+        if (img == null) {
+            synchronized (ImageUtil.class) {
+                img = defaultCustom;
+                if (img == null) {
+                    img = resource("/images/default/custom.png");
+                    defaultCustom = img;
                 }
             }
         }

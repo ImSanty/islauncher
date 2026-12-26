@@ -1568,6 +1568,11 @@ public final class HomePanel implements Panel {
      * mesa de trabajo (snapshot); el resto queda con el icono del launcher.
      */
     private static javafx.scene.image.Image defaultIconFor(InstanceEntry instance) {
+        /* las instancias custom (locales) llevan custom.png como default
+           (pedido 2026-12-26); el resto sigue por version (grass/mesa). */
+        if (instance.isLocal()) {
+            return ImageUtil.defaultCustom();
+        }
         String version = instance.loadder() != null ? instance.loadder().minecraftVersion() : null;
         if ("latest_release".equals(version)) {
             return ImageUtil.defaultVanilla();
