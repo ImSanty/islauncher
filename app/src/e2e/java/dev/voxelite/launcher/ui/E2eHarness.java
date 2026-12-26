@@ -6,6 +6,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.List;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 
@@ -59,6 +60,8 @@ public final class E2eHarness {
                 e2eShots();
             } else if ("dlshot".equals(mode)) {
                 e2eDlShot();
+            } else if ("statusshot".equals(mode)) {
+                e2eStatusShot();
             } else if ("run2".equals(mode)) {
                 e2eRun2();
             } else {
@@ -217,6 +220,31 @@ public final class E2eHarness {
         shotWin("VoxeliteLauncher", "dl-playing.png");
 
         e2eMarker("dlshot-done");
+    }
+
+    /**
+     * Estabilidad del status (feedback 2026-12-25): selecciona la instancia con
+     * server online (Vanilla → Hypixel) y captura dos shots separados para
+     * comparar ping/icono entre ciclos (el flash de fuente única y el icono
+     * stale eran los bugs reportados).
+     */
+    private void e2eStatusShot() throws Exception {
+        if (!waitFor(() -> ui(() -> panelVisible("home")), 60000)) {
+            e2eMarker("FAIL home-visible");
+            return;
+        }
+        Thread.sleep(1200); /* fades de splash terminados */
+        List<Node> tiles = ui(() -> shell.homePanel.instanceTiles());
+        if (tiles.size() < 2) {
+            e2eMarker("FAIL tiles " + tiles.size());
+            return;
+        }
+        clickFX(tiles.get(1)); /* segunda tile: instancia con server online */
+        Thread.sleep(5000); /* el primer poll resuelve antes del shot A */
+        shotWin("VoxeliteLauncher", "st-a.png");
+        Thread.sleep(6000); /* dos ciclos más entre A y B */
+        shotWin("VoxeliteLauncher", "st-b.png");
+        e2eMarker("statusshot-done");
     }
 
     private void e2eMarker(String msg) {

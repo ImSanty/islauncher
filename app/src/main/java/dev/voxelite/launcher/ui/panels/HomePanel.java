@@ -17,6 +17,7 @@ import com.google.gson.stream.JsonWriter;
 
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
+import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.ContextMenu;
 import javafx.scene.control.Label;
@@ -281,6 +282,21 @@ public final class HomePanel implements Panel {
 
     public Button dlBtn() {
         return dlBtn;
+    }
+
+    /** Tiles de instancia en orden (seam del harness E2E: click por nodo). */
+    public List<Node> instanceTiles() {
+        List<Node> tiles = new ArrayList<>();
+        for (Node box : instancesList.getChildren()) {
+            if (box instanceof VBox vbox) {
+                for (Node child : vbox.getChildren()) {
+                    if (child instanceof FlowPane flow) {
+                        tiles.addAll(flow.getChildren());
+                    }
+                }
+            }
+        }
+        return tiles;
     }
 
     /** Seam del harness E2E: pill del strip abre el dialog para el shot. */

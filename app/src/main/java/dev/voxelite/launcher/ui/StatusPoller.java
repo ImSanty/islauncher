@@ -60,6 +60,13 @@ final class StatusPoller {
         String normalized;
         int failures;
         Snapshot lastGood;
+        /** Ping crudo (sin *0.35) del ciclo previo: choosePing compara contra
+            este, no contra el snapshot escalado (el delta quedaba sin sentido
+            y el ping flasheaba entre fuentes). */
+        Integer lastRawPing;
+        /** Ciclos consecutivos con una sola fuente; al 3+ se adopta igual
+            (un ciclo single-source transitorio no flasha el display). */
+        int singleSourceStreak;
         String resolvedExternalIcon;
         boolean isFirstPoll = true;
         String lastAppliedIcon;
@@ -239,8 +246,14 @@ final class StatusPoller {
             || (currentLocalPlayers != null && currentLocalPlayers > 0)
             || (s.external != null && s.external.players() != null && s.external.players() > 0);
 
-        if (hasEvidenceOfLife) {
+        /* El ciclo externo-only del arranque (antes del primer sample local)
+           no tiene fuente de ping: pintar "ONLINE - 0 ms" era un flash falso →
+           se espera la primera fuente real (neutro hasta entonces). */
+        boolean noPingData = (currentLocalPing == null || currentLocalPing < 0)
+            && (externalPing == null || externalPing < 0);
+        if (hasEvidenceOfLife && !(noPingData && s.lastRawPing == null)) {
             s.failures = 0;
+            s.lastRawPing = finalPing; /* crudo del ciclo aplicado (choosePing lo compara) */
             Snapshot snapshot = new Snapshot((int) Math.max(0, Math.round(finalPing * 0.35)),
                 finalPlayers, s.resolvedExternalIcon);
             s.lastGood = snapshot;
@@ -253,7 +266,9 @@ final class StatusPoller {
 
 
     private int choosePing(StatusSession s, Integer localPing, Integer externalPing) {
-        Integer previous = s.lastGood != null ? s.lastGood.ping() : null;
+        /* previous crudo del ciclo previo (no el snapshot *0.35): el delta de
+           fuentes comparaba escalado contra crudo y elegía mal → flash. */
+        Integer previous = s.lastRawPing;
         List<String> sources = new ArrayList<>();
         List<Integer> values = new ArrayList<>();
         if (localPing != null && localPing >= 0) {
@@ -268,8 +283,16 @@ final class StatusPoller {
             return previous != null ? previous : 0;
         }
         if (sources.size() == 1) {
+            /* Un ciclo con una sola fuente (un API falló) no debe flashear el
+               display contra el valor estable de dos fuentes; se sostiene el
+               previo hasta 3 ciclos single-source, luego se adopta. */
+            s.singleSourceStreak++;
+            if (previous != null && s.singleSourceStreak <= 3) {
+                return previous;
+            }
             return Math.max(0, Math.round(values.get(0)));
         }
+        s.singleSourceStreak = 0;
         if (previous != null) {
             int bestIdx = 0;
             double bestDelta = Integer.MAX_VALUE;
@@ -410,11 +433,23 @@ final class StatusPoller {
             return;
         }
         s.lastAppliedIcon = next;
+        int token = s.token;
         ctx.runLater(() -> {
-            if (src == null) {
-                serverStatusIcon.setImage(ImageUtil.defaultIcon());
-            } else {
-                serverStatusIcon.setImage(ImageUtil.fromDataUri(src));
+            /* la sesión vieja no pisca el icono de la actual (cambio rápido de
+               instancia dejaba el icono anterior por momentos) */
+            if (token != statusToken.get()) {
+                return;
+            }
+            try {
+                if (src == null) {
+                    serverStatusIcon.setImage(ImageUtil.defaultIcon());
+                } else {
+                    serverStatusIcon.setImage(ImageUtil.fromDataUri(src));
+                }
+            } catch (Exception e) {
+                /* data URI corrupto: mantener el icono actual en vez de dejar
+                   el ImageView vacío */
+                ctx.launcherLog.warn("icono server: decode falló (" + e.getMessage() + ")");
             }
         });
     }
