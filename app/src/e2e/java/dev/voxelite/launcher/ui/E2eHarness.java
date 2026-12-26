@@ -17,6 +17,7 @@ import javafx.geometry.Bounds;
 import javafx.geometry.Point3D;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
+import javafx.scene.control.MenuItem;
 import javafx.scene.control.TextField;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.input.MouseButton;
@@ -68,6 +69,8 @@ public final class E2eHarness {
                 e2eImportShot();
             } else if ("importlogshot".equals(mode)) {
                 e2eImportLogShot();
+            } else if ("deletetwo".equals(mode)) {
+                e2eDeleteTwo();
             } else if ("run2".equals(mode)) {
                 e2eRun2();
             } else {
@@ -348,6 +351,37 @@ public final class E2eHarness {
         Thread.sleep(400);
         shotWin("VoxeliteLauncher", "dl-import-done.png");
         e2eMarker("importlogshot-done");
+    }
+
+    /**
+     * Confirm dos-clicks de Eliminar (feedback 2026-12-26): el primer click
+     * arma el estado (item → "Confirmar eliminación" + menu re-mostrado). El
+     * marker verifica el estado; el segundo click NO se dispara (borraría
+     * datos reales del instance store).
+     */
+    private void e2eDeleteTwo() throws Exception {
+        if (!waitFor(() -> ui(() -> panelVisible("home")), 60000)) {
+            e2eMarker("FAIL home-visible");
+            return;
+        }
+        Thread.sleep(1200);
+        String name = ui(() -> shell.homePanel.firstLocalInstanceName());
+        if (name == null) {
+            e2eMarker("FAIL no-local-instance");
+            return;
+        }
+        ui(() -> {
+            MenuItem item = shell.homePanel.deleteItem(name);
+            if (item != null && item.getOnAction() != null) {
+                item.getOnAction().handle(new ActionEvent(item, item));
+            }
+        });
+        Thread.sleep(500);
+        e2eMarker("delete-arm name=" + name + " text=" + ui(() -> {
+            MenuItem item = shell.homePanel.deleteItem(name);
+            return item == null ? "null" : item.getText();
+        }));
+        e2eMarker("deletetwo-done");
     }
 
     private void e2eMarker(String msg) {

@@ -5,6 +5,7 @@ import java.time.OffsetDateTime;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -165,8 +166,16 @@ public final class HomePanel implements Panel {
     private List<HBox> importCards = List.of();
     /** Nombre de la instancia seleccionada (lo usan el rail y el launch). */
     private volatile String currentSelected;
-    /** Confirmacion de acciones destructivas (OK reutilizado como confirmar). */
-    private Popup confirmPopup;
+    /* Confirmacion de borrado en dos clicks sobre el mismo item del menu
+       (feedback 2026-12-26); el arm expira para no colgar un estado viejo. */
+    private volatile String pendingDelete;
+    private volatile long pendingDeleteAt;
+    /** coords del ultimo context menu (el re-show del arm las reutiliza). */
+    private volatile double menuX;
+    private volatile double menuY;
+    private final Map<String, Region> tileByName = new HashMap<>();
+    private final Map<String, ContextMenu> menuByName = new HashMap<>();
+    private final Map<String, MenuItem> deleteItemByName = new HashMap<>();
     /** Pack preparado esperando que la UI complete version/loader (4.3). */
     private ModpackImport.Prepared pendingImport;
 
@@ -366,6 +375,21 @@ public final class HomePanel implements Panel {
     /** Seam del harness E2E: cards del picker (hover FX-level por nodo). */
     public List<HBox> importCards() {
         return importCards;
+    }
+
+    /** Seam del harness E2E: item de borrar por nombre (confirm dos-clicks). */
+    public MenuItem deleteItem(String name) {
+        return deleteItemByName.get(name);
+    }
+
+    /** Seam del harness E2E: primera instancia local de la lista unificada. */
+    public String firstLocalInstanceName() {
+        for (InstanceEntry instance : instancesCached()) {
+            if (instance.isLocal() && instance.name() != null) {
+                return instance.name();
+            }
+        }
+        return null;
     }
 
     /** Seam del harness E2E: pill del strip abre el dialog para el shot. */
@@ -834,7 +858,18 @@ public final class HomePanel implements Panel {
                 renderInstanceView();
                 e.consume();
             } else if (e.getCode() == KeyCode.DELETE && currentSelected != null) {
-                confirmDelete(currentSelected);
+                /* mismo dos-clicks del item del menu: el primer DELETE arma y
+                   re-muestra el menu de la tile con "Confirmar eliminación". */
+                if (armedFor(currentSelected)) {
+                    pendingDelete = null;
+                    deleteInstance(currentSelected);
+                } else {
+                    Region tile = tileByName.get(currentSelected);
+                    ContextMenu menu = menuByName.get(currentSelected);
+                    if (tile != null && menu != null) {
+                        armDelete(currentSelected, tile, menu);
+                    }
+                }
                 e.consume();
             }
         });
@@ -1391,9 +1426,11 @@ public final class HomePanel implements Panel {
             menu.getItems().add(menuItem("Duplicar", "copy", () -> duplicateInstance(instance.name())));
             menu.getItems().add(menuItem("Exportar", "archive", () -> exportInstance(instance.name())));
             menu.getItems().add(new SeparatorMenuItem());
-            menu.getItems().add(menuItem("Eliminar", "trash", () -> confirmDelete(instance.name())));
+            menu.getItems().add(deleteMenuItem(instance.name(), tile, menu));
         }
         tile.setOnContextMenuRequested(e -> {
+            menuX = e.getScreenX();
+            menuY = e.getScreenY();
             menu.show(tile, e.getScreenX(), e.getScreenY());
             e.consume();
         });
@@ -1577,23 +1614,45 @@ public final class HomePanel implements Panel {
         });
     }
 
-    /* Popups en ventana propia: lazy porque build() corre antes de attach(ctx). */
-    private Popup confirmPopup() {
-        if (confirmPopup == null) {
-            confirmPopup = Popup.create(ctx);
-        }
-        return confirmPopup;
+    /**
+     * Confirmacion de borrado en dos clicks sobre el mismo item del menu
+     * (feedback 2026-12-26): el primer click arma el estado — el item pasa a
+     * "Confirmar eliminación" y el menu se re-muestra — y el segundo borra.
+     * El popup con OK anterior era ruido (se re-mostraba fuera de contexto);
+     * el arm expira a los 5 s para no dejar un estado colgado.
+     */
+    private MenuItem deleteMenuItem(String name, Region tile, ContextMenu menu) {
+        MenuItem item = new MenuItem("Eliminar", iconView("trash", 15));
+        item.setOnAction(e -> {
+            if (armedFor(name)) {
+                pendingDelete = null;
+                deleteInstance(name);
+            } else {
+                armDelete(name, tile, menu);
+            }
+        });
+        menu.setOnShowing(e -> item.setText(armedFor(name) ? "Confirmar eliminación" : "Eliminar"));
+        tileByName.put(name, tile);
+        menuByName.put(name, menu);
+        deleteItemByName.put(name, item);
+        return item;
     }
 
-    /** Confirmacion antes de borrar (Popup con OK reutilizado como confirmar). */
-    private void confirmDelete(String name) {
-        confirmPopup().open("Eliminar",
-            "Se elimina la instancia local '" + name + "' con todos sus datos. Presiona OK para confirmar.",
-            "red", true, true, false);
-        confirmPopup().okButton().setOnAction(e -> {
-            confirmPopup().close();
-            deleteInstance(name);
+    private void armDelete(String name, Region tile, ContextMenu menu) {
+        pendingDelete = name;
+        pendingDeleteAt = System.currentTimeMillis();
+        /* el select cierra el menu en el mismo pulse → el re-show va al
+           siguiente frame para que el estado armado se vea. */
+        ctx.runLater(() -> {
+            if (tile.getScene() != null) {
+                menu.show(tile, menuX, menuY);
+            }
         });
+    }
+
+    private boolean armedFor(String name) {
+        return name != null && name.equals(pendingDelete)
+            && System.currentTimeMillis() - pendingDeleteAt < 5000;
     }
 
     private void deleteInstance(String name) {
