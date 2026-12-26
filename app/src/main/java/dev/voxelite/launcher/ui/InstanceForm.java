@@ -128,8 +128,8 @@ public final class InstanceForm {
            -Xms=-Xmx=N; el record Memory del schema conserva min/max. */
         memField.getStyleClass().add("input-max-files");
         memField.setPromptText("GB");
-        memField.setPrefWidth(90);
         memField.setDisable(true);
+        HBox.setHgrow(memField, Priority.ALWAYS);
         memoryCustom.selectedProperty().addListener((obs, old, value) -> memField.setDisable(!value));
 
         /* clase propia + Hgrow: el CSS compartido ponia 420 fijos y en la
@@ -190,9 +190,11 @@ public final class InstanceForm {
             toggleRow(argsCustom, argsField),
             toggleRow(envCustom, envField));
         javaBox.getStyleClass().add("form-box");
+        javaBox.setMaxWidth(Double.MAX_VALUE);
         javaColumn.setAlignment(Pos.TOP_LEFT);
         javaColumn.getChildren().addAll(sectionTitle("Java"), javaBox, iconRow);
-        javaColumn.setPrefWidth(384);
+        javaColumn.setPrefWidth(400);
+        javaColumn.setMaxWidth(Double.MAX_VALUE);
 
         VBox instanceBox = new VBox(14,
             field("Nombre", nameField),
@@ -200,11 +202,18 @@ public final class InstanceForm {
             field("Loader", loaderCombo),
             buildField);
         instanceBox.getStyleClass().add("form-box");
+        instanceBox.setMaxWidth(Double.MAX_VALUE);
         VBox instanceColumn = new VBox(14, sectionTitle("Instancia"), instanceBox);
         instanceColumn.setAlignment(Pos.TOP_LEFT);
+        instanceColumn.setPrefWidth(320);
+        instanceColumn.setMaxWidth(Double.MAX_VALUE);
 
+        /* ambas columnas crecen: el HBox las dejaba en su pref y la ventana
+           (832) quedaba con aire muerto a la derecha (feedback del usuario). */
         HBox columns = new HBox(24, instanceColumn, javaColumn);
         columns.setAlignment(Pos.TOP_LEFT);
+        HBox.setHgrow(instanceColumn, Priority.ALWAYS);
+        HBox.setHgrow(javaColumn, Priority.ALWAYS);
 
         HBox actions = new HBox(12, cancelButton, createButton);
         actions.setAlignment(Pos.CENTER_RIGHT);
