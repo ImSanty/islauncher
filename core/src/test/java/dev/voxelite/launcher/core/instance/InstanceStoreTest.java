@@ -89,6 +89,26 @@ class InstanceStoreTest {
         assertEquals("C:/java/javaw.exe", copyRead.java().path());
     }
 
+    /** Folder puede diferir del slug (name "Test" con folder "Test (2)"):
+     *  pathOf/delete/update deben resolverlo por escaneo, no por sanitize. */
+    @Test
+    void pathOfResuelveFolderDiferenteDelSlug(@TempDir Path root) throws Exception {
+        InstanceStore store = store(root, new ArrayList<>());
+        Path folder = root.resolve("Test (2)");
+        Files.createDirectories(folder);
+        LocalInstance manual = new LocalInstance("Test", null, null, LocalInstance.SOURCE, "1.21.1",
+            new LocalInstance.Loader(null, null), new LocalInstance.Java(null, null, null, null),
+            new LocalInstance.Memory(null, null), 1L, null);
+        manual.write(folder.resolve(InstanceStore.FILE));
+
+        assertEquals(folder, store.pathOf("Test"));
+        store.update(new InstanceStore.CreateSpec("Test", null, null, "1.20.1",
+            null, null, null, null, null, null, null, null), "Test", List.of());
+        assertTrue(Files.isDirectory(folder), "update con mismo nombre no mueve la carpeta");
+        store.delete("Test");
+        assertFalse(Files.exists(folder));
+    }
+
     /** update: renombra display + carpeta y reescribe version/loader/java/mem. */
     @Test
     void updateRenombraYReescribeCampos(@TempDir Path root) throws Exception {

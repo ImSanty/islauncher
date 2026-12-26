@@ -80,8 +80,44 @@ public final class InstanceStore {
         return dir;
     }
 
-    /** Carpeta de la instancia con nombre `name` (slug derivado del display name). */
+    /**
+     * Carpeta real de la instancia `name`. El dedupe de carpetas puede separar
+     * folder del slug del nombre (name "Test" con folder "Test (2)"), asi que
+     * se resuelve escaneando los instance.json; fallback = slug (nombre nuevo
+     * todavia sin carpeta).
+     */
     public Path pathOf(String name) {
+        if (name != null && !name.isBlank() && Files.isDirectory(dir)) {
+            String slug = sanitize(name);
+            Path fallback = null;
+            List<Path> entries;
+            try (var stream = Files.list(dir)) {
+                entries = stream.filter(Files::isDirectory).toList();
+            } catch (Exception e) {
+                entries = List.of();
+            }
+            for (Path entry : entries) {
+                String folder = entry.getFileName().toString();
+                if (folder.endsWith(".tmp")) {
+                    continue;
+                }
+                if (!Files.isRegularFile(entry.resolve(FILE))) {
+                    continue;
+                }
+                try {
+                    if (name.equalsIgnoreCase(LocalInstance.read(entry.resolve(FILE)).name())) {
+                        return entry;
+                    }
+                } catch (Exception ignore) {
+                }
+                if (fallback == null && slug.equalsIgnoreCase(folder)) {
+                    fallback = entry;
+                }
+            }
+            if (fallback != null) {
+                return fallback;
+            }
+        }
         return dir.resolve(sanitize(name));
     }
 
@@ -260,7 +296,6 @@ public final class InstanceStore {
             }
         }
         String finalName = uniqueName(desired, takenNames);
-        String folder = uniqueFolder(finalName, folders());
         if (spec.minecraftVersion() == null || spec.minecraftVersion().isBlank()) {
             throw new InstanceException("Falta la version de Minecraft");
         }
@@ -277,12 +312,19 @@ public final class InstanceStore {
             new LocalInstance.Memory(spec.memoryMin(), spec.memoryMax()),
             current.created(),
             current.lastLaunch());
-        Path from = dir.resolve(folderOf(current));
-        Path to = dir.resolve(folder);
+        /* el nombre igual no mueve carpeta (aunque el folder difiera del slug);
+           al renombrar, el folder nuevo se dedupea sin contar el actual. */
+        Path from = pathOf(current.name());
+        Path to = from;
+        if (!finalName.equalsIgnoreCase(current.name())) {
+            Set<String> takenFolders = folders();
+            takenFolders.remove(from.getFileName().toString().toLowerCase(Locale.ROOT));
+            to = dir.resolve(uniqueFolder(finalName, takenFolders));
+        }
         updated.write(from.resolve(FILE));
         if (!from.equals(to)) {
             if (Files.exists(to)) {
-                throw new InstanceException("La carpeta '" + folder + "' ya existe");
+                throw new InstanceException("La carpeta '" + to.getFileName() + "' ya existe");
             }
             try {
                 Files.move(from, to);
@@ -310,8 +352,8 @@ public final class InstanceStore {
             source.memory() != null ? source.memory().min() : null,
             source.memory() != null ? source.memory().max() : null);
         LocalInstance copy = create(spec, List.of());
-        Path from = dir.resolve(folderOf(source));
-        Path to = dir.resolve(folderOf(copy));
+        Path from = pathOf(source.name());
+        Path to = pathOf(copy.name());
         for (String data : DATA_DIRS) {
             Path src = from.resolve(data);
             if (Files.isDirectory(src)) {
@@ -338,13 +380,13 @@ public final class InstanceStore {
             }
         }
         String finalName = uniqueName(desired, takenNames);
+        Path from = pathOf(current.name());
         Set<String> takenFolders = folders();
-        takenFolders.remove(folderOf(current).toLowerCase(Locale.ROOT));
+        takenFolders.remove(from.getFileName().toString().toLowerCase(Locale.ROOT));
         String folder = uniqueFolder(finalName, takenFolders);
 
-        Path from = dir.resolve(folderOf(current));
         Path to = dir.resolve(folder);
-        if (folder.equalsIgnoreCase(folderOf(current))) {
+        if (to.equals(from)) {
             // solo cambia el display name: reescribe instance.json in place
             LocalInstance updated = new LocalInstance(finalName, current.icon(), current.notes(),
                 LocalInstance.SOURCE, current.minecraftVersion(), current.loader(), current.java(),
@@ -370,7 +412,7 @@ public final class InstanceStore {
     /** Borra la carpeta completa de la instancia local. */
     public void delete(String name) throws InstanceException {
         LocalInstance local = find(name).orElseThrow(() -> new InstanceException("Instancia no encontrada: " + name));
-        Path folder = dir.resolve(folderOf(local));
+        Path folder = pathOf(local.name());
         try {
             deleteRecursively(folder);
         } catch (Exception e) {
@@ -385,7 +427,7 @@ public final class InstanceStore {
             if (found.isEmpty()) {
                 return;
             }
-            found.get().withLastLaunch(System.currentTimeMillis()).write(dir.resolve(folderOf(found.get())).resolve(FILE));
+            found.get().withLastLaunch(System.currentTimeMillis()).write(pathOf(found.get().name()).resolve(FILE));
         } catch (Exception e) {
             warn.accept("No se pudo actualizar lastLaunch: " + e.getMessage());
         }
