@@ -1253,8 +1253,9 @@ TextField:focused, PasswordField:focused {
     -fx-padding: 3 10;
 }
 /* Línea 1px entre secciones (grupo de instancias, bajo el toolbar, flyout):
-   alpha 0.16 — el -border 0.10 queda tibia como línea suelta sobre fondo plano. */
-.section-divider { -fx-min-height: 1; -fx-max-height: 1; -fx-background-color: rgba(245, 245, 245, 0.16); }
+   mismo -border que la línea vertical del rail (feedback 2026-12-25: las
+   horizontales estaban más claras; todas igual, apenas por encima del fondo). */
+.section-divider { -fx-min-height: 1; -fx-max-height: 1; -fx-background-color: -border; }
 .dl-row { -fx-padding: 3 6; -fx-background-radius: 6; }
 .dl-row:hover { -fx-background-color: rgba(245, 245, 245, 0.05); }
 .dl-log-label { -fx-font-size: 13px; -fx-text-fill: -text-muted; }
