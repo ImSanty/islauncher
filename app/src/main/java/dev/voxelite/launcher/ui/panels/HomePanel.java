@@ -165,8 +165,6 @@ public final class HomePanel implements Panel {
     private List<HBox> importCards = List.of();
     /** Nombre de la instancia seleccionada (lo usan el rail y el launch). */
     private volatile String currentSelected;
-    /** Popup de progreso del import (se arma en attach, como el InstanceForm). */
-    private Popup importProgress;
     /** Confirmacion de acciones destructivas (OK reutilizado como confirmar). */
     private Popup confirmPopup;
     /** Pack preparado esperando que la UI complete version/loader (4.3). */
@@ -1587,13 +1585,6 @@ public final class HomePanel implements Panel {
         return confirmPopup;
     }
 
-    private Popup progressPopup() {
-        if (importProgress == null) {
-            importProgress = Popup.create(ctx);
-        }
-        return importProgress;
-    }
-
     /** Confirmacion antes de borrar (Popup con OK reutilizado como confirmar). */
     private void confirmDelete(String name) {
         confirmPopup().open("Eliminar",
@@ -2012,9 +2003,10 @@ public final class HomePanel implements Panel {
         String downloadLabel = info.files().isEmpty() ? null
             : "Descargar " + info.files().size() + " archivos";
         importRow("Copiar a instancia", "En curso");
+        /* Sin popup de progreso: el flyout de descargas (fase + barra + log de
+           importacion) y el label del toolbar ya representan el proceso; el
+           popup re-mostraba OK en cada tick de porcentaje (feedback 2026-12-26). */
         refreshDlPopUi();
-        ctx.runLater(() -> progressPopup().open("Importando",
-            "Preparando instancia " + info.name(), "var(--color)", true, false, false));
         ctx.exec(() -> {
             try {
                 LocalInstance created = ModpackImport.installPrepared(ctx.instanceStore(), prepared, info,
@@ -2039,14 +2031,11 @@ public final class HomePanel implements Panel {
                                         percent >= 100 ? "Listo" : "Copiando " + percent + "%");
                                     refreshDlPopUi();
                                 }
-                                ctx.runLater(() -> progressPopup().open("Importando",
-                                    "Copiando " + percent + "%", "var(--color)", true, false, false));
                                 return;
                             }
                             importStep = "Descargando";
                             /* el flyout se repinta con throttle (el callback va
-                               por cada chunk del downloader); el popup sigue
-                               cada update para el % visible. */
+                               por cada chunk del downloader). */
                             if (downloadLabel != null && (now - lastImportUiMs >= 250 || percent >= 100)) {
                                 lastImportUiMs = now;
                                 if (percent >= 100) {
@@ -2057,8 +2046,6 @@ public final class HomePanel implements Panel {
                                 }
                                 refreshDlPopUi();
                             }
-                            ctx.runLater(() -> progressPopup().open("Importando",
-                                "Descargando " + percent + "%", "var(--color)", true, false, false));
                         }
                     }, 5, 5 * 60 * 1000L);
                 importActive = false;
@@ -2070,9 +2057,6 @@ public final class HomePanel implements Panel {
                 importRow("Duración total", duration(importStartedMs));
                 refreshDlPopUi();
                 ctx.runLater(() -> {
-                    if (importProgress != null) {
-                        importProgress.close();
-                    }
                     ctx.launcherLog.info("Instancia importada: " + created.name());
                     if (!notes.isEmpty()) {
                         shell.popupOpen("Import", String.join("\n", notes), "var(--color)", true, true, false);
@@ -2084,12 +2068,7 @@ public final class HomePanel implements Panel {
                 importActive = false;
                 markImportError();
                 refreshDlPopUi();
-                ctx.runLater(() -> {
-                    if (importProgress != null) {
-                        importProgress.close();
-                    }
-                    shell.popupOpen("Error", errMsg(e), "red", true, true, false);
-                });
+                ctx.runLater(() -> shell.popupOpen("Error", errMsg(e), "red", true, true, false));
             }
         });
     }
