@@ -1389,7 +1389,9 @@ TextField:focused, PasswordField:focused {
     -fx-min-width: 112;
     -fx-min-height: 112;
 }
-.tile:hover .tile-card { -fx-background-color: #2a2a2a; }
+/* hover = -surface-hover (#3a3a3a), el mismo color de hover de las demás cards
+   (feedback 2026-12-25: #2a2a2a ≈ el background y la card parecía invisible). */
+.tile:hover .tile-card { -fx-background-color: -surface-hover; }
 .tile.active .tile-card { -fx-border-color: -element-color; }
 .tile-sel { -fx-fill: transparent; -fx-stroke: rgba(245, 245, 245, 0.45); -fx-stroke-width: 1.5; }
 .tile-sel.on { -fx-fill: -element-color; -fx-stroke: -element-color; }
