@@ -73,35 +73,35 @@ public final class Motion {
     }
 
     private static void hook(Node n) {
-        /* El tile de instancia usa el lift estándar del resto de cards/botones
-           (feedback 2026-12-25: la escala 1.04 lo hacía un outlier; ahora hover
-           = translateY(-4), press = translateY(2)+scale(0.96), mismo ease). */
+        /* Motion reducido (feedback 2026-12-25): lifts/escalas más sutil en
+           todas las interacciones — hover lift -3px, press translateY(1)+
+           scale(0.98); el chip de tile escala 1.10/0.94. Mismo ease 350ms. */
         if (n.getStyleClass().contains("tile-play")) {
             /* chip de tile: feedback por escala (crecer en hover, achicar en
-               press). En 28px el translateY apenas se percibe y achicar 4% es
-               ~1px: sin escala no hay respuesta legible a la interacción. */
+               press). En 28px el translateY apenas se percibe; sin escala no
+               hay respuesta legible a la interacción. */
             n.setOnMouseEntered(e -> {
                 HOVER.put(n, true);
-                move(n, 0, 1.15);
+                move(n, 0, 1.10);
             });
             n.setOnMouseExited(e -> {
                 HOVER.put(n, false);
                 move(n, 0, 1);
             });
-            n.setOnMousePressed(e -> move(n, 0, 0.88));
-            n.setOnMouseReleased(e -> move(n, 0, Boolean.TRUE.equals(HOVER.get(n)) ? 1.15 : 1));
+            n.setOnMousePressed(e -> move(n, 0, 0.94));
+            n.setOnMouseReleased(e -> move(n, 0, Boolean.TRUE.equals(HOVER.get(n)) ? 1.10 : 1));
             return;
         }
         n.setOnMouseEntered(e -> {
             HOVER.put(n, true);
-            move(n, -4, 1);
+            move(n, -3, 1);
         });
         n.setOnMouseExited(e -> {
             HOVER.put(n, false);
             move(n, 0, 1);
         });
-        n.setOnMousePressed(e -> move(n, 2, 0.96));
-        n.setOnMouseReleased(e -> move(n, Boolean.TRUE.equals(HOVER.get(n)) ? -4 : 0, 1));
+        n.setOnMousePressed(e -> move(n, 1, 0.98));
+        n.setOnMouseReleased(e -> move(n, Boolean.TRUE.equals(HOVER.get(n)) ? -3 : 0, 1));
     }
 
     private static void move(Node n, double ty, double scale) {
@@ -129,11 +129,12 @@ public final class Motion {
         s.play();
     }
 
-    /** {@code logReveal} de console.css: fade-in + subida 6px en 220ms ease. */
+    /** {@code logReveal} de console.css: fade-in + subida 4px en 220ms ease
+        (motion reducido 2026-12-25, era 6px). */
     public static void reveal(Node n) {
         n.setOpacity(0);
         TranslateTransition t = new TranslateTransition(Duration.millis(220), n);
-        t.setFromY(6);
+        t.setFromY(4);
         t.setToY(0);
         t.setInterpolator(EASE);
         t.play();
