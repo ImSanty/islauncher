@@ -538,8 +538,11 @@ TextField:focused, PasswordField:focused {
     -fx-border-width: 1;
     -fx-background-radius: 12;
     -fx-border-radius: 12;
-    -fx-padding: 14 16;
+    -fx-padding: 18 20;
 }
+/* inputs del form con mas cuerpo vertical (la ventana ya no lleva el titulo
+   grande redundante: el espacio libre va a los controles). */
+.form-box .text-field { -fx-padding: 10 16; }
 
 /* combos oscuros solidos (seleccion de version MC / loader / build) */
 .dark-combo {

@@ -68,7 +68,6 @@ public final class InstanceForm {
     private final Button cancelButton = new Button("Cancelar");
     private final HBox iconRow = new HBox(12);
     private final VBox javaColumn = new VBox(14);
-    private final Label titleLabel = new Label();
 
     /** Datos que la UI completa cuando el pack no trae version/loader (4.3). */
     public record ImportSpec(String name, String minecraftVersion, String loaderType, String loaderBuild) {
@@ -184,7 +183,7 @@ public final class InstanceForm {
 
         /* columna JAVA: los 4 overrides (memoria/runtime/args/env) en un box
            inset + el icono abajo; toggle por fila → campo off = global. */
-        VBox javaBox = new VBox(12,
+        VBox javaBox = new VBox(14,
             toggleRow(memoryCustom, memField),
             toggleRow(javaCustom, javaPathField, javaBrowseButton),
             toggleRow(argsCustom, argsField),
@@ -196,7 +195,7 @@ public final class InstanceForm {
         javaColumn.setPrefWidth(400);
         javaColumn.setMaxWidth(Double.MAX_VALUE);
 
-        VBox instanceBox = new VBox(14,
+        VBox instanceBox = new VBox(16,
             field("Nombre", nameField),
             field("Version de Minecraft", versionCombo),
             field("Loader", loaderCombo),
@@ -218,10 +217,11 @@ public final class InstanceForm {
         HBox actions = new HBox(12, cancelButton, createButton);
         actions.setAlignment(Pos.CENTER_RIGHT);
 
-        titleLabel.getStyleClass().add("instances-title");
         /* la ventana ES el recuadro: sin card interna (surface/borde/shadow del
-           viejo overlay) — el contenido pide dentro del stage directamente. */
-        tab = new VBox(18, titleLabel, columns, actions);
+           viejo overlay) — el contenido pide dentro del stage directamente.
+           Sin titulo grande: la barra nativa ya dice "Nueva instancia" (el
+           duplicado quedaba redundante, feedback del usuario). */
+        tab = new VBox(20, columns, actions);
         tab.getStyleClass().add("dialog-window");
         Motion.attachAll(tab);
     }
@@ -312,7 +312,6 @@ public final class InstanceForm {
     /** Modo creacion (oculta/muestra las filas segun corresponda). */
     public void open() {
         importMode = false;
-        titleLabel.setText("NUEVA INSTANCIA");
         createButton.setText("Crear");
         setExtrasVisible(true);
         nameField.clear();
@@ -350,7 +349,6 @@ public final class InstanceForm {
      */
     public void openImport(ModpackImport.PackInfo info) {
         importMode = true;
-        titleLabel.setText("IMPORTAR INSTANCIA");
         createButton.setText("Importar");
         setExtrasVisible(false);
         nameField.setText(info == null || info.name() == null ? "" : info.name());
