@@ -2356,6 +2356,26 @@ public final class HomePanel implements Panel {
             if (local.java() != null && local.java().path() != null && !local.java().path().isBlank()) {
                 opt.java = new LaunchOptions.JavaOptions(local.java().path(), local.java().version(), "jre");
             }
+            /* args propios: reemplazan los globales (opt.jvmArgs solo lleva lo
+               del usuario; el engine agrega los core despues). */
+            if (local.java() != null && local.java().args() != null && !local.java().args().isBlank()) {
+                opt.jvmArgs.clear();
+                for (String a : local.java().args().trim().split("\\s+")) {
+                    if (!a.isEmpty()) {
+                        opt.jvmArgs.add(a);
+                    }
+                }
+            }
+            /* env propios: mismos KEY=VALUE que los globales; pisan las claves
+               globales y agregan las nuevas. */
+            if (local.java() != null && local.java().env() != null && !local.java().env().isBlank()) {
+                for (String pair : local.java().env().trim().split("\\s+")) {
+                    int eq = pair.indexOf('=');
+                    if (eq > 0) {
+                        opt.env.put(pair.substring(0, eq), pair.substring(eq + 1));
+                    }
+                }
+            }
             if (local.memory() != null && local.memory().max() != null && local.memory().max() > 0) {
                 double min = local.memory().min() != null ? local.memory().min() : local.memory().max();
                 opt.memory = new LaunchOptions.MemoryOptions((int) (min * 1024) + "M",

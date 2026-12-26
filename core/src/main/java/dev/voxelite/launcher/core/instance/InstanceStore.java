@@ -63,6 +63,8 @@ public final class InstanceStore {
         String loaderBuild,
         String javaPath,
         String javaVersion,
+        String javaArgs,
+        String javaEnv,
         Double memoryMin,
         Double memoryMax) {
 
@@ -211,7 +213,8 @@ public final class InstanceStore {
             LocalInstance.SOURCE,
             spec.minecraftVersion().trim(),
             new LocalInstance.Loader(spec.loaderType(), spec.loaderBuild()),
-            new LocalInstance.Java(blankToNull(spec.javaPath()), blankToNull(spec.javaVersion())),
+            new LocalInstance.Java(blankToNull(spec.javaPath()), blankToNull(spec.javaVersion()),
+                blankToNull(spec.javaArgs()), blankToNull(spec.javaEnv())),
             new LocalInstance.Memory(spec.memoryMin(), spec.memoryMax()),
             System.currentTimeMillis(),
             null);
@@ -238,6 +241,8 @@ public final class InstanceStore {
             source.loader() != null ? source.loader().build() : null,
             source.java() != null ? source.java().path() : null,
             source.java() != null ? source.java().version() : null,
+            source.java() != null ? source.java().args() : null,
+            source.java() != null ? source.java().env() : null,
             source.memory() != null ? source.memory().min() : null,
             source.memory() != null ? source.memory().max() : null);
         LocalInstance copy = create(spec, List.of());

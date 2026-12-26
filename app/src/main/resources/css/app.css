@@ -509,11 +509,6 @@ TextField:focused, PasswordField:focused {
    opciones avanzadas, check-boxes del tema (modena las dejaba blancas) y
    preview del icono elegido. */
 .form-label { -fx-font-size: 12px; -fx-text-fill: #9a9a9a; }
-.form-divider {
-    -fx-background-color: rgba(245, 245, 245, 0.08);
-    -fx-min-height: 1;
-    -fx-max-height: 1;
-}
 .form-icon-preview {
     -fx-background-color: #262626;
     -fx-border-color: rgba(245, 245, 245, 0.15);
@@ -533,6 +528,18 @@ TextField:focused, PasswordField:focused {
 .check-box:hover .box { -fx-border-color: rgba(245, 245, 245, 0.45); }
 .check-box:selected .box { -fx-background-color: #0dd166; -fx-border-color: #0dd166; }
 .check-box:selected .mark { -fx-background-color: #0d1f14; }
+
+/* form de instancia (redesign 2026-12-26): caja inset por seccion (INSTANCIA /
+   JAVA) — inset mas oscuro que el surface del dialog, mismo lenguaje que las
+   cards del picker de importar. */
+.form-box {
+    -fx-background-color: -dark-color;
+    -fx-border-color: -border;
+    -fx-border-width: 1;
+    -fx-background-radius: 12;
+    -fx-border-radius: 12;
+    -fx-padding: 14 16;
+}
 
 /* combos oscuros solidos (seleccion de version MC / loader / build) */
 .dark-combo {

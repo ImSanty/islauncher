@@ -68,6 +68,8 @@ public final class E2eHarness {
                 e2eStatusShot();
             } else if ("switchshot".equals(mode)) {
                 e2eSwitchShot();
+            } else if ("formshot".equals(mode)) {
+                e2eFormShot();
             } else if ("importshot".equals(mode)) {
                 e2eImportShot();
             } else if ("importlogshot".equals(mode)) {
@@ -292,6 +294,40 @@ public final class E2eHarness {
         Thread.sleep(4000);
         shotWin("VoxeliteLauncher", "sw-5.png");
         e2eMarker("switchshot-done");
+    }
+
+    /**
+     * Form de creacion redisenado (2026-12-26): captura idle + los 4 overrides
+     * java activados (columna derecha completa) + loader custom (la ventana
+     * re-mide con la fila de build).
+     */
+    private void e2eFormShot() throws Exception {
+        if (!waitFor(() -> ui(() -> panelVisible("home")), 60000)) {
+            e2eMarker("FAIL home-visible");
+            return;
+        }
+        Thread.sleep(1200);
+        clickFX(shell.homePanel.newInstanceButton());
+        Thread.sleep(1500); /* loadVersions (worker) resuelve antes del shot */
+        shotWin("Nueva instancia", "form-idle.png");
+        ui(() -> {
+            var form = shell.homePanel.instanceForm();
+            form.memoryCustom().setSelected(true);
+            form.memField().setText("4");
+            form.javaCustom().setSelected(true);
+            form.javaPathField().setText("C:/java-21/javaw.exe");
+            form.argsCustom().setSelected(true);
+            form.argsField().setText("-XX:+UseG1GC -Dtest=1");
+            form.envCustom().setSelected(true);
+            form.envField().setText("KEY=VALUE");
+        });
+        Thread.sleep(400);
+        shotWin("Nueva instancia", "form-java.png");
+        ui(() -> shell.homePanel.instanceForm().loaderCombo().getSelectionModel().select("NeoForge"));
+        Thread.sleep(1500);
+        shotWin("Nueva instancia", "form-loader.png");
+        clickFX(shell.homePanel.instanceForm().cancelButton());
+        e2eMarker("formshot-done");
     }
 
     /**

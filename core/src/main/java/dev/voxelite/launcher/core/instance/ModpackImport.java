@@ -256,7 +256,7 @@ public final class ModpackImport {
             throw new InstanceException("Falta el pack a importar");
         }
         InstanceStore.CreateSpec spec = new InstanceStore.CreateSpec(info.name(), null, null,
-            info.minecraftVersion(), info.loaderType(), info.loaderBuild(), null, null, null, null);
+            info.minecraftVersion(), info.loaderType(), info.loaderBuild(), null, null, null, null, null, null);
         LocalInstance created = store.create(spec, serverNames);
         Path target = store.pathOf(created.name());
 

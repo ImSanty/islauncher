@@ -21,7 +21,7 @@ class InstanceStoreTest {
     }
 
     private static InstanceStore.CreateSpec spec(String name, String version, String loader, String build) {
-        return new InstanceStore.CreateSpec(name, null, null, version, loader, build, null, null, 2.0, 4.0);
+        return new InstanceStore.CreateSpec(name, null, null, version, loader, build, null, null, null, null, 2.0, 4.0);
     }
 
     @Test
@@ -62,8 +62,31 @@ class InstanceStoreTest {
         assertEquals(2.0, read.memory().min());
         assertEquals(4.0, read.memory().max());
         assertNull(read.java().path());
+        assertNull(read.java().args());
+        assertNull(read.java().env());
         assertNull(read.lastLaunch());
         assertNotNull(read.created());
+    }
+
+    /** Overrides java por instancia (path/version/args/env) roundtrip + duplicate. */
+    @Test
+    void javaOverridesRoundtripYDuplicate(@TempDir Path root) throws Exception {
+        InstanceStore store = store(root, new ArrayList<>());
+        InstanceStore.CreateSpec spec = new InstanceStore.CreateSpec("JOverride", null, null, "1.21.4",
+            null, null, "C:/java/javaw.exe", "21", "-XX:+UseG1GC", "KEY=VALUE", null, null);
+        store.create(spec, List.of());
+
+        LocalInstance read = LocalInstance.read(root.resolve("JOverride").resolve(InstanceStore.FILE));
+        assertEquals("C:/java/javaw.exe", read.java().path());
+        assertEquals("21", read.java().version());
+        assertEquals("-XX:+UseG1GC", read.java().args());
+        assertEquals("KEY=VALUE", read.java().env());
+
+        LocalInstance copy = store.duplicate("JOverride");
+        LocalInstance copyRead = LocalInstance.read(store.pathOf(copy.name()).resolve(InstanceStore.FILE));
+        assertEquals("-XX:+UseG1GC", copyRead.java().args());
+        assertEquals("KEY=VALUE", copyRead.java().env());
+        assertEquals("C:/java/javaw.exe", copyRead.java().path());
     }
 
     @Test

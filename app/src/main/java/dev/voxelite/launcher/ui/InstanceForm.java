@@ -16,7 +16,6 @@ import javafx.scene.control.TextField;
 import javafx.scene.image.ImageView;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
-import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 
@@ -49,10 +48,17 @@ public final class InstanceForm {
     private final ComboBox<String> versionCombo = new ComboBox<>();
     private final ComboBox<String> loaderCombo = new ComboBox<>();
     private final ComboBox<String> buildCombo = new ComboBox<>();
-    private final CheckBox javaCustom = new CheckBox("Java propio");
-    private final TextField javaPathField = new TextField();
+    /* overrides java por instancia (mismos 4 que settings Java: memoria,
+       runtime, args, env); cada uno con su toggle → null = global. */
     private final CheckBox memoryCustom = new CheckBox("Memoria propia");
     private final TextField memField = new TextField();
+    private final CheckBox javaCustom = new CheckBox("Java propio");
+    private final TextField javaPathField = new TextField();
+    private final Button javaBrowseButton = new Button("Abrir");
+    private final CheckBox argsCustom = new CheckBox("Argumentos JVM");
+    private final TextField argsField = new TextField();
+    private final CheckBox envCustom = new CheckBox("Variables de entorno");
+    private final TextField envField = new TextField();
     private VBox buildField;
     private final Button iconButton = new Button("Icono...");
     private final Label iconLabel = new Label("sin icono");
@@ -60,9 +66,8 @@ public final class InstanceForm {
     private final StackPane iconPreviewBox = new StackPane(iconPreviewImage);
     private final Button createButton = new Button("Crear");
     private final Button cancelButton = new Button("Cancelar");
-    private final HBox javaRow = new HBox(12);
-    private final HBox memoryRow = new HBox(12);
     private final HBox iconRow = new HBox(12);
+    private final VBox javaColumn = new VBox(14);
     private final Label titleLabel = new Label();
 
     /** Datos que la UI completa cuando el pack no trae version/loader (4.3). */
@@ -119,24 +124,39 @@ public final class InstanceForm {
         buildCombo.setMaxWidth(Double.MAX_VALUE);
         HBox.setHgrow(buildCombo, Priority.ALWAYS);
 
-        /* clase propia + Hgrow: el CSS compartido ponia 420 fijos y en la card
-           de 560 el HBox recortaba el checkbox ("Java propio" → "Java..."). */
-        javaPathField.getStyleClass().addAll("java-path-input-text", "java-path-input-form");
-        javaPathField.setPromptText("ruta del ejecutable java");
-        javaPathField.setDisable(true);
-        HBox.setHgrow(javaPathField, Priority.ALWAYS);
-        javaCustom.selectedProperty().addListener((obs, old, value) -> javaPathField.setDisable(!value));
-
         /* un unico field en GB (pedido del usuario): el heap queda fijo
            -Xms=-Xmx=N; el record Memory del schema conserva min/max. */
         memField.getStyleClass().add("input-max-files");
         memField.setPromptText("GB");
-        memField.setPrefWidth(110);
+        memField.setPrefWidth(90);
         memField.setDisable(true);
         memoryCustom.selectedProperty().addListener((obs, old, value) -> memField.setDisable(!value));
-        javaRow.setAlignment(Pos.CENTER_LEFT);
-        memoryRow.setAlignment(Pos.CENTER_LEFT);
-        iconRow.setAlignment(Pos.CENTER_LEFT);
+
+        /* clase propia + Hgrow: el CSS compartido ponia 420 fijos y en la
+           columna derecha el HBox recortaba el checkbox. */
+        javaPathField.getStyleClass().addAll("java-path-input-text", "java-path-input-form");
+        javaPathField.setPromptText("ruta del ejecutable java");
+        javaPathField.setDisable(true);
+        HBox.setHgrow(javaPathField, Priority.ALWAYS);
+        javaCustom.selectedProperty().addListener((obs, old, value) -> {
+            javaPathField.setDisable(!value);
+            javaBrowseButton.setDisable(!value);
+        });
+        javaBrowseButton.getStyleClass().add("toolbar-button");
+        javaBrowseButton.setDisable(true);
+        javaBrowseButton.setOnAction(e -> pickJavaPath());
+
+        argsField.getStyleClass().add("input-java-args");
+        argsField.setPromptText("-XX:+UseG1GC -Dclave=valor");
+        argsField.setDisable(true);
+        HBox.setHgrow(argsField, Priority.ALWAYS);
+        argsCustom.selectedProperty().addListener((obs, old, value) -> argsField.setDisable(!value));
+
+        envField.getStyleClass().add("input-java-env");
+        envField.setPromptText("KEY=VALUE separados por espacios");
+        envField.setDisable(true);
+        HBox.setHgrow(envField, Priority.ALWAYS);
+        envCustom.selectedProperty().addListener((obs, old, value) -> envField.setDisable(!value));
 
         iconLabel.getStyleClass().add("java-path-txt");
         iconButton.getStyleClass().add("toolbar-button");
@@ -157,23 +177,34 @@ public final class InstanceForm {
         Motion.attachAll(createButton);
         Motion.attachAll(cancelButton);
         Motion.attachAll(iconButton);
+        Motion.attachAll(javaBrowseButton);
 
-        javaRow.getChildren().addAll(javaCustom, javaPathField);
-        memoryRow.getChildren().addAll(memoryCustom, memField);
+        iconRow.setAlignment(Pos.CENTER_LEFT);
         iconRow.getChildren().addAll(iconPreviewBox, iconButton, iconLabel);
 
-        Region divider = new Region();
-        divider.getStyleClass().add("form-divider");
-        divider.setMaxWidth(Double.MAX_VALUE);
+        /* columna JAVA: los 4 overrides (memoria/runtime/args/env) en un box
+           inset + el icono abajo; toggle por fila → campo off = global. */
+        VBox javaBox = new VBox(12,
+            toggleRow(memoryCustom, memField),
+            toggleRow(javaCustom, javaPathField, javaBrowseButton),
+            toggleRow(argsCustom, argsField),
+            toggleRow(envCustom, envField));
+        javaBox.getStyleClass().add("form-box");
+        javaColumn.setAlignment(Pos.TOP_LEFT);
+        javaColumn.getChildren().addAll(sectionTitle("Java"), javaBox, iconRow);
+        javaColumn.setPrefWidth(384);
 
-        VBox form = new VBox(14,
+        VBox instanceBox = new VBox(14,
             field("Nombre", nameField),
             field("Version de Minecraft", versionCombo),
             field("Loader", loaderCombo),
-            buildField,
-            divider,
-            javaRow, memoryRow, iconRow);
-        form.setAlignment(Pos.TOP_LEFT);
+            buildField);
+        instanceBox.getStyleClass().add("form-box");
+        VBox instanceColumn = new VBox(14, sectionTitle("Instancia"), instanceBox);
+        instanceColumn.setAlignment(Pos.TOP_LEFT);
+
+        HBox columns = new HBox(24, instanceColumn, javaColumn);
+        columns.setAlignment(Pos.TOP_LEFT);
 
         HBox actions = new HBox(12, cancelButton, createButton);
         actions.setAlignment(Pos.CENTER_RIGHT);
@@ -181,9 +212,24 @@ public final class InstanceForm {
         titleLabel.getStyleClass().add("instances-title");
         /* la ventana ES el recuadro: sin card interna (surface/borde/shadow del
            viejo overlay) — el contenido pide dentro del stage directamente. */
-        tab = new VBox(16, titleLabel, form, actions);
+        tab = new VBox(18, titleLabel, columns, actions);
         tab.getStyleClass().add("dialog-window");
         Motion.attachAll(tab);
+    }
+
+    /** Fila de override: toggle + controles (el Hgrow de cada field se fija
+     *  arriba: memField queda compacto, el resto crece). */
+    private static HBox toggleRow(CheckBox toggle, Node... controls) {
+        HBox row = new HBox(12, toggle);
+        row.setAlignment(Pos.CENTER_LEFT);
+        row.getChildren().addAll(controls);
+        return row;
+    }
+
+    private static Label sectionTitle(String text) {
+        Label label = new Label(text.toUpperCase(java.util.Locale.ROOT));
+        label.getStyleClass().add("setting-group-title");
+        return label;
     }
 
     /** Seam del cancel para el harness E2E (cierra el form tras el shot). */
@@ -194,6 +240,39 @@ public final class InstanceForm {
     /** Seam del combo de loader para el harness E2E (shot con loader custom). */
     public ComboBox<String> loaderCombo() {
         return loaderCombo;
+    }
+
+    /** Seams de los overrides java para el harness E2E (shot con los 4 activos). */
+    public CheckBox memoryCustom() {
+        return memoryCustom;
+    }
+
+    public CheckBox javaCustom() {
+        return javaCustom;
+    }
+
+    public CheckBox argsCustom() {
+        return argsCustom;
+    }
+
+    public CheckBox envCustom() {
+        return envCustom;
+    }
+
+    public TextField memField() {
+        return memField;
+    }
+
+    public TextField javaPathField() {
+        return javaPathField;
+    }
+
+    public TextField argsField() {
+        return argsField;
+    }
+
+    public TextField envField() {
+        return envField;
     }
 
     public void onCreated(Consumer<LocalInstance> handler) {
@@ -235,10 +314,14 @@ public final class InstanceForm {
         updateBuildVisibility();
         buildCombo.setValue("latest");
         buildCombo.getItems().clear();
-        javaCustom.setSelected(false);
-        javaPathField.clear();
         memoryCustom.setSelected(false);
         memField.clear();
+        javaCustom.setSelected(false);
+        javaPathField.clear();
+        argsCustom.setSelected(false);
+        argsField.clear();
+        envCustom.setSelected(false);
+        envField.clear();
         iconPath = null;
         iconLabel.setText("sin icono");
         iconPreviewBox.setVisible(false);
@@ -246,7 +329,7 @@ public final class InstanceForm {
         if (window == null) {
             window = new DialogWindow(ctx);
         }
-        window.open(tab, "Nueva instancia", 608, true);
+        window.open(tab, "Nueva instancia", 832, true);
         loadVersions();
     }
 
@@ -270,7 +353,7 @@ public final class InstanceForm {
         if (window == null) {
             window = new DialogWindow(ctx);
         }
-        window.open(tab, "Importar instancia", 608, true);
+        window.open(tab, "Importar instancia", 832, true);
         loadVersions();
     }
 
@@ -301,13 +384,11 @@ public final class InstanceForm {
         }
     }
 
+    /** Import: la columna JAVA + icono no aplican (el pack trae su propio
+     *  java/memoria); la columna INSTANCIA toma el ancho completo. */
     private void setExtrasVisible(boolean visible) {
-        javaRow.setVisible(visible);
-        javaRow.setManaged(visible);
-        memoryRow.setVisible(visible);
-        memoryRow.setManaged(visible);
-        iconRow.setVisible(visible);
-        iconRow.setManaged(visible);
+        javaColumn.setVisible(visible);
+        javaColumn.setManaged(visible);
     }
 
     public void close() {
@@ -422,6 +503,27 @@ public final class InstanceForm {
         return 0;
     }
 
+    /** FileChooser del runtime (misma validacion que settings Java: java/javaw). */
+    private void pickJavaPath() {
+        javafx.stage.FileChooser chooser = new javafx.stage.FileChooser();
+        chooser.setTitle("Java runtime");
+        java.io.File dir = new java.io.File(ctx.runtimePath());
+        if (dir.isDirectory()) {
+            chooser.setInitialDirectory(dir);
+        }
+        java.io.File file = chooser.showOpenDialog(window == null ? null : window.stage());
+        if (file == null) {
+            return;
+        }
+        String path = file.getAbsolutePath().replace('\\', '/');
+        String check = path.replace(".exe", "");
+        if (!check.endsWith("java") && !check.endsWith("javaw")) {
+            onError.accept("El archivo debe llamarse java o javaw");
+            return;
+        }
+        javaPathField.setText(path);
+    }
+
     private void pickIcon() {
         javafx.stage.FileChooser chooser = new javafx.stage.FileChooser();
         chooser.setTitle("Icono de la instancia");
@@ -466,6 +568,10 @@ public final class InstanceForm {
         }
         String javaPath = javaCustom.isSelected() && !javaPathField.getText().isBlank()
             ? javaPathField.getText().trim() : null;
+        String args = argsCustom.isSelected() && !argsField.getText().isBlank()
+            ? argsField.getText().trim() : null;
+        String env = envCustom.isSelected() && !envField.getText().isBlank()
+            ? envField.getText().trim() : null;
 
         if (importMode) {
             onImport.accept(new ImportSpec(name, version, loaderType, build));
@@ -474,7 +580,7 @@ public final class InstanceForm {
         }
 
         InstanceStore.CreateSpec spec = new InstanceStore.CreateSpec(name, iconPath, null,
-            version, loaderType, build, javaPath, null, min, max);
+            version, loaderType, build, javaPath, null, args, env, min, max);
 
         ctx.exec(() -> {
             try {

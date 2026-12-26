@@ -54,10 +54,14 @@ public record LocalInstance(
         }
     }
 
-    /** Override de java (path propio o version de runtime); null = global. */
+    /** Override de java (path propio, version de runtime, args y env); null =
+     *  global (java_config). `args`/`env` son texto separado por espacios,
+     *  misma semantica que java_config.java_args/java_env (aditivo: ausente = null). */
     public record Java(
         @SerializedName("path") String path,
-        @SerializedName("version") String version) {
+        @SerializedName("version") String version,
+        @SerializedName("args") String args,
+        @SerializedName("env") String env) {
     }
 
     /** Override de memoria en GB (mismo formato que java_config.java_memory). */

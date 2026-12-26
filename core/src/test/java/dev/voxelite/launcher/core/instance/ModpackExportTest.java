@@ -20,7 +20,7 @@ class ModpackExportTest {
     private static InstanceStore storeWith(Path root, String name, String loader, String build) throws Exception {
         InstanceStore store = new InstanceStore(root.resolve("instances"));
         store.create(new InstanceStore.CreateSpec(name, null, null, "1.21.4", loader, build,
-            null, null, 2.0, 4.0), List.of());
+            null, null, null, null, 2.0, 4.0), List.of());
         Path dir = store.pathOf(name);
         Files.createDirectories(dir.resolve("mods"));
         Files.writeString(dir.resolve("mods/mod.jar"), "jar");
