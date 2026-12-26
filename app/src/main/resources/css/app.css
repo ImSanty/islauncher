@@ -833,8 +833,8 @@ TextField:focused, PasswordField:focused {
 .credit-arrow { -fx-text-fill: #0dd166; -fx-font-size: 15px; }
 
 /* Hero de identidad (página "Acerca de esta app", 2026-12-23): card surface
-   + tile verde con el logo + chip de versión solid + link al sitio. Mismo
-   lenguaje que las credit cards (surface/border radius 12, flecha verde). */
+   + logo a sangre + chip de versión real solid. Mismo lenguaje que las
+   credit cards (surface/border radius 12, flecha verde). */
 .about-card {
     -fx-background-color: -surface;
     -fx-background-radius: 12;
@@ -844,12 +844,12 @@ TextField:focused, PasswordField:focused {
     -fx-padding: 16 20;
     -fx-alignment: center-left;
 }
+/* El logo va a sangre (sin tile verde, pedido usuario 2026-12-26): el
+   ImageView llena el contenedor 56. */
 .about-tile {
     -fx-min-width: 56; -fx-min-height: 56;
     -fx-pref-width: 56; -fx-pref-height: 56;
     -fx-max-width: 56; -fx-max-height: 56;
-    -fx-background-color: #0dd166;
-    -fx-background-radius: 14;
     -fx-alignment: center;
 }
 .about-name { -fx-font-size: 16px; -fx-font-weight: bold; -fx-text-fill: #f5f5f5; }

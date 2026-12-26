@@ -94,8 +94,21 @@ tasks.register('generateBaseCss') {
         outFile.setText(lines.join('\n'), 'UTF-8')
     }
 }
+// BuildInfo (2026-12-26, pedido usuario): la version real del build (gradle
+// .properties) viaja en un resource → la seccion "Acerca de esta app" la
+// muestra tambien en dev (gradlew run no setea -Dapp.version; el channel
+// sigue leyendo appVersion(), que en dev es "dev").
+tasks.register('generateBuildInfo') {
+    def infoFile = new File(generatedResourcesDir.get().asFile, 'build.properties')
+    inputs.property('version', project.version.toString())
+    outputs.file(infoFile)
+    doLast {
+        infoFile.parentFile.mkdirs()
+        infoFile.setText('version=' + project.version + '\n', 'UTF-8')
+    }
+}
 tasks.named('processResources') {
-    dependsOn 'generateBaseCss'
+    dependsOn 'generateBaseCss', 'generateBuildInfo'
 }
 
 // #RRGGBBAA → rgba(r, g, b, a) con alfa en 2 decimales; el resto de valores

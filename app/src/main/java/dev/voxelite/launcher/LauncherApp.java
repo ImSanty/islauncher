@@ -26,6 +26,26 @@ public class LauncherApp extends Application {
         return System.getProperty("app.version", "dev");
     }
 
+    /** Version real del build (gradle.properties → build.properties generado):
+     *  la seccion "Acerca de esta app" la muestra tambien en dev, donde
+     *  appVersion() es "dev" (sin -Dapp.version). Fallback: appVersion(). */
+    public static String buildVersion() {
+        try (java.io.InputStream in =
+                 LauncherApp.class.getResourceAsStream("/build.properties")) {
+            if (in != null) {
+                java.util.Properties props = new java.util.Properties();
+                props.load(in);
+                String version = props.getProperty("version");
+                if (version != null && !version.isBlank()) {
+                    return version.trim();
+                }
+            }
+        } catch (java.io.IOException e) {
+            // resource ilegible → fallback silencioso
+        }
+        return appVersion();
+    }
+
     @Override
     public void start(Stage stage) {
         // C1 (PLAN-REPARACION batch 0): sin esto, ocultar el último stage visible

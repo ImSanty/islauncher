@@ -72,6 +72,8 @@ public final class E2eHarness {
                 e2eFormShot();
             } else if ("editshot".equals(mode)) {
                 e2eEditShot();
+            } else if ("aboutshot".equals(mode)) {
+                e2eAboutShot();
             } else if ("importshot".equals(mode)) {
                 e2eImportShot();
             } else if ("importlogshot".equals(mode)) {
@@ -91,6 +93,23 @@ public final class E2eHarness {
             ctx.launcherLog.error("E2E: " + t);
             ctx.runLater(() -> System.exit(1));
         }
+    }
+
+    /** aboutshot (2026-12-26, pedido usuario): captura de "Acerca de esta
+     *  app" (version real + logo a sangre) sin login ni lanzamiento. */
+    private void e2eAboutShot() throws Exception {
+        if (!waitFor(() -> ui(() -> panelVisible("home")), 60000)) {
+            e2eMarker("FAIL home-visible");
+            return;
+        }
+        Thread.sleep(1200); /* fades de splash terminados */
+        ui(() -> shell.openSettingsWindow(null));
+        if (waitFor(() -> ui(() -> shell.settingsWindowVisible()), 8000)) {
+            clickFX(shell.settingsPanel.navItemById("credits"));
+            Thread.sleep(600);
+            shotWin("Configuración", "13-settings-credits.png");
+        }
+        e2eMarker("aboutshot-ok");
     }
 
     /**

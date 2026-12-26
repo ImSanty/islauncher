@@ -1037,22 +1037,23 @@ public final class SettingsPanel implements Panel {
     }
 
     /**
-     * Hero de identidad: tile verde 56 con el logo blanco del launcher, nombre
-     * + chip de versión (solid verde, mismo lenguaje que .section-count) y la
-     * meta de la build en ejecución (canal, Java, SO, JavaFX si el módulo la
-     * expone). Sin links: la tarjeta informa, no navega.
+     * Hero de identidad: logo a sangre en el contenedor 56 (sin tile verde,
+     * pedido usuario 2026-12-26), nombre + chip con la version real del build
+     * (solid verde, mismo lenguaje que .section-count) y la meta de la build
+     * en ejecución (canal, Java, SO, JavaFX si el módulo la expone). Sin
+     * links: la tarjeta informa, no navega.
      */
     private HBox aboutCard() {
         ImageView logo = new ImageView(ImageUtil.defaultIcon());
-        logo.setFitWidth(30);
-        logo.setFitHeight(30);
+        logo.setFitWidth(56);
+        logo.setFitHeight(56);
         logo.setSmooth(true);
         StackPane tile = new StackPane(logo);
         tile.getStyleClass().add("about-tile");
 
         Label name = new Label("Voxelite Launcher");
         name.getStyleClass().add("about-name");
-        Label version = new Label("v" + LauncherApp.appVersion());
+        Label version = new Label("v" + LauncherApp.buildVersion());
         version.getStyleClass().add("about-version");
         HBox nameRow = new HBox(10, name, version);
         nameRow.setAlignment(Pos.CENTER_LEFT);
