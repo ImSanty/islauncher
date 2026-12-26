@@ -50,9 +50,11 @@ public final class InstanceForm {
     private final ComboBox<String> buildCombo = new ComboBox<>();
     /* overrides java por instancia (mismos 4 que settings Java: memoria,
        runtime, args, env); cada uno con su toggle → null = global. */
-    private final CheckBox memoryCustom = new CheckBox("Memoria propia");
+    /* labels cortos: el toggle ya expresa own-vs-global (el "propio/a" del
+       label era redundante, feedback del usuario). */
+    private final CheckBox memoryCustom = new CheckBox("Memoria");
     private final TextField memField = new TextField();
-    private final CheckBox javaCustom = new CheckBox("Java propio");
+    private final CheckBox javaCustom = new CheckBox("Java");
     private final TextField javaPathField = new TextField();
     private final Button javaBrowseButton = new Button("Abrir");
     private final CheckBox argsCustom = new CheckBox("Argumentos JVM");
