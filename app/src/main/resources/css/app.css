@@ -1412,7 +1412,6 @@ TextField:focused, PasswordField:focused {
 .menu-item.danger .label { -fx-text-fill: #ffffff; }
 .menu-item.danger:focused { -fx-background-color: #f77c93; }
 .menu-item.danger:focused .label { -fx-text-fill: #ffffff; }
-.context-menu .separator { -fx-background-color: -border; }
 
 /* Strip inferior: ticker de novedades + status bar. */
 .status-strip {

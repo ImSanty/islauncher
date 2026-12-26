@@ -25,7 +25,6 @@ import javafx.scene.control.Label;
 import javafx.scene.control.MenuItem;
 import javafx.scene.control.ProgressBar;
 import javafx.scene.control.ScrollPane;
-import javafx.scene.control.SeparatorMenuItem;
 import javafx.scene.control.Tooltip;
 import javafx.scene.image.ImageView;
 import javafx.scene.input.KeyCode;
@@ -1430,7 +1429,8 @@ public final class HomePanel implements Panel {
         if (instance.isLocal()) {
             menu.getItems().add(menuItem("Duplicar", "copy", () -> duplicateInstance(instance.name())));
             menu.getItems().add(menuItem("Exportar", "archive", () -> exportInstance(instance.name())));
-            menu.getItems().add(new SeparatorMenuItem());
+            /* sin separator antes del Eliminar: el boton rojo completo ya lo
+               separa visualmente del resto (feedback 2026-12-26). */
             menu.getItems().add(deleteMenuItem(instance.name(), tile, menu));
         }
         tile.setOnContextMenuRequested(e -> {
