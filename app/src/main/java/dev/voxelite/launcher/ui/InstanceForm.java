@@ -98,7 +98,7 @@ public final class InstanceForm {
         this.ctx = ctx;
 
         nameField.getStyleClass().add("input-max-files");
-        nameField.setPromptText("Nombre de la instancia");
+        nameField.setPromptText("Nueva instancia");
         nameField.setMaxWidth(Double.MAX_VALUE);
         HBox.setHgrow(nameField, Priority.ALWAYS);
 
