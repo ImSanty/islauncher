@@ -73,21 +73,9 @@ public final class Motion {
     }
 
     private static void hook(Node n) {
-        if (n.getStyleClass().contains("tile")) {
-            /* tile completo (card + nombre + subtítulo): escala, no translate
-               — el lift de 4px apenas se percibe y el fondo hover es sutil. */
-            n.setOnMouseEntered(e -> {
-                HOVER.put(n, true);
-                move(n, 0, 1.04);
-            });
-            n.setOnMouseExited(e -> {
-                HOVER.put(n, false);
-                move(n, 0, 1);
-            });
-            n.setOnMousePressed(e -> move(n, 0, 0.97));
-            n.setOnMouseReleased(e -> move(n, 0, Boolean.TRUE.equals(HOVER.get(n)) ? 1.04 : 1));
-            return;
-        }
+        /* El tile de instancia usa el lift estándar del resto de cards/botones
+           (feedback 2026-12-25: la escala 1.04 lo hacía un outlier; ahora hover
+           = translateY(-4), press = translateY(2)+scale(0.96), mismo ease). */
         if (n.getStyleClass().contains("tile-play")) {
             /* chip de tile: feedback por escala (crecer en hover, achicar en
                press). En 28px el translateY apenas se percibe y achicar 4% es
