@@ -173,7 +173,7 @@ public final class HomePanel implements Panel {
     private volatile double menuX;
     private volatile double menuY;
     private final Map<String, Region> tileByName = new HashMap<>();
-    private final Map<String, ContextMenu> menuByName = new HashMap<>();
+    private final Map<String, ArmableMenu> menuByName = new HashMap<>();
     private final Map<String, MenuItem> deleteItemByName = new HashMap<>();
     /** Pack preparado esperando que la UI complete version/loader (4.3). */
     private ModpackImport.Prepared pendingImport;
@@ -384,6 +384,11 @@ public final class HomePanel implements Panel {
     /** Seam del harness E2E: context menu de la instancia (probe de celdas). */
     public ContextMenu menuFor(String name) {
         return menuByName.get(name);
+    }
+
+    /** Seam del harness E2E: tile de la instancia (robot right-click). */
+    public Region tileFor(String name) {
+        return tileByName.get(name);
     }
 
     /** Seam del harness E2E: primera instancia local de la lista unificada. */
@@ -870,8 +875,9 @@ public final class HomePanel implements Panel {
                 } else {
                     Region tile = tileByName.get(currentSelected);
                     ContextMenu menu = menuByName.get(currentSelected);
-                    if (tile != null && menu != null) {
-                        armDelete(currentSelected, tile, menu);
+                    if (tile != null && menu != null && tile.getScene() != null) {
+                        armDelete(currentSelected);
+                        menu.show(tile, menuX, menuY);
                     }
                 }
                 e.consume();
@@ -1421,7 +1427,7 @@ public final class HomePanel implements Panel {
         });
         Motion.attachAll(tile);
 
-        ContextMenu menu = new ContextMenu();
+        ArmableMenu menu = new ArmableMenu();
         /* boton completo verde como el CTA JUGAR (-element-color) con glyph
            blanco; el icono play-green (glyph verde) leia flojo en la fila
            (feedback 2026-12-26). */
@@ -1628,11 +1634,12 @@ public final class HomePanel implements Panel {
     /**
      * Confirmacion de borrado en dos clicks sobre el mismo item del menu
      * (feedback 2026-12-26): el primer click arma el estado — el item pasa a
-     * "Confirmar eliminación" y el menu se re-muestra — y el segundo borra.
+     * "Confirmar" y el menu queda abierto (hide ignorado una vez) — el
+     * segundo borra.
      * El popup con OK anterior era ruido (se re-mostraba fuera de contexto);
      * el arm expira a los 5 s para no dejar un estado colgado.
      */
-    private MenuItem deleteMenuItem(String name, Region tile, ContextMenu menu) {
+    private MenuItem deleteMenuItem(String name, Region tile, ArmableMenu menu) {
         /* boton completo rojo via .danger (mismo #f25573 que el STOP) con
            glyph blanco; el feedback pidio el boton entero rojo (2026-12-26). */
         MenuItem item = new MenuItem("Eliminar", iconView("trash", 15));
@@ -1642,7 +1649,11 @@ public final class HomePanel implements Panel {
                 pendingDelete = null;
                 deleteInstance(name);
             } else {
-                armDelete(name, tile, menu);
+                armDelete(name);
+                /* el select cierra el menu con hide() en el mismo handler: se
+                   ignora una vez para que el swap a "Confirmar" no parpadee
+                   (hide→show entre frames era el blink reportado). */
+                menu.blockNextHide();
             }
         });
         menu.setOnShowing(e -> item.setText(armedFor(name) ? "Confirmar" : "Eliminar"));
@@ -1652,16 +1663,37 @@ public final class HomePanel implements Panel {
         return item;
     }
 
-    private void armDelete(String name, Region tile, ContextMenu menu) {
+    /**
+     * Menu del tile que ignora el hide del select mientras se arma el estado
+     * de confirmacion (blink 2026-12-26): el bloqueo dura un solo hide y el
+     * siguiente pasa, asi el auto-hide por click fuera y el cierre del confirm
+     * siguen funcionando normales.
+     */
+    private static final class ArmableMenu extends ContextMenu {
+        private boolean blockHide;
+
+        void blockNextHide() {
+            blockHide = true;
+        }
+
+        @Override
+        public void hide() {
+            if (blockHide) {
+                blockHide = false;
+                return;
+            }
+            super.hide();
+        }
+    }
+
+    /** Arma el estado de confirmacion: pending + texto del item directo. */
+    private void armDelete(String name) {
         pendingDelete = name;
         pendingDeleteAt = System.currentTimeMillis();
-        /* el select cierra el menu en el mismo pulse → el re-show va al
-           siguiente frame para que el estado armado se vea. */
-        ctx.runLater(() -> {
-            if (tile.getScene() != null) {
-                menu.show(tile, menuX, menuY);
-            }
-        });
+        MenuItem item = deleteItemByName.get(name);
+        if (item != null) {
+            item.setText("Confirmar");
+        }
     }
 
     private boolean armedFor(String name) {

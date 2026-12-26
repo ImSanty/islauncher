@@ -24,6 +24,7 @@ import javafx.scene.control.TextField;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.input.MouseButton;
 import javafx.scene.input.PickResult;
+import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 
 import dev.voxelite.launcher.state.LauncherContext;
@@ -73,6 +74,8 @@ public final class E2eHarness {
                 e2eImportLogShot();
             } else if ("deletetwo".equals(mode)) {
                 e2eDeleteTwo();
+            } else if ("menutwo".equals(mode)) {
+                e2eMenuTwo();
             } else if ("run2".equals(mode)) {
                 e2eRun2();
             } else {
@@ -395,6 +398,69 @@ public final class E2eHarness {
         });
         e2eMarker("delete-cell-classes " + probe);
         e2eMarker("deletetwo-done");
+    }
+
+    /**
+     * Swap sin blink (feedback 2026-12-26): el select cierra el menu con
+     * hide() en el mismo dispatch que el action; el reshow del onHidden debe
+     * dejarlo showing con el item en "Confirmar" (mismo frame, sin gap). El
+     * robot no alcanza la UI en contexto automatizado → se simula la secuencia
+     * show → action → hide a nivel FX.
+     */
+    private void e2eMenuTwo() throws Exception {
+        if (!waitFor(() -> ui(() -> panelVisible("home")), 60000)) {
+            e2eMarker("FAIL home-visible");
+            return;
+        }
+        Thread.sleep(1200);
+        String name = ui(() -> shell.homePanel.firstLocalInstanceName());
+        Region tile = ui(() -> shell.homePanel.tileFor(name));
+        if (tile == null) {
+            e2eMarker("FAIL no-tile");
+            return;
+        }
+        ui(() -> {
+            ContextMenu menu = shell.homePanel.menuFor(name);
+            if (menu != null && tile.getScene() != null) {
+                menu.show(tile, 200, 200); /* posicion fija; el test mira estado */
+            }
+        });
+        Thread.sleep(300);
+        ui(() -> {
+            MenuItem item = shell.homePanel.deleteItem(name);
+            if (item != null && item.getOnAction() != null) {
+                item.getOnAction().handle(new ActionEvent(item, item));
+            }
+        });
+        /* hide() = el cierre que el select hace tras el action: con el arm
+           activo debe quedar IGNORADO (menu sigue showing, sin blink). */
+        ui(() -> {
+            ContextMenu menu = shell.homePanel.menuFor(name);
+            if (menu != null) {
+                menu.hide();
+            }
+        });
+        Thread.sleep(400);
+        e2eMarker("menu-two showing=" + ui(() -> {
+            ContextMenu menu = shell.homePanel.menuFor(name);
+            return menu != null && menu.isShowing();
+        }) + " text=" + ui(() -> {
+            MenuItem item = shell.homePanel.deleteItem(name);
+            return item == null ? "null" : item.getText();
+        }));
+        /* segundo hide (auto-hide normal tras el bloqueo) cierra de verdad. */
+        ui(() -> {
+            ContextMenu menu = shell.homePanel.menuFor(name);
+            if (menu != null) {
+                menu.hide();
+            }
+        });
+        Thread.sleep(300);
+        e2eMarker("menu-two closed=" + ui(() -> {
+            ContextMenu menu = shell.homePanel.menuFor(name);
+            return menu != null && !menu.isShowing();
+        }));
+        e2eMarker("menutwo-done");
     }
 
     private void collectMenuCells(Node n, StringBuilder sb) {
