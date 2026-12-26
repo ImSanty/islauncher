@@ -1439,6 +1439,7 @@ public final class HomePanel implements Panel {
         // todas viven en el instance store (pathOf(name)).
         menu.getItems().add(menuItem("Abrir carpeta", "folder", () -> openFolder(instance.name())));
         if (instance.isLocal()) {
+            menu.getItems().add(menuItem("Editar", "edit", () -> editInstance(instance.name())));
             menu.getItems().add(menuItem("Duplicar", "copy", () -> duplicateInstance(instance.name())));
             menu.getItems().add(menuItem("Exportar", "archive", () -> exportInstance(instance.name())));
             /* sin separator antes del Eliminar: el boton rojo completo ya lo
@@ -1589,6 +1590,20 @@ public final class HomePanel implements Panel {
     }
 
 
+
+    /** Editar instancia local: el form de creacion reusado en modo edicion. */
+    private void editInstance(String name) {
+        ctx.exec(() -> {
+            try {
+                LocalInstance local = ctx.instanceStore().find(name).orElse(null);
+                if (local != null) {
+                    ctx.runLater(() -> instanceForm.openEdit(local));
+                }
+            } catch (Exception e) {
+                ctx.launcherLog.error("editar instancia: " + e.getMessage());
+            }
+        });
+    }
 
     private void duplicateInstance(String name) {
         ctx.exec(() -> {

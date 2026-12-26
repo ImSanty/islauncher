@@ -89,6 +89,25 @@ class InstanceStoreTest {
         assertEquals("C:/java/javaw.exe", copyRead.java().path());
     }
 
+    /** update: renombra display + carpeta y reescribe version/loader/java/mem. */
+    @Test
+    void updateRenombraYReescribeCampos(@TempDir Path root) throws Exception {
+        InstanceStore store = store(root, new ArrayList<>());
+        store.create(spec("Old", "1.21.4", "fabric", "0.16.9"), List.of());
+
+        InstanceStore.CreateSpec edited = new InstanceStore.CreateSpec("New", null, null, "1.20.1",
+            "forge", "47.2.0", null, null, "-Xmx4G", null, 4.0, 4.0);
+        LocalInstance updated = store.update(edited, "Old", List.of());
+
+        assertEquals("New", updated.name());
+        assertEquals("1.20.1", updated.minecraftVersion());
+        assertEquals("forge", updated.loader().type());
+        assertEquals("-Xmx4G", updated.java().args());
+        assertEquals(4.0, updated.memory().max());
+        assertFalse(Files.exists(root.resolve("Old")));
+        assertTrue(Files.isRegularFile(root.resolve("New").resolve(InstanceStore.FILE)));
+    }
+
     @Test
     void vanillaSinLoader(@TempDir Path root) throws Exception {
         InstanceStore store = store(root, new ArrayList<>());

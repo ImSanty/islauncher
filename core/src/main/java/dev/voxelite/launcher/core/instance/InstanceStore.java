@@ -229,6 +229,70 @@ public final class InstanceStore {
         return local;
     }
 
+    /**
+     * Edita una instancia local: reescribe `instance.json` con los datos del
+     * spec (nombre, icono, version, loader, java, memory) conservando
+     * created/lastLaunch; si el nombre cambia, renombra display + carpeta
+     * (mismo camino que {@link #rename}). Version/loader cambian lo que se
+     * baja en el proximo launch (local verify=false).
+     */
+    public LocalInstance update(CreateSpec spec, String existingName, Collection<String> serverNames)
+        throws InstanceException {
+        if (spec == null) {
+            throw new InstanceException("Falta la spec de la instancia");
+        }
+        LocalInstance current = find(existingName)
+            .orElseThrow(() -> new InstanceException("Instancia no encontrada: " + existingName));
+        String desired = spec.name() == null || spec.name().isBlank() ? current.name() : spec.name().trim();
+        if (desired.length() > MAX_NAME) {
+            throw new InstanceException("El nombre no puede superar " + MAX_NAME + " caracteres");
+        }
+        for (String server : serverNames) {
+            if (server != null && !server.equalsIgnoreCase(current.name())
+                && server.equalsIgnoreCase(desired)) {
+                throw new InstanceException("Ya existe una instancia del servidor con ese nombre");
+            }
+        }
+        Set<String> takenNames = new HashSet<>();
+        for (LocalInstance local : list()) {
+            if (!local.name().equalsIgnoreCase(current.name())) {
+                takenNames.add(lower(local.name()));
+            }
+        }
+        String finalName = uniqueName(desired, takenNames);
+        String folder = uniqueFolder(finalName, folders());
+        if (spec.minecraftVersion() == null || spec.minecraftVersion().isBlank()) {
+            throw new InstanceException("Falta la version de Minecraft");
+        }
+
+        LocalInstance updated = new LocalInstance(
+            finalName,
+            blankToNull(spec.icon()),
+            blankToNull(spec.notes),
+            LocalInstance.SOURCE,
+            spec.minecraftVersion().trim(),
+            new LocalInstance.Loader(spec.loaderType(), spec.loaderBuild()),
+            new LocalInstance.Java(blankToNull(spec.javaPath()), blankToNull(spec.javaVersion()),
+                blankToNull(spec.javaArgs()), blankToNull(spec.javaEnv())),
+            new LocalInstance.Memory(spec.memoryMin(), spec.memoryMax()),
+            current.created(),
+            current.lastLaunch());
+        Path from = dir.resolve(folderOf(current));
+        Path to = dir.resolve(folder);
+        updated.write(from.resolve(FILE));
+        if (!from.equals(to)) {
+            if (Files.exists(to)) {
+                throw new InstanceException("La carpeta '" + folder + "' ya existe");
+            }
+            try {
+                Files.move(from, to);
+            } catch (Exception e) {
+                throw new InstanceException("No se pudo renombrar la carpeta: " + e.getMessage(), e);
+            }
+        }
+        return updated;
+    }
+
     /** Duplica una instancia local (carpetas de datos + metadata, sin instance.json ajeno). */
     public LocalInstance duplicate(String name) throws InstanceException {
         LocalInstance source = find(name).orElseThrow(() -> new InstanceException("Instancia no encontrada: " + name));

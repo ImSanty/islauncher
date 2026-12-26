@@ -70,6 +70,8 @@ public final class E2eHarness {
                 e2eSwitchShot();
             } else if ("formshot".equals(mode)) {
                 e2eFormShot();
+            } else if ("editshot".equals(mode)) {
+                e2eEditShot();
             } else if ("importshot".equals(mode)) {
                 e2eImportShot();
             } else if ("importlogshot".equals(mode)) {
@@ -294,6 +296,40 @@ public final class E2eHarness {
         Thread.sleep(4000);
         shotWin("VoxeliteLauncher", "sw-5.png");
         e2eMarker("switchshot-done");
+    }
+
+    /**
+     * Modo edicion (2026-12-26): el item "Editar" del menu de la tile prellena
+     * el form desde instance.json (version/loader/java/memoria/icono).
+     */
+    private void e2eEditShot() throws Exception {
+        if (!waitFor(() -> ui(() -> panelVisible("home")), 60000)) {
+            e2eMarker("FAIL home-visible");
+            return;
+        }
+        Thread.sleep(1200);
+        String name = ui(() -> shell.homePanel.firstLocalInstanceName());
+        if (name == null) {
+            e2eMarker("FAIL no-local-instance");
+            return;
+        }
+        ContextMenu menu = ui(() -> shell.homePanel.menuFor(name));
+        MenuItem edit = null;
+        for (MenuItem item : menu.getItems()) {
+            if ("Editar".equals(item.getText())) {
+                edit = item;
+            }
+        }
+        if (edit == null) {
+            e2eMarker("FAIL edit-item");
+            return;
+        }
+        final MenuItem editItem = edit;
+        ui(() -> editItem.fire());
+        Thread.sleep(1500);
+        shotWin("Editar instancia", "edit-form.png");
+        clickFX(shell.homePanel.instanceForm().cancelButton());
+        e2eMarker("editshot-done");
     }
 
     /**

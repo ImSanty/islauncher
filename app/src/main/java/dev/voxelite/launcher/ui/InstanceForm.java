@@ -87,6 +87,12 @@ public final class InstanceForm {
     /** Builds por "<loader>|<mc>" (evita repetir fetch al cambiar de combobox). */
     private final Map<String, List<String>> buildCache = new LinkedHashMap<>();
     private String iconPath = null;
+    /* modo edicion (2026-12-26): instancia en curso; null = creacion/import.
+       pendingVersion/pendingBuild: el prefill de edit/import sobrevive al
+       load async de versiones/builds (que si no hace selectFirst/latest). */
+    private LocalInstance editing;
+    private String pendingVersion;
+    private String pendingBuild;
 
     private Consumer<LocalInstance> onCreated = instance -> {
     };
@@ -339,6 +345,9 @@ public final class InstanceForm {
     /** Modo creacion (oculta/muestra las filas segun corresponda). */
     public void open() {
         importMode = false;
+        editing = null;
+        pendingVersion = null;
+        pendingBuild = null;
         createButton.setText("Crear");
         setExtrasVisible(true);
         nameField.clear();
@@ -380,18 +389,84 @@ public final class InstanceForm {
      */
     public void openImport(ModpackImport.PackInfo info) {
         importMode = true;
+        editing = null;
         createButton.setText("Importar");
         setExtrasVisible(false);
         nameField.setText(info == null || info.name() == null ? "" : info.name());
         versionCombo.getItems().clear();
-        versionCombo.setValue(info != null ? info.minecraftVersion() : null);
+        versionCombo.setValue(null);
+        pendingVersion = info != null ? info.minecraftVersion() : null;
         selectLoader(info != null ? info.loaderType() : null);
         updateBuildVisibility();
-        buildCombo.setValue(info != null && info.loaderBuild() != null ? info.loaderBuild() : "latest");
+        buildCombo.getItems().clear();
+        pendingBuild = info != null && info.loaderBuild() != null ? info.loaderBuild() : "latest";
         if (window == null) {
             window = new DialogWindow(ctx);
         }
         window.open(tab, "Importar instancia", 832, true);
+        loadVersions();
+    }
+
+    /**
+     * Modo edicion (2026-12-26): prellena desde instance.json (nombre, icono,
+     * version, loader, java, memory) y al guardar emite onCreated con la
+     * instancia actualizada — mismo handler que creacion.
+     */
+    public void openEdit(LocalInstance instance) {
+        importMode = false;
+        editing = instance;
+        createButton.setText("Guardar");
+        setExtrasVisible(true);
+        nameField.setText(instance.name());
+        versionCombo.getItems().clear();
+        versionCombo.setValue(null);
+        pendingVersion = instance.minecraftVersion();
+        selectLoader(instance.loader() != null ? instance.loader().type() : null);
+        updateBuildVisibility();
+        buildCombo.getItems().clear();
+        pendingBuild = instance.loader() != null && instance.loader().build() != null
+            ? instance.loader().build() : "latest";
+
+        LocalInstance.Java java = instance.java();
+        boolean mem = instance.memory() != null && instance.memory().max() != null;
+        memoryCustom.setSelected(mem);
+        memField.setText(mem ? String.valueOf(instance.memory().max()) : "");
+        boolean path = java != null && java.path() != null && !java.path().isBlank();
+        javaCustom.setSelected(path);
+        javaPathField.setText(path ? java.path() : "");
+        boolean args = java != null && java.args() != null && !java.args().isBlank();
+        argsCustom.setSelected(args);
+        argsField.setText(args ? java.args() : "");
+        boolean env = java != null && java.env() != null && !java.env().isBlank();
+        envCustom.setSelected(env);
+        envField.setText(env ? java.env() : "");
+
+        clearFieldErrors();
+        iconPath = instance.icon();
+        if (iconPath != null && !iconPath.isBlank()) {
+            javafx.scene.image.Image image = new javafx.scene.image.Image(iconPath);
+            if (image.isError()) {
+                iconPath = null;
+            } else {
+                iconPreviewImage.setImage(image);
+                iconPreviewImage.setVisible(true);
+                iconPlaceholder.setVisible(false);
+                iconName.setText(new java.io.File(iconPath).getName());
+                iconHint.setText("Click para cambiar");
+            }
+        }
+        if (iconPath == null) {
+            iconPreviewImage.setImage(null);
+            iconPreviewImage.setVisible(false);
+            iconPlaceholder.setVisible(true);
+            iconName.setText("sin icono");
+            iconHint.setText("PNG, JPG o GIF");
+        }
+        iconHint.getStyleClass().remove("form-error");
+        if (window == null) {
+            window = new DialogWindow(ctx);
+        }
+        window.open(tab, "Editar instancia", 832, true);
         loadVersions();
     }
 
@@ -445,7 +520,11 @@ public final class InstanceForm {
                 List<String> ids = versions.stream().map(VersionEntry::id).toList();
                 ctx.runLater(() -> {
                     versionCombo.getItems().setAll(ids);
-                    if (!ids.isEmpty()) {
+                    if (pendingVersion != null) {
+                        String version = pendingVersion;
+                        pendingVersion = null;
+                        versionCombo.setValue(version);
+                    } else if (!ids.isEmpty()) {
                         versionCombo.getSelectionModel().selectFirst();
                     }
                 });
@@ -486,7 +565,13 @@ public final class InstanceForm {
     private void fillBuilds(List<String> builds) {
         if (builds == null || builds.isEmpty()) {
             buildCombo.getItems().setAll(List.of("latest"));
-            buildCombo.setValue("latest");
+            if (pendingBuild != null) {
+                String build = pendingBuild;
+                pendingBuild = null;
+                buildCombo.setValue(build);
+            } else {
+                buildCombo.setValue("latest");
+            }
             return;
         }
         /* orden descendente (pedido del usuario): la ultima build arriba y al
@@ -494,7 +579,13 @@ public final class InstanceForm {
         List<String> sorted = new java.util.ArrayList<>(builds);
         sorted.sort(BUILD_DESC);
         buildCombo.getItems().setAll(sorted);
-        buildCombo.setValue("latest");
+        if (pendingBuild != null) {
+            String build = pendingBuild;
+            pendingBuild = null;
+            buildCombo.setValue(build);
+        } else {
+            buildCombo.setValue("latest");
+        }
     }
 
     /** Comparador de builds descendente con segmentos numericos ("21.1.10" >
@@ -632,6 +723,19 @@ public final class InstanceForm {
 
         InstanceStore.CreateSpec spec = new InstanceStore.CreateSpec(name, iconPath, null,
             version, loaderType, build, javaPath, null, args, env, min, max);
+
+        if (editing != null) {
+            String existing = editing.name();
+            ctx.exec(() -> {
+                try {
+                    LocalInstance updated = ctx.instanceStore().update(spec, existing, serverNames.get());
+                    ctx.runLater(() -> onCreated.accept(updated));
+                } catch (Exception e) {
+                    ctx.runLater(() -> onError.accept(message(e)));
+                }
+            });
+            return;
+        }
 
         ctx.exec(() -> {
             try {
