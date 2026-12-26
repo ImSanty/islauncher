@@ -382,6 +382,11 @@ public final class HomePanel implements Panel {
         return deleteItemByName.get(name);
     }
 
+    /** Seam del harness E2E: context menu de la instancia (probe de celdas). */
+    public ContextMenu menuFor(String name) {
+        return menuByName.get(name);
+    }
+
     /** Seam del harness E2E: primera instancia local de la lista unificada. */
     public String firstLocalInstanceName() {
         for (InstanceEntry instance : instancesCached()) {
@@ -1622,7 +1627,14 @@ public final class HomePanel implements Panel {
      * el arm expira a los 5 s para no dejar un estado colgado.
      */
     private MenuItem deleteMenuItem(String name, Region tile, ContextMenu menu) {
-        MenuItem item = new MenuItem("Eliminar", iconView("trash", 15));
+        /* chip rojo con glyph blanco (patron del play-stop de las tiles) +
+           texto rojo via .danger (feedback 2026-12-26: mismo rojo que stop). */
+        StackPane chip = new StackPane(iconView("trash", 10));
+        Region chipBg = new Region();
+        chipBg.getStyleClass().add("delete-chip-bg");
+        chip.getChildren().add(0, chipBg);
+        MenuItem item = new MenuItem("Eliminar", chip);
+        item.getStyleClass().add("danger");
         item.setOnAction(e -> {
             if (armedFor(name)) {
                 pendingDelete = null;
@@ -1631,7 +1643,7 @@ public final class HomePanel implements Panel {
                 armDelete(name, tile, menu);
             }
         });
-        menu.setOnShowing(e -> item.setText(armedFor(name) ? "Confirmar eliminación" : "Eliminar"));
+        menu.setOnShowing(e -> item.setText(armedFor(name) ? "Confirmar" : "Eliminar"));
         tileByName.put(name, tile);
         menuByName.put(name, menu);
         deleteItemByName.put(name, item);

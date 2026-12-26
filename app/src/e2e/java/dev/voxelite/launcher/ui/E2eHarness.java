@@ -16,7 +16,9 @@ import javafx.event.ActionEvent;
 import javafx.geometry.Bounds;
 import javafx.geometry.Point3D;
 import javafx.scene.Node;
+import javafx.scene.Parent;
 import javafx.scene.control.Button;
+import javafx.scene.control.ContextMenu;
 import javafx.scene.control.MenuItem;
 import javafx.scene.control.TextField;
 import javafx.scene.input.MouseEvent;
@@ -381,7 +383,29 @@ public final class E2eHarness {
             MenuItem item = shell.homePanel.deleteItem(name);
             return item == null ? "null" : item.getText();
         }));
+        /* probe: las style classes del MenuItem (.danger) llegan a la celda
+           del skin? sin propagacion el rojo del texto no aplica. */
+        String probe = ui(() -> {
+            ContextMenu menu = shell.homePanel.menuFor(name);
+            StringBuilder sb = new StringBuilder();
+            if (menu != null && menu.getScene() != null) {
+                collectMenuCells(menu.getScene().getRoot(), sb);
+            }
+            return sb.toString();
+        });
+        e2eMarker("delete-cell-classes " + probe);
         e2eMarker("deletetwo-done");
+    }
+
+    private void collectMenuCells(Node n, StringBuilder sb) {
+        if (n.getStyleClass().contains("menu-item")) {
+            sb.append('[').append(String.join(",", n.getStyleClass())).append("] ");
+        }
+        if (n instanceof Parent p) {
+            for (Node c : p.getChildrenUnmodifiable()) {
+                collectMenuCells(c, sb);
+            }
+        }
     }
 
     private void e2eMarker(String msg) {
