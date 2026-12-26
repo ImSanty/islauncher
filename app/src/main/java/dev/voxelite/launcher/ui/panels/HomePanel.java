@@ -1651,9 +1651,9 @@ public final class HomePanel implements Panel {
             } else {
                 armDelete(name);
                 /* el select cierra el menu con hide() en el mismo handler: se
-                   ignora una vez para que el swap a "Confirmar" no parpadee
-                   (hide→show entre frames era el blink reportado). */
-                menu.blockNextHide();
+                   ignoran (dos llamadas) para que el swap a "Confirmar" no
+                   parpadee ni cierre el menu (hide→show era el blink). */
+                menu.blockHides();
             }
         });
         menu.setOnShowing(e -> item.setText(armedFor(name) ? "Confirmar" : "Eliminar"));
@@ -1664,22 +1664,23 @@ public final class HomePanel implements Panel {
     }
 
     /**
-     * Menu del tile que ignora el hide del select mientras se arma el estado
-     * de confirmacion (blink 2026-12-26): el bloqueo dura un solo hide y el
-     * siguiente pasa, asi el auto-hide por click fuera y el cierre del confirm
-     * siguen funcionando normales.
+     * Menu del tile que ignora los hide del select mientras se arma el estado
+     * de confirmacion (blink 2026-12-26). hideAllMenus emite DOS hide() sobre
+     * la raiz (contextMenu.hide() + parentPopup.hide()) en el mismo dispatch:
+     * el bloqueo cubre ambas y cae en el proximo pulse, asi el auto-hide por
+     * click fuera y el cierre del confirm siguen funcionando normales.
      */
     private static final class ArmableMenu extends ContextMenu {
         private boolean blockHide;
 
-        void blockNextHide() {
+        void blockHides() {
             blockHide = true;
+            javafx.application.Platform.runLater(() -> blockHide = false);
         }
 
         @Override
         public void hide() {
             if (blockHide) {
-                blockHide = false;
                 return;
             }
             super.hide();

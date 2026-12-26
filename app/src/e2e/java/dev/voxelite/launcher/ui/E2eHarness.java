@@ -426,17 +426,18 @@ public final class E2eHarness {
             }
         });
         Thread.sleep(300);
+        /* un solo lambda = un solo dispatch: el action arma y hideAllMenus
+           emite sus DOS hide() en el mismo evento (como en el click real);
+           el runLater de limpieza corre despues de todo. */
         ui(() -> {
             MenuItem item = shell.homePanel.deleteItem(name);
-            if (item != null && item.getOnAction() != null) {
-                item.getOnAction().handle(new ActionEvent(item, item));
+            if (item == null || item.getOnAction() == null) {
+                return;
             }
-        });
-        /* hide() = el cierre que el select hace tras el action: con el arm
-           activo debe quedar IGNORADO (menu sigue showing, sin blink). */
-        ui(() -> {
+            item.getOnAction().handle(new ActionEvent(item, item));
             ContextMenu menu = shell.homePanel.menuFor(name);
             if (menu != null) {
+                menu.hide();
                 menu.hide();
             }
         });
