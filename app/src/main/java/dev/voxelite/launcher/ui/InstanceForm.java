@@ -61,6 +61,12 @@ public final class InstanceForm {
     private final TextField argsField = new TextField();
     private final CheckBox envCustom = new CheckBox("Variables de entorno");
     private final TextField envField = new TextField();
+    /* errores de validacion por field (borde rojo + mensaje bajo el control):
+       los forms normales no usan popup para campos incompletos. */
+    private final Label nameError = errorLabel();
+    private final Label versionError = errorLabel();
+    private final Label memError = errorLabel();
+    private final Label javaError = errorLabel();
     private VBox buildField;
     /* selector de icono como card del lenguaje del picker de importar:
        preview 48px + nombre + hint; click abre el FileChooser. */
@@ -100,7 +106,7 @@ public final class InstanceForm {
         nameField.getStyleClass().add("input-max-files");
         nameField.setPromptText("Nueva instancia");
         nameField.setMaxWidth(Double.MAX_VALUE);
-        HBox.setHgrow(nameField, Priority.ALWAYS);
+        nameField.textProperty().addListener((obs, old, value) -> clearError(nameField, nameError));
 
         dark(versionCombo);
         dark(loaderCombo);
@@ -109,13 +115,14 @@ public final class InstanceForm {
         versionCombo.setEditable(true);
         versionCombo.setPromptText("1.21.4");
         versionCombo.setMaxWidth(Double.MAX_VALUE);
-        HBox.setHgrow(versionCombo, Priority.ALWAYS);
-        versionCombo.valueProperty().addListener((obs, old, value) -> loadBuilds());
+        versionCombo.valueProperty().addListener((obs, old, value) -> {
+            clearError(versionCombo, versionError);
+            loadBuilds();
+        });
 
         loaderCombo.getItems().addAll(LOADER_LABELS.values());
         loaderCombo.getSelectionModel().selectFirst();
         loaderCombo.setMaxWidth(Double.MAX_VALUE);
-        HBox.setHgrow(loaderCombo, Priority.ALWAYS);
         /* sin loader la build no aplica: se oculta la fila (feedback visual del
            form: un combo "latest" muerto junto a "Sin loader" confundia). */
         buildField = field("Version del loader", buildCombo);
@@ -135,6 +142,7 @@ public final class InstanceForm {
         memField.setPromptText("GB");
         memField.setDisable(true);
         HBox.setHgrow(memField, Priority.ALWAYS);
+        memField.textProperty().addListener((obs, old, value) -> clearError(memField, memError));
         memoryCustom.selectedProperty().addListener((obs, old, value) -> memField.setDisable(!value));
 
         /* clase propia + Hgrow: el CSS compartido ponia 420 fijos y en la
@@ -143,6 +151,7 @@ public final class InstanceForm {
         javaPathField.setPromptText("ruta del ejecutable java");
         javaPathField.setDisable(true);
         HBox.setHgrow(javaPathField, Priority.ALWAYS);
+        javaPathField.textProperty().addListener((obs, old, value) -> clearError(javaPathField, javaError));
         javaCustom.selectedProperty().addListener((obs, old, value) -> {
             javaPathField.setDisable(!value);
             javaBrowseButton.setDisable(!value);
@@ -195,8 +204,8 @@ public final class InstanceForm {
         /* columna JAVA: los 4 overrides (memoria/runtime/args/env) en un box
            inset + el icono abajo; toggle por fila → campo off = global. */
         VBox javaBox = new VBox(14,
-            toggleRow(memoryCustom, memField),
-            toggleRow(javaCustom, javaPathField, javaBrowseButton),
+            toggleRow(memoryCustom, memField), memError,
+            toggleRow(javaCustom, javaPathField, javaBrowseButton), javaError,
             toggleRow(argsCustom, argsField),
             toggleRow(envCustom, envField));
         javaBox.getStyleClass().add("form-box");
@@ -207,8 +216,8 @@ public final class InstanceForm {
         javaColumn.setMaxWidth(Double.MAX_VALUE);
 
         VBox instanceBox = new VBox(16,
-            field("Nombre", nameField),
-            field("Version de Minecraft", versionCombo),
+            new VBox(6, label("Nombre"), nameField, nameError),
+            new VBox(6, label("Version de Minecraft"), versionCombo, versionError),
             field("Loader", loaderCombo),
             buildField);
         instanceBox.getStyleClass().add("form-box");
@@ -257,6 +266,11 @@ public final class InstanceForm {
         return cancelButton;
     }
 
+    /** Seam del crear para el harness E2E (shot de validacion por field). */
+    public Button createButton() {
+        return createButton;
+    }
+
     /** Seam del combo de loader para el harness E2E (shot con loader custom). */
     public ComboBox<String> loaderCombo() {
         return loaderCombo;
@@ -281,6 +295,10 @@ public final class InstanceForm {
 
     public TextField memField() {
         return memField;
+    }
+
+    public TextField nameField() {
+        return nameField;
     }
 
     public TextField javaPathField() {
@@ -333,6 +351,7 @@ public final class InstanceForm {
         updateBuildVisibility();
         buildCombo.setValue("latest");
         buildCombo.getItems().clear();
+        clearFieldErrors();
         memoryCustom.setSelected(false);
         memField.clear();
         javaCustom.setSelected(false);
@@ -346,6 +365,7 @@ public final class InstanceForm {
         iconPreviewImage.setVisible(false);
         iconPlaceholder.setVisible(true);
         iconName.setText("sin icono");
+        iconHint.getStyleClass().remove("form-error");
         iconHint.setText("PNG, JPG o GIF");
         if (window == null) {
             window = new DialogWindow(ctx);
@@ -538,7 +558,7 @@ public final class InstanceForm {
         String path = file.getAbsolutePath().replace('\\', '/');
         String check = path.replace(".exe", "");
         if (!check.endsWith("java") && !check.endsWith("javaw")) {
-            onError.accept("El archivo debe llamarse java o javaw");
+            markError(javaPathField, javaError, "El archivo debe llamarse java o javaw");
             return;
         }
         javaPathField.setText(path);
@@ -556,10 +576,12 @@ public final class InstanceForm {
         iconPath = file.getAbsolutePath();
         javafx.scene.image.Image image = new javafx.scene.image.Image(iconPath);
         if (image.isError()) {
-            onError.accept("No se pudo leer la imagen del icono");
+            iconHint.getStyleClass().add("form-error");
+            iconHint.setText("No se pudo leer la imagen");
             iconPath = null;
             return;
         }
+        iconHint.getStyleClass().remove("form-error");
         iconPreviewImage.setImage(image);
         iconPreviewImage.setVisible(true);
         iconPlaceholder.setVisible(false);
@@ -570,13 +592,15 @@ public final class InstanceForm {
     private void create() {
         String name = nameField.getText() == null ? "" : nameField.getText().trim();
         String version = value(versionCombo);
+        clearFieldErrors();
+        boolean valid = true;
         if (name.isEmpty()) {
-            onError.accept("Ponele un nombre a la instancia");
-            return;
+            markError(nameField, nameError, "Ponele un nombre a la instancia");
+            valid = false;
         }
         if (version == null || version.isBlank()) {
-            onError.accept("Elegi la version de Minecraft");
-            return;
+            markError(versionCombo, versionError, "Elegi la version de Minecraft");
+            valid = false;
         }
         String loaderType = loaderType();
         String build = loaderType == null ? null : value(buildCombo);
@@ -587,9 +611,12 @@ public final class InstanceForm {
                 min = Double.parseDouble(memField.getText().trim());
                 max = min; /* heap fijo: -Xms=-Xmx */
             } catch (Exception e) {
-                onError.accept("La memoria debe ser numerica (GB)");
-                return;
+                markError(memField, memError, "La memoria debe ser numerica (GB)");
+                valid = false;
             }
+        }
+        if (!valid) {
+            return;
         }
         String javaPath = javaCustom.isSelected() && !javaPathField.getText().isBlank()
             ? javaPathField.getText().trim() : null;
@@ -656,6 +683,35 @@ public final class InstanceForm {
      * grupo y no campo-a-campo. */
     private static VBox field(String text, Node control) {
         return new VBox(6, label(text), control);
+    }
+
+    private static Label errorLabel() {
+        Label label = new Label();
+        label.getStyleClass().add("form-error");
+        label.setVisible(false);
+        label.setManaged(false);
+        return label;
+    }
+
+    /** Borde rojo en el control + mensaje bajo el field (forms normales). */
+    private static void markError(Node control, Label error, String message) {
+        control.getStyleClass().add("input-error");
+        error.setText(message);
+        error.setVisible(true);
+        error.setManaged(true);
+    }
+
+    private static void clearError(Node control, Label error) {
+        control.getStyleClass().remove("input-error");
+        error.setVisible(false);
+        error.setManaged(false);
+    }
+
+    private void clearFieldErrors() {
+        clearError(nameField, nameError);
+        clearError(versionCombo, versionError);
+        clearError(memField, memError);
+        clearError(javaPathField, javaError);
     }
 
     private static Label title() {

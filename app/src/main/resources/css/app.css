@@ -545,6 +545,11 @@ TextField:focused, PasswordField:focused {
 .form-box .text-field { -fx-padding: 10 16; }
 /* slot del selector de icono: glyph "+" muted mientras no hay imagen. */
 .form-icon-placeholder { -fx-text-fill: #8a8a8a; -fx-font-size: 18px; -fx-font-weight: bold; }
+/* validacion por field: borde rojo + mensaje bajo el control (sin popup). */
+.form-error { -fx-text-fill: #f25573; -fx-font-size: 12px; }
+.input-error { -fx-border-color: #f25573; -fx-border-width: 1; }
+.text-field.input-error { -fx-border-radius: 6; -fx-background-radius: 6; }
+.combo-box.input-error { -fx-border-radius: 8; }
 
 /* combos oscuros solidos (seleccion de version MC / loader / build) */
 .dark-combo {

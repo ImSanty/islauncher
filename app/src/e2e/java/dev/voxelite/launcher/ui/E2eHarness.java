@@ -310,8 +310,13 @@ public final class E2eHarness {
         clickFX(shell.homePanel.newInstanceButton());
         Thread.sleep(1500); /* loadVersions (worker) resuelve antes del shot */
         shotWin("Nueva instancia", "form-idle.png");
+        /* validacion por field: crear sin nombre marca el field (sin popup). */
+        clickFX(shell.homePanel.instanceForm().createButton());
+        Thread.sleep(400);
+        shotWin("Nueva instancia", "form-error.png");
         ui(() -> {
             var form = shell.homePanel.instanceForm();
+            form.nameField().setText("Mi Pack"); /* limpia el error del field */
             form.memoryCustom().setSelected(true);
             form.memField().setText("4");
             form.javaCustom().setSelected(true);
