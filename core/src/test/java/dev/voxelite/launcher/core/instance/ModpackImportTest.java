@@ -55,6 +55,37 @@ class ModpackImportTest {
         }
     }
 
+    /** 4.x: copyTree emite progreso por archivo (element "copy") — el flyout
+     *  muestra % real durante la copia (antes la copia corría en 0%). */
+    @Test
+    void copyTreeEmitsProgress(@TempDir Path dir) throws Exception {
+        Path src = Files.createDirectories(dir.resolve("src"));
+        Path mods = Files.createDirectories(src.resolve("mods"));
+        Files.writeString(mods.resolve("a.jar"), "a");
+        Files.writeString(mods.resolve("b.jar"), "b");
+        Files.writeString(src.resolve("instance.json"), "{}");
+        List<int[]> events = new ArrayList<>();
+        ModpackImport.copyTree(src, dir.resolve("dst"), List.of("instance.json", "logs"),
+            new ModpackImport.Progress() {
+                @Override
+                public void error(String message) {
+                }
+
+                @Override
+                public void progress(long downloaded, long total, String element) {
+                    assertEquals("copy", element);
+                    events.add(new int[] { (int) downloaded, (int) total });
+                }
+            });
+        assertEquals(2, events.size());
+        assertEquals(1, events.get(0)[0]); /* primer archivo copiado */
+        assertEquals(2, events.get(0)[1]); /* total = archivos copiables */
+        assertEquals(2, events.get(1)[0]);
+        assertEquals(2, events.get(1)[1]);
+        assertTrue(Files.exists(dir.resolve("dst/mods/a.jar")));
+        assertTrue(Files.exists(dir.resolve("dst/mods/b.jar")));
+    }
+
     private static void writeZip(Path zip, String... entries) throws Exception {
         try (ZipOutputStream out = new ZipOutputStream(Files.newOutputStream(zip))) {
             for (int i = 0; i < entries.length; i += 2) {

@@ -266,6 +266,8 @@ public final class HomePanel implements Panel {
     private final List<DlRow> importLog = Collections.synchronizedList(new ArrayList<>());
     private volatile boolean importActive;
     private volatile double importPercent;
+    /** Paso activo del import ("Copiando" → "Descargando") para el % del flyout. */
+    private volatile String importStep = "Copiando";
     private volatile String importName;
     private volatile long importStartedMs;
     private volatile long lastImportUiMs;
@@ -759,7 +761,7 @@ public final class HomePanel implements Panel {
             if (prepared == null) {
                 return;
             }
-            importRow("Version/loader", "Listo");
+            importRow("Version y loader", "Listo");
             installPrepared(prepared, new ModpackImport.PackInfo(spec.name(), spec.minecraftVersion(),
                 spec.loaderType(), spec.loaderBuild(), prepared.info().files(), prepared.info().warnings()));
         });
@@ -1863,7 +1865,7 @@ public final class HomePanel implements Panel {
             ModpackImport.discard(pendingImport);
             pendingImport = null;
             importActive = false;
-            importRow("Version/loader", "Cancelado");
+            importRow("Version y loader", "Cancelado");
             refreshDlPopUi();
         }
         renderInstanceView();
@@ -1984,7 +1986,7 @@ public final class HomePanel implements Panel {
                     /* flyout idle mientras el form completa los datos: no hay
                        descarga activa, solo la fila de datos pendientes. */
                     importActive = false;
-                    importRow("Version/loader", "Pendiente");
+                    importRow("Version y loader", "Pendiente");
                     refreshDlPopUi();
                     ctx.runLater(() -> instanceForm.openImport(info));
                     return;
@@ -2006,9 +2008,10 @@ public final class HomePanel implements Panel {
         importActive = true;
         importName = info.name();
         importPercent = 0;
+        importStep = "Copiando"; /* la copia corre antes que cualquier descarga */
         String downloadLabel = info.files().isEmpty() ? null
             : "Descargar " + info.files().size() + " archivos";
-        importRow(downloadLabel == null ? "Copiar a instancia" : downloadLabel, "En curso");
+        importRow("Copiar a instancia", "En curso");
         refreshDlPopUi();
         ctx.runLater(() -> progressPopup().open("Importando",
             "Preparando instancia " + info.name(), "var(--color)", true, false, false));
@@ -2025,10 +2028,25 @@ public final class HomePanel implements Panel {
                         public void progress(long downloaded, long total, String element) {
                             long percent = total > 0 ? Math.min(100, downloaded * 100 / total) : 0;
                             importPercent = percent;
+                            long now = System.currentTimeMillis();
+                            if ("copy".equals(element)) {
+                                /* copia de la carpeta/pack: % real por archivo
+                                   (el flyout antes quedaba en 0 hasta el final). */
+                                importStep = "Copiando";
+                                if (now - lastImportUiMs >= 250 || percent >= 100) {
+                                    lastImportUiMs = now;
+                                    importRow("Copiar a instancia",
+                                        percent >= 100 ? "Listo" : "Copiando " + percent + "%");
+                                    refreshDlPopUi();
+                                }
+                                ctx.runLater(() -> progressPopup().open("Importando",
+                                    "Copiando " + percent + "%", "var(--color)", true, false, false));
+                                return;
+                            }
+                            importStep = "Descargando";
                             /* el flyout se repinta con throttle (el callback va
                                por cada chunk del downloader); el popup sigue
                                cada update para el % visible. */
-                            long now = System.currentTimeMillis();
                             if (downloadLabel != null && (now - lastImportUiMs >= 250 || percent >= 100)) {
                                 lastImportUiMs = now;
                                 if (percent >= 100) {
@@ -2044,11 +2062,10 @@ public final class HomePanel implements Panel {
                         }
                     }, 5, 5 * 60 * 1000L);
                 importActive = false;
+                importRow("Copiar a instancia", "Listo");
                 if (downloadLabel != null) {
                     importRow(downloadLabel, "Listo");
                     importRow("Verificar hashes", "Verificado");
-                } else {
-                    importRow("Copiar a instancia", "Listo");
                 }
                 importRow("Duración total", duration(importStartedMs));
                 refreshDlPopUi();
@@ -2344,9 +2361,9 @@ public final class HomePanel implements Panel {
                 dlBtn.setText(pctText);
             } else if (importActive) {
                 /* import en curso (2026-12-25): fase/barra del flyout comparten
-                   el espacio del launch — misma lectura "Importando X%". */
+                   el espacio del launch — lectura "Copiando/Descargando X%". */
                 int percent = (int) Math.round(Math.max(0, Math.min(100, importPercent)));
-                String pctText = "Importando " + percent + "%";
+                String pctText = importStep + " " + percent + "%";
                 dlPhase.setText(pctText);
                 dlProgressBar.setVisible(true);
                 dlProgressBar.setManaged(true);
@@ -2486,9 +2503,10 @@ public final class HomePanel implements Panel {
      * importacion del log del flyout (pasos + duracion) en fase activa o
      * final — capturas del log de importacion sin importar packs de verdad.
      */
-    public void dlSimulateImport(boolean active, double percent, String name, String[][] rows) {
+    public void dlSimulateImport(boolean active, double percent, String step, String name, String[][] rows) {
         importActive = active;
         importPercent = percent;
+        importStep = step;
         importName = name;
         launchActive = false;
         gameRunning = false;

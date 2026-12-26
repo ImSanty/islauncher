@@ -260,7 +260,7 @@ public final class ModpackImport {
         LocalInstance created = store.create(spec, serverNames);
         Path target = store.pathOf(created.name());
 
-        copyTree(source, target, List.of("instance.json", "logs", "crash-reports", ".cache"));
+        copyTree(source, target, List.of("instance.json", "logs", "crash-reports", ".cache"), progress);
 
         if (!info.files().isEmpty()) {
             download(store, created, target, info.files(), progress, parallel, timeout);
@@ -388,26 +388,48 @@ public final class ModpackImport {
         }
     }
 
-    private static void copyTree(Path from, Path to, List<String> excluded) throws InstanceException {
+    /**
+     * Copia el pack al dir de la instancia; emite progreso por archivo
+     * (`element` = "copy") para que el flyout muestre % real durante la copia
+     * (antes la copia corria silenciosa y el % quedaba en 0 hasta el final).
+     * Package-private: el test de core verifica el emit.
+     */
+    static void copyTree(Path from, Path to, List<String> excluded, Progress progress) throws InstanceException {
         try {
             Files.createDirectories(to);
+            List<Path> paths;
             try (var stream = Files.walk(from)) {
-                List<Path> paths = stream.toList();
-                for (Path path : paths) {
-                    String relative = from.relativize(path).toString().replace('\\', '/');
-                    if (relative.isEmpty()) {
-                        continue;
-                    }
-                    String top = relative.split("/")[0];
-                    if (excluded.contains(top)) {
-                        continue;
-                    }
-                    Path dest = to.resolve(relative);
-                    if (Files.isDirectory(path)) {
-                        Files.createDirectories(dest);
-                    } else {
-                        Files.createDirectories(dest.getParent());
-                        Files.copy(path, dest, StandardCopyOption.REPLACE_EXISTING);
+                paths = stream.toList();
+            }
+            int total = 0;
+            for (Path path : paths) {
+                if (Files.isDirectory(path)) {
+                    continue;
+                }
+                String relative = from.relativize(path).toString().replace('\\', '/');
+                if (relative.isEmpty() || excluded.contains(relative.split("/")[0])) {
+                    continue;
+                }
+                total++;
+            }
+            int done = 0;
+            for (Path path : paths) {
+                String relative = from.relativize(path).toString().replace('\\', '/');
+                if (relative.isEmpty()) {
+                    continue;
+                }
+                String top = relative.split("/")[0];
+                if (excluded.contains(top)) {
+                    continue;
+                }
+                Path dest = to.resolve(relative);
+                if (Files.isDirectory(path)) {
+                    Files.createDirectories(dest);
+                } else {
+                    Files.createDirectories(dest.getParent());
+                    Files.copy(path, dest, StandardCopyOption.REPLACE_EXISTING);
+                    if (progress != null) {
+                        progress.progress(++done, total, "copy");
                     }
                 }
             }

@@ -330,18 +330,20 @@ public final class E2eHarness {
         Thread.sleep(1200);
         clickFX(shell.homePanel.dlBtn()); /* abre el flyout real */
         Thread.sleep(300);
-        ui(() -> shell.homePanel.dlSimulateImport(true, 62, "Snapshot", new String[][] {
-            {"Origen: .mrpack", "Listo"},
-            {"Descargar 14 archivos", "Descargando 62%"},
-            {"Verificar hashes", "En curso"},
+        ui(() -> shell.homePanel.dlSimulateImport(true, 40, "Copiando", "NeoForge 1.21.1", new String[][] {
+            {"Origen: Carpeta", "Listo"},
+            {"Version y loader", "Listo"},
+            {"Copiar a instancia", "Copiando 40%"},
         }));
         Thread.sleep(400);
         shotWin("VoxeliteLauncher", "dl-import-active.png");
-        ui(() -> shell.homePanel.dlSimulateImport(false, 100, "Snapshot", new String[][] {
-            {"Origen: .mrpack", "Listo"},
+        ui(() -> shell.homePanel.dlSimulateImport(false, 100, "Descargando", "NeoForge 1.21.1", new String[][] {
+            {"Origen: Carpeta", "Listo"},
+            {"Version y loader", "Listo"},
+            {"Copiar a instancia", "Listo"},
             {"Descargar 14 archivos", "Listo"},
             {"Verificar hashes", "Verificado"},
-            {"Duración total", "12.4 s"},
+            {"Duración total", "50.6 s"},
         }));
         Thread.sleep(400);
         shotWin("VoxeliteLauncher", "dl-import-done.png");
