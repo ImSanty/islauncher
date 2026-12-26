@@ -1082,10 +1082,68 @@ public final class SettingsPanel implements Panel {
 
         VBox info = new VBox(8, nameRow, meta);
         HBox.setHgrow(info, Priority.ALWAYS);
-        HBox card = new HBox(16, tile, info);
+        updateButton = styleButton(new Button("Comprobar actualizaciones"), false);
+        updateButton.setOnAction(e -> checkUpdates());
+        HBox card = new HBox(16, tile, info, updateButton);
         card.getStyleClass().add("about-card");
         card.setAlignment(Pos.CENTER_LEFT);
         return card;
+    }
+
+    private Button updateButton;
+
+    /** Check manual (pedido usuario 2026-12-26): el mismo check no-fatal del
+     *  splash. Si hay update, el popup OK reinicia el launcher — al arrancar
+     *  de nuevo el splash chequea e instala (downloadAndInstall desacoplado). */
+    private void checkUpdates() {
+        updateButton.setDisable(true);
+        String label = updateButton.getText();
+        updateButton.setText("Comprobando...");
+        ctx.exec(() -> {
+            UpdateChecker.Info info = null;
+            try {
+                info = UpdateChecker.check(LauncherApp.appVersion());
+            } catch (Exception e) {
+                ctx.launcherLog.error("update manual: " + e.getMessage());
+            }
+            UpdateChecker.Info found = info;
+            ctx.runLater(() -> {
+                updateButton.setDisable(false);
+                updateButton.setText(label);
+                if (found == null) {
+                    shell.popupOpen("Actualizaciones", "No hay actualizaciones disponibles.",
+                        "var(--color)", true, true, false);
+                } else {
+                    shell.popupOpen("Actualizacion disponible",
+                        "Version " + found.version() + " disponible.<br/>"
+                            + "El launcher se reiniciara para instalarla.",
+                        "var(--color)", true, true, false);
+                    shell.popup().okButton().setOnAction(ev -> restartForUpdate());
+                }
+            });
+        });
+    }
+
+    /** Relanza el stub exe y sale: el splash al re-arrancar chequea e instala.
+     *  En dev no hay stub (unreachable: el check devuelve null en dev). */
+    private void restartForUpdate() {
+        ctx.exec(() -> {
+            String exe = UpdateChecker.launcherExe();
+            try {
+                new ProcessBuilder(exe).start();
+            } catch (Exception e) {
+                ctx.launcherLog.error("update: no se pudo relanzar el launcher (" + e.getMessage() + ")");
+                ctx.runLater(() -> shell.popupOpen("Error",
+                    "No se pudo reiniciar el launcher; cerralo y reabrilo.", "red", true, true, false));
+                return;
+            }
+            ctx.runLater(() -> System.exit(0));
+        });
+    }
+
+    /** Accessor para el harness e2e (aboutshot). */
+    public Button updateButton() {
+        return updateButton;
     }
 
     /** Fila del meta-grid (key muted + valor); devuelve la fila siguiente. */

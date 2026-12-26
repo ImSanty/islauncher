@@ -167,24 +167,7 @@ public final class UpdateChecker {
         // stub); fallback: derivar el stub del path de java.exe (runtime\bin →
         // raíz del app); fallback: directorio per-user default. Solo se relanza
         // si msiexec terminó con éxito (exit 0).
-        String exe = null;
-        java.util.Optional<String> parentCmd = ProcessHandle.current().parent()
-            .flatMap(h -> h.info().command());
-        if (parentCmd.isPresent() && parentCmd.get().endsWith("VoxeliteLauncher.exe")) {
-            exe = parentCmd.get();
-        }
-        if (exe == null) {
-            java.util.Optional<String> cmd = ProcessHandle.current().info().command();
-            if (cmd.isPresent()) {
-                Path p = Path.of(cmd.get());
-                if (p.getParent() != null && p.getParent().getParent() != null) {
-                    exe = p.getParent().getParent().resolve("VoxeliteLauncher.exe").toString();
-                }
-            }
-        }
-        if (exe == null) {
-            exe = System.getenv("LOCALAPPDATA") + "\\VoxeliteLauncher\\VoxeliteLauncher.exe";
-        }
+        String exe = launcherExe();
         String cmd = "$p=Get-Process -Id " + pid + " -ErrorAction SilentlyContinue;"
             + "$w=0;while($p -and $w -lt 120){Start-Sleep -Milliseconds 500;$w++;"
             + "$p=Get-Process -Id " + pid + " -ErrorAction SilentlyContinue};"
@@ -194,5 +177,25 @@ public final class UpdateChecker {
             + "if($r.ExitCode -eq 0){Start-Process '" + exe + "';}"
             + "Remove-Item -Force '" + dest + "' -ErrorAction SilentlyContinue";
         new ProcessBuilder("powershell.exe", "-NoProfile", "-WindowStyle", "Hidden", "-Command", cmd).start();
+    }
+
+    /** Stub exe del launcher: el proceso padre (el exe spawnea java.exe como
+     *  child), derivado del path de java.exe (runtime\bin → raiz del app) o el
+     *  default per-user. Lo usan el relanzado post-install y el reinicio manual
+     *  de la card "Acerca de esta app" (pedido usuario 2026-12-26). */
+    public static String launcherExe() {
+        java.util.Optional<String> parentCmd = ProcessHandle.current().parent()
+            .flatMap(h -> h.info().command());
+        if (parentCmd.isPresent() && parentCmd.get().endsWith("VoxeliteLauncher.exe")) {
+            return parentCmd.get();
+        }
+        java.util.Optional<String> cmd = ProcessHandle.current().info().command();
+        if (cmd.isPresent()) {
+            Path p = Path.of(cmd.get());
+            if (p.getParent() != null && p.getParent().getParent() != null) {
+                return p.getParent().getParent().resolve("VoxeliteLauncher.exe").toString();
+            }
+        }
+        return System.getenv("LOCALAPPDATA") + "\\VoxeliteLauncher\\VoxeliteLauncher.exe";
     }
 }
