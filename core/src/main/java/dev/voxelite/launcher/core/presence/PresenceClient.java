@@ -104,7 +104,17 @@ public final class PresenceClient {
         if (headBase64 != null && !headBase64.isBlank()) {
             payload.addProperty("head", headBase64);
         }
+        JsonObject previous = lastPayload;
         lastPayload = payload;
+        /* Cambio de cuenta: la entrada anterior deja de ser propia → DELETE de
+           su uuid (si no, el backend la conserva por TTL y aparece como ajena
+           en el board: bug del usuario al volver a una cuenta MS). */
+        if (previous != null) {
+            String previousUuid = previous.get("uuid").getAsString();
+            if (!previousUuid.equalsIgnoreCase(payload.get("uuid").getAsString())) {
+                deleteEntry(previousUuid);
+            }
+        }
         // Cada acción que cambia estado fuerza el refresco del listado propio
         // (no esperar el próximo poll): la lista se actualiza al instante.
         if (tryPush(payload)) {
@@ -116,12 +126,14 @@ public final class PresenceClient {
     public void clear() {
         JsonObject payload = lastPayload;
         lastPayload = null;
-        if (payload == null) {
-            return;
+        if (payload != null) {
+            deleteEntry(payload.get("uuid").getAsString());
         }
+    }
+
+    private void deleteEntry(String uuid) {
         try {
-            Http.sendJson("DELETE", base + "/launcher/presence?uuid=" + payload.get("uuid").getAsString(),
-                    null, null, EXIT_TIMEOUT);
+            Http.sendJson("DELETE", base + "/launcher/presence?uuid=" + uuid, null, null, EXIT_TIMEOUT);
         } catch (Exception e) {
             // Best-effort: la entrada expira por TTL aunque el DELETE falle.
         }

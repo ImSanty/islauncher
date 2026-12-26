@@ -177,6 +177,19 @@ class PresenceClientTest {
         assertTrue(requests.stream().anyMatch(r -> r.startsWith("DELETE /v1/launcher/presence?uuid=u1")));
     }
 
+    /** Cambio de cuenta: la entrada del uuid anterior se borra (no queda ajena). */
+    @Test
+    void submitSwitchDeletesPreviousEntry() throws Exception {
+        startServer();
+        PresenceClient client = new PresenceClient(base, msg -> {});
+
+        client.submit("u1", "Alice", null, null, false);
+        client.submit("u2", "Bob", null, null, false);
+
+        assertTrue(requests.stream().anyMatch(r -> r.startsWith("DELETE /v1/launcher/presence?uuid=u1")));
+        assertTrue(requests.stream().anyMatch(r -> r.startsWith("PUT") && r.contains("\"uuid\":\"u2\"")));
+    }
+
     @Test
     void othersFiltersSelf() {
         List<PresenceEntry> players = List.of(
