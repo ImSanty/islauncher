@@ -63,7 +63,6 @@ public final class InstanceForm {
     private final TextField envField = new TextField();
     /* errores de validacion por field (borde rojo + mensaje bajo el control):
        los forms normales no usan popup para campos incompletos. */
-    private final Label nameError = errorLabel();
     private final Label versionError = errorLabel();
     private final Label memError = errorLabel();
     private final Label javaError = errorLabel();
@@ -106,7 +105,6 @@ public final class InstanceForm {
         nameField.getStyleClass().add("input-max-files");
         nameField.setPromptText("Nueva instancia");
         nameField.setMaxWidth(Double.MAX_VALUE);
-        nameField.textProperty().addListener((obs, old, value) -> clearError(nameField, nameError));
 
         dark(versionCombo);
         dark(loaderCombo);
@@ -216,7 +214,7 @@ public final class InstanceForm {
         javaColumn.setMaxWidth(Double.MAX_VALUE);
 
         VBox instanceBox = new VBox(16,
-            new VBox(6, label("Nombre"), nameField, nameError),
+            new VBox(6, label("Nombre"), nameField),
             new VBox(6, label("Version de Minecraft"), versionCombo, versionError),
             field("Loader", loaderCombo),
             buildField);
@@ -590,14 +588,15 @@ public final class InstanceForm {
     }
 
     private void create() {
+        /* nombre opcional: vacio → el nombre del placeholder; el dedupe
+           "(n)" lo resuelve InstanceStore (Nueva instancia, (2), (3), ...). */
         String name = nameField.getText() == null ? "" : nameField.getText().trim();
+        if (name.isEmpty()) {
+            name = nameField.getPromptText();
+        }
         String version = value(versionCombo);
         clearFieldErrors();
         boolean valid = true;
-        if (name.isEmpty()) {
-            markError(nameField, nameError, "Ponele un nombre a la instancia");
-            valid = false;
-        }
         if (version == null || version.isBlank()) {
             markError(versionCombo, versionError, "Elegi la version de Minecraft");
             valid = false;
@@ -708,7 +707,6 @@ public final class InstanceForm {
     }
 
     private void clearFieldErrors() {
-        clearError(nameField, nameError);
         clearError(versionCombo, versionError);
         clearError(memField, memError);
         clearError(javaPathField, javaError);
