@@ -112,6 +112,50 @@ Label {
 }
 .popup-cancel:hover { -fx-text-fill: #f5f5f5; }
 
+/* ----------------------------------------------------------------- import */
+
+/* Picker de importar (redesign 2026-12-25): cards de opción con chip verde +
+   nombre + hint. Los botones verdes planos pesaban demasiado en un dialog
+   pequeño; el inset oscuro con borde -border y hover -surface-hover replica el
+   lenguaje de las tiles (inset más oscuro que el fondo, hover lo aclara). El
+   lift/press lo engancha Motion vía la clase .import-option. */
+.import-title {
+    -fx-font-size: 18px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #f5f5f5;
+}
+.import-sub {
+    -fx-font-size: 12px;
+    -fx-text-fill: -text-muted;
+}
+.import-options { -fx-padding: 6 0 0 0; }
+.import-option {
+    -fx-background-color: -dark-color;
+    -fx-border-color: -border;
+    -fx-border-width: 1;
+    -fx-background-radius: 12;
+    -fx-border-radius: 12;
+    -fx-padding: 12 14;
+    -fx-alignment: center-left;
+    -fx-cursor: hand;
+}
+.import-option:hover { -fx-background-color: -surface-hover; }
+.import-chip {
+    -fx-background-color: -element-color;
+    -fx-background-radius: 10;
+    -fx-min-width: 42;
+    -fx-min-height: 42;
+}
+.import-option-name {
+    -fx-font-size: 14px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #f5f5f5;
+}
+.import-option-hint {
+    -fx-font-size: 12px;
+    -fx-text-fill: -text-muted;
+}
+
 /* ------------------------------------------------------------------- login */
 
 /* inputs genéricos (settings/console); el login los sobreescribe con

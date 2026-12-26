@@ -37,7 +37,8 @@ public final class Motion {
             "console-btn", "rpc-btn",
             "close-btn", "max-files-btn", "size-btn", "java-path-btn",
             "tile-play", /* chip de play: hover/press con respuesta */
-            "tile"); /* tile completo de instancia: hover/press con respuesta */
+            "tile", /* tile completo de instancia: hover/press con respuesta */
+            "import-option"); /* cards del picker de importar: mismo lift/press */
 
     private static final Interpolator EASE = Interpolator.SPLINE(0.25, 0.1, 0.25, 1);
 

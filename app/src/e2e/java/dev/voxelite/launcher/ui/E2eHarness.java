@@ -64,6 +64,8 @@ public final class E2eHarness {
                 e2eStatusShot();
             } else if ("switchshot".equals(mode)) {
                 e2eSwitchShot();
+            } else if ("importshot".equals(mode)) {
+                e2eImportShot();
             } else if ("run2".equals(mode)) {
                 e2eRun2();
             } else {
@@ -280,6 +282,38 @@ public final class E2eHarness {
         Thread.sleep(4000);
         shotWin("VoxeliteLauncher", "sw-5.png");
         e2eMarker("switchshot-done");
+    }
+
+    /**
+     * Import picker (redesign 2026-12-25): dialog idle + primera card en hover
+     * (-surface-hover + lift). El hover es FX-level: el robot no registra
+     * MOUSE_ENTERED en contexto automatizado (ver feedback tilehover).
+     */
+    private void e2eImportShot() throws Exception {
+        if (!waitFor(() -> ui(() -> panelVisible("home")), 60000)) {
+            e2eMarker("FAIL home-visible");
+            return;
+        }
+        Thread.sleep(1200);
+        clickFX(shell.homePanel.importButton());
+        if (!waitFor(() -> ui(() -> shell.homePanel.importCards().size() == 2), 8000)) {
+            e2eMarker("FAIL picker-open");
+            return;
+        }
+        Thread.sleep(500);
+        shotWin("Importar", "20-import.png");
+        ui(() -> {
+            Node card = shell.homePanel.importCards().get(0);
+            if (card.getOnMouseEntered() != null) {
+                card.getOnMouseEntered().handle(new MouseEvent(
+                    MouseEvent.MOUSE_ENTERED, 0, 0, 0, 0, MouseButton.PRIMARY, 1,
+                    false, false, false, false, false, false, false, false, false, false,
+                    new PickResult(card, new Point3D(0, 0, 0), 0)));
+            }
+        });
+        Thread.sleep(600);
+        shotWin("Importar", "21-import-hover.png");
+        e2eMarker("importshot-done");
     }
 
     private void e2eMarker(String msg) {

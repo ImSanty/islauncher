@@ -161,6 +161,8 @@ public final class HomePanel implements Panel {
     /** Chip de count del header del dialog de novedades (section-count). */
     private Label newsCount;
     private VBox pickerTab;
+    /** Cards del picker de importar (seam del harness E2E: hover por nodo). */
+    private List<HBox> importCards = List.of();
     /** Nombre de la instancia seleccionada (lo usan el rail y el launch). */
     private volatile String currentSelected;
     /** Popup de progreso del import (se arma en attach, como el InstanceForm). */
@@ -297,6 +299,16 @@ public final class HomePanel implements Panel {
             }
         }
         return tiles;
+    }
+
+    /** Seam del harness E2E: botón Importar del toolbar (abre el picker). */
+    public Button importButton() {
+        return importFileButton;
+    }
+
+    /** Seam del harness E2E: cards del picker (hover FX-level por nodo). */
+    public List<HBox> importCards() {
+        return importCards;
     }
 
     /** Seam del harness E2E: pill del strip abre el dialog para el shot. */
@@ -1799,42 +1811,64 @@ public final class HomePanel implements Panel {
     // ---------------------------------------------------------------- import
 
     /**
-     * Importar unificado (rework v5): mini popup oscuro con las dos fuentes —
-     * archivo (.mrpack/.zip) o carpeta de instancia. Ambas caen en el mismo
-     * pipeline (`importFrom` → ModpackImport.prepare); el DnD sigue aceptando
-     * ambos sin popup.
+     * Importar unificado (rework v5, redesign 2026-12-25): dialog oscuro con
+     * dos cards de opción (chip verde + nombre + hint) en vez de los botones
+     * verdes planos del primer intento — mismo lenguaje que las tiles de
+     * instancia (inset oscuro, hover -surface-hover + lift de Motion). Ambas
+     * fuentes caen en el mismo pipeline (`importFrom` → ModpackImport.prepare);
+     * el DnD sigue aceptando ambos sin popup.
      */
     private void openImportPicker() {
         if (importDialog == null) {
             importDialog = new DialogWindow(ctx);
             Label title = new Label("IMPORTAR");
-            title.getStyleClass().add("popup-title");
+            title.getStyleClass().add("import-title");
+            Label subtitle = new Label("Elegí de dónde importar la instancia");
+            subtitle.getStyleClass().add("import-sub");
 
-            Button fileBtn = new Button("Archivo (.mrpack / .zip)", iconView("download", 14));
-            fileBtn.getStyleClass().add("popup-button");
-            fileBtn.setMaxWidth(Double.MAX_VALUE);
-            fileBtn.setOnAction(e -> {
+            HBox fileCard = importOption("archive", "Archivo de modpack", ".mrpack o .zip", () -> {
                 closePicker();
                 importFromFile();
             });
-            Button folderBtn = new Button("Carpeta de instancia", iconView("folder", 14));
-            folderBtn.getStyleClass().add("popup-button");
-            folderBtn.setMaxWidth(Double.MAX_VALUE);
-            folderBtn.setOnAction(e -> {
-                closePicker();
-                importFromFolder();
-            });
+            HBox folderCard = importOption("folder", "Carpeta de instancia",
+                "Copia una instalación existente", () -> {
+                    closePicker();
+                    importFromFolder();
+                });
+            VBox options = new VBox(10, fileCard, folderCard);
+            options.getStyleClass().add("import-options");
+            importCards = List.of(fileCard, folderCard);
+
             Button cancelBtn = new Button("Cancelar");
             cancelBtn.getStyleClass().add("popup-cancel");
             cancelBtn.setOnAction(e -> closePicker());
+            HBox cancelRow = new HBox(cancelBtn);
+            cancelRow.setAlignment(Pos.CENTER);
 
-            VBox options = new VBox(10, fileBtn, folderBtn, cancelBtn);
-            options.getStyleClass().add("popup-options");
-            pickerTab = new VBox(16, title, options);
+            pickerTab = new VBox(14, title, subtitle, options, cancelRow);
             pickerTab.getStyleClass().add("dialog-window");
             Motion.attachAll(pickerTab);
         }
-        importDialog.open(pickerTab, "Importar", 320, true);
+        importDialog.open(pickerTab, "Importar", 360, true);
+    }
+
+    /** Card de opción del picker: chip verde con glyph + nombre + hint. */
+    private HBox importOption(String icon, String name, String hint, Runnable action) {
+        StackPane chip = new StackPane(iconView(icon, 18));
+        chip.getStyleClass().add("import-chip");
+        Label nameLabel = new Label(name);
+        nameLabel.getStyleClass().add("import-option-name");
+        Label hintLabel = new Label(hint);
+        hintLabel.getStyleClass().add("import-option-hint");
+        VBox text = new VBox(3, nameLabel, hintLabel);
+        HBox card = new HBox(14, chip, text);
+        card.getStyleClass().add("import-option");
+        card.setOnMouseClicked(e -> {
+            if (e.getButton() == MouseButton.PRIMARY) {
+                action.run();
+            }
+        });
+        return card;
     }
 
     private void closePicker() {
