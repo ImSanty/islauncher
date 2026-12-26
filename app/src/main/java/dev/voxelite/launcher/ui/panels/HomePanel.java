@@ -1422,7 +1422,13 @@ public final class HomePanel implements Panel {
         Motion.attachAll(tile);
 
         ContextMenu menu = new ContextMenu();
-        menu.getItems().add(menuItem("Jugar", "play-green", () -> startGame(instance.name())));
+        /* boton completo verde como el CTA JUGAR (-element-color) con glyph
+           blanco; el icono play-green (glyph verde) leia flojo en la fila
+           (feedback 2026-12-26). */
+        MenuItem play = new MenuItem("Jugar", iconView("play", 15));
+        play.getStyleClass().add("menu-play");
+        play.setOnAction(e -> startGame(instance.name()));
+        menu.getItems().add(play);
         // abrir la carpeta local de la instancia aplica a servidor y local:
         // todas viven en el instance store (pathOf(name)).
         menu.getItems().add(menuItem("Abrir carpeta", "folder", () -> openFolder(instance.name())));

@@ -1412,6 +1412,15 @@ TextField:focused, PasswordField:focused {
 .menu-item.danger .label { -fx-text-fill: #ffffff; }
 .menu-item.danger:focused { -fx-background-color: #f77c93; }
 .menu-item.danger:focused .label { -fx-text-fill: #ffffff; }
+/* item Jugar del menu: boton completo verde como el CTA JUGAR
+   (-element-color, hover #2edc68) con icono + texto blancos. */
+.menu-item.menu-play {
+    -fx-background-color: -element-color;
+    -fx-background-radius: 8;
+}
+.menu-item.menu-play .label { -fx-text-fill: #ffffff; }
+.menu-item.menu-play:focused { -fx-background-color: #2edc68; }
+.menu-item.menu-play:focused .label { -fx-text-fill: #ffffff; }
 
 /* Strip inferior: ticker de novedades + status bar. */
 .status-strip {
