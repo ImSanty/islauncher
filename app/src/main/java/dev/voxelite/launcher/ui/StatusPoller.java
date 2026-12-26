@@ -72,6 +72,12 @@ final class StatusPoller {
         String lastAppliedIcon;
         ServerStatus external;
         boolean uiUpdated;
+        /** El esquema de color neutro ya se aplicó en esta sesión (feedback
+            2026-12-25: el esquema offline de la instancia anterior quedaba
+            pintado sobre el texto online al cambiar offline→online). Los
+            applyOnline/applyOffline exigen este reset antes de imprimir lo
+            fetcheado. */
+        volatile boolean neutralApplied;
         // C4: muestras SLP del ciclo ACTUAL (el original las crea locales por
         // pollStatus, utils.js:340-341). Se limpian al inicio de cada pollCycle
         // y las leen refreshUI (mediana de ping, players locales, fallback de
@@ -382,12 +388,20 @@ final class StatusPoller {
                 statusPlayerContainer.getStyleClass().add("neutral");
             }
         }
+        s.neutralApplied = true;
         applyServerIcon(s, null);
     }
 
     private void applyOnline(StatusSession s, Snapshot snapshot) {
         if (!isCurrent(s)) {
             return;
+        }
+        /* Reset del esquema de color ANTES de imprimir lo fetcheado: si el
+           neutro aún no se aplicó (carrera offline→online), se aplica inline
+           (mismo hilo FX) para que el esquema de la instancia anterior nunca
+           quede pintado sobre el texto online. */
+        if (!s.neutralApplied) {
+            applyNeutral(s);
         }
         if (serverStatusText != null) {
             // .server-status-text del original: text-transform uppercase
@@ -408,6 +422,10 @@ final class StatusPoller {
     private void applyOffline(StatusSession s) {
         if (!isCurrent(s)) {
             return;
+        }
+        /* Mismo reset previo que applyOnline (ver ahí). */
+        if (!s.neutralApplied) {
+            applyNeutral(s);
         }
         if (serverStatusText != null) {
             serverStatusText.getStyleClass().remove("neutral");

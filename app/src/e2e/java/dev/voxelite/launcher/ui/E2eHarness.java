@@ -62,6 +62,8 @@ public final class E2eHarness {
                 e2eDlShot();
             } else if ("statusshot".equals(mode)) {
                 e2eStatusShot();
+            } else if ("switchshot".equals(mode)) {
+                e2eSwitchShot();
             } else if ("run2".equals(mode)) {
                 e2eRun2();
             } else {
@@ -245,6 +247,39 @@ public final class E2eHarness {
         Thread.sleep(6000); /* dos ciclos más entre A y B */
         shotWin("VoxeliteLauncher", "st-b.png");
         e2eMarker("statusshot-done");
+    }
+
+    /**
+     * Transición offline→online (feedback 2026-12-25): el esquema rojo de la
+     * instancia offline quedaba pegado sobre texto online. Frames de la
+     * transición para ver qué clase/texto pisa a qué.
+     */
+    private void e2eSwitchShot() throws Exception {
+        if (!waitFor(() -> ui(() -> panelVisible("home")), 60000)) {
+            e2eMarker("FAIL home-visible");
+            return;
+        }
+        Thread.sleep(1200);
+        List<Node> tiles = ui(() -> shell.homePanel.instanceTiles());
+        if (tiles.size() < 2) {
+            e2eMarker("FAIL tiles " + tiles.size());
+            return;
+        }
+        clickFX(tiles.get(0)); /* Modpack: server offline → rojo resuelto */
+        Thread.sleep(5000);
+        shotWin("VoxeliteLauncher", "sw-0.png"); /* baseline rojo */
+        clickFX(tiles.get(1)); /* Vanilla: server online */
+        Thread.sleep(120);
+        shotWin("VoxeliteLauncher", "sw-1.png"); /* fase neutra forzada */
+        Thread.sleep(330);
+        shotWin("VoxeliteLauncher", "sw-2.png");
+        Thread.sleep(1100);
+        shotWin("VoxeliteLauncher", "sw-3.png");
+        Thread.sleep(2500);
+        shotWin("VoxeliteLauncher", "sw-4.png");
+        Thread.sleep(4000);
+        shotWin("VoxeliteLauncher", "sw-5.png");
+        e2eMarker("switchshot-done");
     }
 
     private void e2eMarker(String msg) {
