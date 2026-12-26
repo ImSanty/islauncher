@@ -430,7 +430,9 @@ final class StatusPoller {
         if (serverStatusText != null) {
             serverStatusText.getStyleClass().remove("neutral");
             serverStatusText.getStyleClass().add("offline");
-            serverStatusText.setText("Server - 0 ms".toUpperCase());
+            /* "Offline - 0 ms" (el original usaba "Server - 0 ms", inconsistente
+               con "Online - X ms"; feedback 2026-12-25: se unifica el par). */
+            serverStatusText.setText("Offline - 0 ms".toUpperCase());
         }
         if (playerCountLabel != null) {
             playerCountLabel.setText("0");
