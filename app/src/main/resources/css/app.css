@@ -1402,17 +1402,16 @@ TextField:focused, PasswordField:focused {
 .menu-item .label { -fx-text-fill: #f5f5f5; }
 .menu-item:focused { -fx-background-color: -surface-hover; }
 .menu-item:focused .label { -fx-text-fill: #f5f5f5; }
-/* item destructivo del menu (Eliminar): mismo rojo que los botones de stop
-   (#f25573) + chip rojo con glyph blanco ( patron del play-stop de las tiles).
-   El fill va en el label tambien (modena lo pinta encima). */
-.menu-item.danger, .menu-item.danger .label { -fx-text-fill: #f25573; }
-.menu-item.danger:focused, .menu-item.danger:focused .label { -fx-text-fill: #f25573; }
-.delete-chip-bg {
+/* item destructivo del menu (Eliminar): boton completo rojo como el STOP
+   (#f25573) con icono + texto blancos (feedback 2026-12-26). El fill del
+   label va en .label tambien (modena lo pinta encima del item). */
+.menu-item.danger {
     -fx-background-color: #f25573;
-    -fx-background-radius: 4;
-    -fx-min-width: 18;
-    -fx-min-height: 18;
+    -fx-background-radius: 8;
 }
+.menu-item.danger .label { -fx-text-fill: #ffffff; }
+.menu-item.danger:focused { -fx-background-color: #f77c93; }
+.menu-item.danger:focused .label { -fx-text-fill: #ffffff; }
 .context-menu .separator { -fx-background-color: -border; }
 
 /* Strip inferior: ticker de novedades + status bar. */

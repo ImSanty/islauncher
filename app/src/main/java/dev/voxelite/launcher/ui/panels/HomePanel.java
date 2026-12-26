@@ -1627,13 +1627,9 @@ public final class HomePanel implements Panel {
      * el arm expira a los 5 s para no dejar un estado colgado.
      */
     private MenuItem deleteMenuItem(String name, Region tile, ContextMenu menu) {
-        /* chip rojo con glyph blanco (patron del play-stop de las tiles) +
-           texto rojo via .danger (feedback 2026-12-26: mismo rojo que stop). */
-        StackPane chip = new StackPane(iconView("trash", 10));
-        Region chipBg = new Region();
-        chipBg.getStyleClass().add("delete-chip-bg");
-        chip.getChildren().add(0, chipBg);
-        MenuItem item = new MenuItem("Eliminar", chip);
+        /* boton completo rojo via .danger (mismo #f25573 que el STOP) con
+           glyph blanco; el feedback pidio el boton entero rojo (2026-12-26). */
+        MenuItem item = new MenuItem("Eliminar", iconView("trash", 15));
         item.getStyleClass().add("danger");
         item.setOnAction(e -> {
             if (armedFor(name)) {
