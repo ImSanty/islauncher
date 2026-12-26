@@ -60,10 +60,14 @@ public final class InstanceForm {
     private final CheckBox envCustom = new CheckBox("Variables de entorno");
     private final TextField envField = new TextField();
     private VBox buildField;
-    private final Button iconButton = new Button("Icono...");
-    private final Label iconLabel = new Label("sin icono");
+    /* selector de icono como card del lenguaje del picker de importar:
+       preview 48px + nombre + hint; click abre el FileChooser. */
+    private final Button iconButton = new Button();
+    private final Label iconName = new Label("sin icono");
+    private final Label iconHint = new Label("PNG, JPG o GIF");
+    private final Label iconPlaceholder = new Label("+");
     private final ImageView iconPreviewImage = new ImageView();
-    private final StackPane iconPreviewBox = new StackPane(iconPreviewImage);
+    private final StackPane iconPreviewBox = new StackPane(iconPlaceholder, iconPreviewImage);
     private final Button createButton = new Button("Crear");
     private final Button cancelButton = new Button("Cancelar");
     private final HBox iconRow = new HBox(12);
@@ -157,14 +161,18 @@ public final class InstanceForm {
         HBox.setHgrow(envField, Priority.ALWAYS);
         envCustom.selectedProperty().addListener((obs, old, value) -> envField.setDisable(!value));
 
-        iconLabel.getStyleClass().add("java-path-txt");
-        iconButton.getStyleClass().add("toolbar-button");
-        iconButton.setOnAction(e -> pickIcon());
-        iconPreviewImage.setFitWidth(40);
-        iconPreviewImage.setFitHeight(40);
+        iconPreviewImage.setFitWidth(48);
+        iconPreviewImage.setFitHeight(48);
+        iconPreviewBox.setPrefSize(48, 48);
         iconPreviewBox.getStyleClass().add("form-icon-preview");
-        iconPreviewBox.setVisible(false);
-        iconPreviewBox.setManaged(false);
+        iconPlaceholder.getStyleClass().add("form-icon-placeholder");
+        iconPreviewImage.setVisible(false);
+        iconName.getStyleClass().add("import-option-name");
+        iconHint.getStyleClass().add("import-option-hint");
+        iconButton.setGraphic(new HBox(12, iconPreviewBox, new VBox(2, iconName, iconHint)));
+        iconButton.getStyleClass().add("import-option");
+        iconButton.setMaxWidth(Double.MAX_VALUE);
+        iconButton.setOnAction(e -> pickIcon());
 
         createButton.getStyleClass().addAll("toolbar-button", "primary");
         cancelButton.getStyleClass().add("toolbar-button");
@@ -179,7 +187,8 @@ public final class InstanceForm {
         Motion.attachAll(javaBrowseButton);
 
         iconRow.setAlignment(Pos.CENTER_LEFT);
-        iconRow.getChildren().addAll(iconPreviewBox, iconButton, iconLabel);
+        iconRow.getChildren().add(iconButton);
+        HBox.setHgrow(iconButton, Priority.ALWAYS);
 
         /* columna JAVA: los 4 overrides (memoria/runtime/args/env) en un box
            inset + el icono abajo; toggle por fila → campo off = global. */
@@ -331,9 +340,11 @@ public final class InstanceForm {
         envCustom.setSelected(false);
         envField.clear();
         iconPath = null;
-        iconLabel.setText("sin icono");
-        iconPreviewBox.setVisible(false);
-        iconPreviewBox.setManaged(false);
+        iconPreviewImage.setImage(null);
+        iconPreviewImage.setVisible(false);
+        iconPlaceholder.setVisible(true);
+        iconName.setText("sin icono");
+        iconHint.setText("PNG, JPG o GIF");
         if (window == null) {
             window = new DialogWindow(ctx);
         }
@@ -537,16 +548,21 @@ public final class InstanceForm {
         chooser.getExtensionFilters().add(
             new javafx.stage.FileChooser.ExtensionFilter("Imagenes", "*.png", "*.jpg", "*.jpeg", "*.gif"));
         java.io.File file = chooser.showOpenDialog(window == null ? null : window.stage());
-        if (file != null) {
-            iconPath = file.getAbsolutePath();
-            iconLabel.setText(file.getName());
-            javafx.scene.image.Image image = new javafx.scene.image.Image(iconPath);
-            if (!image.isError()) {
-                iconPreviewImage.setImage(image);
-                iconPreviewBox.setVisible(true);
-                iconPreviewBox.setManaged(true);
-            }
+        if (file == null) {
+            return;
         }
+        iconPath = file.getAbsolutePath();
+        javafx.scene.image.Image image = new javafx.scene.image.Image(iconPath);
+        if (image.isError()) {
+            onError.accept("No se pudo leer la imagen del icono");
+            iconPath = null;
+            return;
+        }
+        iconPreviewImage.setImage(image);
+        iconPreviewImage.setVisible(true);
+        iconPlaceholder.setVisible(false);
+        iconName.setText(file.getName());
+        iconHint.setText("Click para cambiar");
     }
 
     private void create() {
