@@ -83,6 +83,10 @@ public final class SplashWindow {
         stage.setScene(scene);
         stage.centerOnScreen();
         stage.show();
+        // Puntas redondeadas como Win11 nativo (el splash es UNDECORATED, sin
+        // barra → no hereda el frame redondeado; se aplica vía DWM). maxWidth
+        // 700 desambigua el título compartido con la ventana principal.
+        TitleBarTheme.roundCorners(stage, 700);
 
         // T5.10: fade-in del splash (index.js startAnimation): icon opacity
         // 0→1 en 0.3s a los 100ms; message/author/status 1.5s a los 600ms;

@@ -51,6 +51,11 @@ public final class TitleBarTheme {
     private static final int DWMWA_USE_IMMERSIVE_DARK_MODE = 20;
     /** Mismo atributo en builds viejos de Win10 (1809/1909). */
     private static final int DWMWA_USE_IMMERSIVE_DARK_MODE_LEGACY = 19;
+    /** DWMWA_WINDOW_CORNER_PREFERENCE: puntas redondeadas (Win11 22000+). */
+    private static final int DWMWA_WINDOW_CORNER_PREFERENCE = 33;
+    /** DWMWCP_ROUND: siempre redondeada (el default de las ventanas decoradas
+        de Win11; las sin barra —splash— lo necesitan explícito). */
+    private static final int DWMWCP_ROUND = 2;
 
     private static final int MAX_RETRY = 30; // ~3 s a 100 ms
     /** Intervalo de relectura del tema del SO para el watcher (ms). */
@@ -143,6 +148,65 @@ public final class TitleBarTheme {
             }
         } catch (Throwable ignore) {
             // no-op: la barra conserva el color default del SO
+        }
+    }
+
+    /**
+     * Redondea las puntas de una ventana SIN barra nativa (splash/update) vía
+     * {@code DWMWA_WINDOW_CORNER_PREFERENCE}, igual que las decoradas de Win11
+     * (feedback 2026-12-25: el splash quedaba cuadrado). {@code maxWidth}
+     * desambigua el título compartido con la principal (splash 400 vs main min
+     * 980): solo se redondea la ventana más angosta que el máximo.
+     */
+    public static void roundCorners(Stage stage, int maxWidth) {
+        if (!com.sun.jna.Platform.isWindows() || stage == null) {
+            return;
+        }
+        String title = stage.getTitle();
+        if (title == null || title.isEmpty()) {
+            return;
+        }
+        Platform.runLater(() -> roundWithRetry(title, maxWidth, 0));
+    }
+
+    private static void roundWithRetry(String title, int maxWidth, int attempt) {
+        WinDef.HWND hwnd = findNarrowHwnd(title, maxWidth);
+        if (hwnd != null) {
+            setCornerRound(hwnd);
+            return;
+        }
+        if (attempt < MAX_RETRY) {
+            PauseTransition retry = new PauseTransition(Duration.millis(100));
+            retry.setOnFinished(e -> roundWithRetry(title, maxWidth, attempt + 1));
+            retry.play();
+        }
+    }
+
+    /** HWND por título, solo si es más angosta que maxWidth (descarta la main). */
+    private static WinDef.HWND findNarrowHwnd(String title, int maxWidth) {
+        try {
+            WinDef.HWND hwnd = User32.INSTANCE.FindWindow(null, title);
+            if (hwnd == null) {
+                return null;
+            }
+            WinDef.RECT rect = new WinDef.RECT();
+            if (User32.INSTANCE.GetWindowRect(hwnd, rect)
+                    && (rect.right - rect.left) > maxWidth) {
+                return null;
+            }
+            return hwnd;
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    private static void setCornerRound(WinDef.HWND hwnd) {
+        try {
+            IntByReference value = new IntByReference(DWMWCP_ROUND);
+            Dwm.INSTANCE.DwmSetWindowAttribute(hwnd.getPointer(),
+                DWMWA_WINDOW_CORNER_PREFERENCE, value, 4);
+        } catch (Throwable ignore) {
+            // no-op: Win < 11 conserva puntas cuadradas
         }
     }
 
