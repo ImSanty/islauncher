@@ -66,6 +66,8 @@ public final class E2eHarness {
                 e2eSwitchShot();
             } else if ("importshot".equals(mode)) {
                 e2eImportShot();
+            } else if ("importlogshot".equals(mode)) {
+                e2eImportLogShot();
             } else if ("run2".equals(mode)) {
                 e2eRun2();
             } else {
@@ -314,6 +316,36 @@ public final class E2eHarness {
         Thread.sleep(600);
         shotWin("Importar", "21-import-hover.png");
         e2eMarker("importshot-done");
+    }
+
+    /**
+     * Log de importacion (2026-12-25): categoria propia del flyout de
+     * descargas — fase activa (Importando X%) y log final con duracion total.
+     */
+    private void e2eImportLogShot() throws Exception {
+        if (!waitFor(() -> ui(() -> panelVisible("home")), 60000)) {
+            e2eMarker("FAIL home-visible");
+            return;
+        }
+        Thread.sleep(1200);
+        clickFX(shell.homePanel.dlBtn()); /* abre el flyout real */
+        Thread.sleep(300);
+        ui(() -> shell.homePanel.dlSimulateImport(true, 62, "Snapshot", new String[][] {
+            {"Origen: .mrpack", "Listo"},
+            {"Descargar 14 archivos", "Descargando 62%"},
+            {"Verificar hashes", "En curso"},
+        }));
+        Thread.sleep(400);
+        shotWin("VoxeliteLauncher", "dl-import-active.png");
+        ui(() -> shell.homePanel.dlSimulateImport(false, 100, "Snapshot", new String[][] {
+            {"Origen: .mrpack", "Listo"},
+            {"Descargar 14 archivos", "Listo"},
+            {"Verificar hashes", "Verificado"},
+            {"Duración total", "12.4 s"},
+        }));
+        Thread.sleep(400);
+        shotWin("VoxeliteLauncher", "dl-import-done.png");
+        e2eMarker("importlogshot-done");
     }
 
     private void e2eMarker(String msg) {

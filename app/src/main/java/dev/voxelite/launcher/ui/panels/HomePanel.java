@@ -211,7 +211,64 @@ public final class HomePanel implements Panel {
     private record DlRow(String label, String state) {
     }
 
+    /** Upsert de fila del log de importacion (mismo criterio que el de launch). */
+    private void importRow(String label, String state) {
+        synchronized (importLog) {
+            for (int i = 0; i < importLog.size(); i++) {
+                if (importLog.get(i).label().equals(label)) {
+                    importLog.set(i, new DlRow(label, state));
+                    return;
+                }
+            }
+            importLog.add(new DlRow(label, state));
+        }
+    }
+
+    /** En fallo: la ultima fila no completada queda en Error. */
+    private void markImportError() {
+        synchronized (importLog) {
+            for (int i = importLog.size() - 1; i >= 0; i--) {
+                String state = importLog.get(i).state();
+                if (!"Listo".equals(state) && !"Verificado".equals(state)) {
+                    importLog.set(i, new DlRow(importLog.get(i).label(), "Error"));
+                    return;
+                }
+            }
+        }
+    }
+
+    /** Fuente del import para el log: carpeta / .zip / .mrpack / archivo. */
+    private static String originLabel(java.nio.file.Path source) {
+        if (java.nio.file.Files.isDirectory(source)) {
+            return "Carpeta";
+        }
+        String name = source.getFileName() == null ? "" : source.getFileName().toString().toLowerCase();
+        if (name.endsWith(".mrpack")) {
+            return ".mrpack";
+        }
+        if (name.endsWith(".zip")) {
+            return ".zip";
+        }
+        return "Archivo";
+    }
+
+    /** Duracion total del import (ms → "12.4 s"). */
+    private static String duration(long startedMs) {
+        return String.format(java.util.Locale.US, "%.1f s",
+            (System.currentTimeMillis() - startedMs) / 1000.0);
+    }
+
     private final List<DlRow> dlLog = Collections.synchronizedList(new ArrayList<>());
+
+    /* Log de importacion (2026-12-25): categoria propia del log del flyout —
+       pasos del pipeline + duracion total; sobrevive al launch (documenta
+       cada importacion hasta el proximo import). */
+    private final List<DlRow> importLog = Collections.synchronizedList(new ArrayList<>());
+    private volatile boolean importActive;
+    private volatile double importPercent;
+    private volatile String importName;
+    private volatile long importStartedMs;
+    private volatile long lastImportUiMs;
 
     /** Registra/actualiza la fila del log de descargas (start → Descargando, end → Listo). */
     private void trackDownloadRow(String label, String state) {
@@ -702,6 +759,7 @@ public final class HomePanel implements Panel {
             if (prepared == null) {
                 return;
             }
+            importRow("Version/loader", "Listo");
             installPrepared(prepared, new ModpackImport.PackInfo(spec.name(), spec.minecraftVersion(),
                 spec.loaderType(), spec.loaderBuild(), prepared.info().files(), prepared.info().warnings()));
         });
@@ -1804,6 +1862,9 @@ public final class HomePanel implements Panel {
         if (pendingImport != null) {
             ModpackImport.discard(pendingImport);
             pendingImport = null;
+            importActive = false;
+            importRow("Version/loader", "Cancelado");
+            refreshDlPopUi();
         }
         renderInstanceView();
     }
@@ -1907,16 +1968,33 @@ public final class HomePanel implements Panel {
     /** Prepare + deteccion; si faltan metadatos se completa desde el form (4.3). */
     private void importFrom(java.nio.file.Path source) {
         ctx.exec(() -> {
+            importStartedMs = System.currentTimeMillis();
+            importLog.clear();
+            importActive = true;
+            importPercent = 0;
+            String origin = "Origen: " + originLabel(source);
+            importRow(origin, "En curso");
+            refreshDlPopUi();
             try {
                 ModpackImport.Prepared prepared = ModpackImport.prepare(source);
                 ModpackImport.PackInfo info = prepared.info();
+                importRow(origin, "Listo");
                 if (info.minecraftVersion() == null) {
                     pendingImport = prepared;
+                    /* flyout idle mientras el form completa los datos: no hay
+                       descarga activa, solo la fila de datos pendientes. */
+                    importActive = false;
+                    importRow("Version/loader", "Pendiente");
+                    refreshDlPopUi();
                     ctx.runLater(() -> instanceForm.openImport(info));
                     return;
                 }
+                refreshDlPopUi();
                 installPrepared(prepared, info);
             } catch (Exception e) {
+                importActive = false;
+                markImportError();
+                refreshDlPopUi();
                 ctx.runLater(() -> shell.popupOpen("Error", errMsg(e), "red", true, true, false));
             }
         });
@@ -1925,6 +2003,13 @@ public final class HomePanel implements Panel {
     /** Instala el pack preparado con popup de progreso (cancel diferido: el Downloader no tiene hook). */
     private void installPrepared(ModpackImport.Prepared prepared, ModpackImport.PackInfo info) {
         List<String> notes = new ArrayList<>(info.warnings());
+        importActive = true;
+        importName = info.name();
+        importPercent = 0;
+        String downloadLabel = info.files().isEmpty() ? null
+            : "Descargar " + info.files().size() + " archivos";
+        importRow(downloadLabel == null ? "Copiar a instancia" : downloadLabel, "En curso");
+        refreshDlPopUi();
         ctx.runLater(() -> progressPopup().open("Importando",
             "Preparando instancia " + info.name(), "var(--color)", true, false, false));
         ctx.exec(() -> {
@@ -1939,10 +2024,34 @@ public final class HomePanel implements Panel {
                         @Override
                         public void progress(long downloaded, long total, String element) {
                             long percent = total > 0 ? Math.min(100, downloaded * 100 / total) : 0;
+                            importPercent = percent;
+                            /* el flyout se repinta con throttle (el callback va
+                               por cada chunk del downloader); el popup sigue
+                               cada update para el % visible. */
+                            long now = System.currentTimeMillis();
+                            if (downloadLabel != null && (now - lastImportUiMs >= 250 || percent >= 100)) {
+                                lastImportUiMs = now;
+                                if (percent >= 100) {
+                                    importRow(downloadLabel, "Listo");
+                                    importRow("Verificar hashes", "En curso");
+                                } else {
+                                    importRow(downloadLabel, "Descargando " + percent + "%");
+                                }
+                                refreshDlPopUi();
+                            }
                             ctx.runLater(() -> progressPopup().open("Importando",
                                 "Descargando " + percent + "%", "var(--color)", true, false, false));
                         }
                     }, 5, 5 * 60 * 1000L);
+                importActive = false;
+                if (downloadLabel != null) {
+                    importRow(downloadLabel, "Listo");
+                    importRow("Verificar hashes", "Verificado");
+                } else {
+                    importRow("Copiar a instancia", "Listo");
+                }
+                importRow("Duración total", duration(importStartedMs));
+                refreshDlPopUi();
                 ctx.runLater(() -> {
                     if (importProgress != null) {
                         importProgress.close();
@@ -1955,6 +2064,9 @@ public final class HomePanel implements Panel {
                     renderInstanceView();
                 });
             } catch (Exception e) {
+                importActive = false;
+                markImportError();
+                refreshDlPopUi();
                 ctx.runLater(() -> {
                     if (importProgress != null) {
                         importProgress.close();
@@ -2230,6 +2342,24 @@ public final class HomePanel implements Panel {
                     dlMeta.getChildren().add(chip);
                 }
                 dlBtn.setText(pctText);
+            } else if (importActive) {
+                /* import en curso (2026-12-25): fase/barra del flyout comparten
+                   el espacio del launch — misma lectura "Importando X%". */
+                int percent = (int) Math.round(Math.max(0, Math.min(100, importPercent)));
+                String pctText = "Importando " + percent + "%";
+                dlPhase.setText(pctText);
+                dlProgressBar.setVisible(true);
+                dlProgressBar.setManaged(true);
+                dlProgressBar.setProgress(percent / 100.0);
+                dlSpeed.setVisible(false);
+                dlSpeed.setManaged(false);
+                dlMeta.getChildren().clear();
+                if (importName != null) {
+                    Label chip = new Label(importName);
+                    chip.getStyleClass().add("dl-chip");
+                    dlMeta.getChildren().add(chip);
+                }
+                dlBtn.setText(pctText);
             } else {
                 dlPhase.setText("Sin descargas activas");
                 dlPhase.getStyleClass().add("idle");
@@ -2240,10 +2370,15 @@ public final class HomePanel implements Panel {
                 dlMeta.getChildren().clear();
                 dlBtn.setText("");
             }
-            // log de archivos del launch (start → Descargando, end → Listo)
+            // log de archivos del launch (start → Descargando, end → Listo) +
+            // categoria importacion (header propio; sobrevive al launch).
             List<DlRow> rows;
             synchronized (dlLog) {
                 rows = List.copyOf(dlLog);
+            }
+            List<DlRow> importRows;
+            synchronized (importLog) {
+                importRows = List.copyOf(importLog);
             }
             if (rows.isEmpty()) {
                 dlCount.setVisible(false);
@@ -2254,30 +2389,44 @@ public final class HomePanel implements Panel {
                 dlCount.setManaged(true);
             }
             dlRows.getChildren().clear();
-            for (DlRow r : rows) {
-                String state = r.state();
-                boolean done = "Listo".equals(state) || "Verificado".equals(state);
-                Circle dot = new Circle(3);
-                dot.getStyleClass().add(done ? "dl-dot done" : "dl-dot active");
-                Label file = new Label(shortLogLabel(r.label()));
-                file.getStyleClass().add("dl-log-label");
-                file.setMaxWidth(Double.MAX_VALUE);
-                HBox.setHgrow(file, Priority.ALWAYS);
-                Label stateLabel = new Label(state);
-                stateLabel.getStyleClass().add(done
-                        ? ("Listo".equals(state) ? "dl-log-state done" : "dl-log-state ok")
-                        : "dl-log-state active");
-                HBox row = new HBox(8, dot, file, stateLabel);
-                row.getStyleClass().add("dl-row");
-                row.setAlignment(Pos.CENTER_LEFT);
-                dlRows.getChildren().add(row);
+            if (!importRows.isEmpty()) {
+                Label group = new Label("Importación");
+                group.getStyleClass().add("dl-group");
+                dlRows.getChildren().add(group);
+                for (DlRow r : importRows) {
+                    dlRows.getChildren().add(dlRowNode(r));
+                }
             }
-            boolean hasRows = !rows.isEmpty();
+            for (DlRow r : rows) {
+                dlRows.getChildren().add(dlRowNode(r));
+            }
+            boolean hasRows = !rows.isEmpty() || !importRows.isEmpty();
             dlDivider.setVisible(hasRows);
             dlDivider.setManaged(hasRows);
             dlScroll.setVisible(hasRows);
             dlScroll.setManaged(hasRows);
         });
+    }
+
+    /** Fila del log del flyout: dot por estado + label + estado. */
+    private HBox dlRowNode(DlRow r) {
+        String state = r.state();
+        boolean done = "Listo".equals(state) || "Verificado".equals(state) || state.endsWith(" s");
+        boolean error = "Error".equals(state) || "Cancelado".equals(state);
+        Circle dot = new Circle(3);
+        dot.getStyleClass().add(done ? "dl-dot done" : (error ? "dl-dot error" : "dl-dot active"));
+        Label file = new Label(shortLogLabel(r.label()));
+        file.getStyleClass().add("dl-log-label");
+        file.setMaxWidth(Double.MAX_VALUE);
+        HBox.setHgrow(file, Priority.ALWAYS);
+        Label stateLabel = new Label(state);
+        stateLabel.getStyleClass().add(done
+                ? ("Listo".equals(state) ? "dl-log-state done" : "dl-log-state ok")
+                : (error ? "dl-log-state error" : "dl-log-state active"));
+        HBox row = new HBox(8, dot, file, stateLabel);
+        row.getStyleClass().add("dl-row");
+        row.setAlignment(Pos.CENTER_LEFT);
+        return row;
     }
 
     /** Label legible del log del flyout: nombre de archivo (la ruta relativa
@@ -2327,6 +2476,26 @@ public final class HomePanel implements Panel {
             dlLog.clear();
             for (String[] r : rows) {
                 dlLog.add(new DlRow(r[0], r[1]));
+            }
+        }
+        refreshDlPopUi();
+    }
+
+    /**
+     * Seam del harness E2E (no se usa en producción): pinta la categoria
+     * importacion del log del flyout (pasos + duracion) en fase activa o
+     * final — capturas del log de importacion sin importar packs de verdad.
+     */
+    public void dlSimulateImport(boolean active, double percent, String name, String[][] rows) {
+        importActive = active;
+        importPercent = percent;
+        importName = name;
+        launchActive = false;
+        gameRunning = false;
+        synchronized (importLog) {
+            importLog.clear();
+            for (String[] r : rows) {
+                importLog.add(new DlRow(r[0], r[1]));
             }
         }
         refreshDlPopUi();

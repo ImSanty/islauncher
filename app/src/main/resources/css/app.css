@@ -1301,6 +1301,16 @@ TextField:focused, PasswordField:focused {
 .dl-dot { -fx-fill: -text-muted; }
 .dl-dot.done { -fx-fill: #0dd166; }
 .dl-dot.active { -fx-fill: rgba(13, 209, 102, 0.55); }
+.dl-dot.error { -fx-fill: #f25573; }
+/* header de categoria del log (importacion): mismo muted que los labels,
+   mas chico y en bold para separar el grupo de las filas. */
+.dl-group {
+    -fx-font-size: 11px;
+    -fx-font-weight: bold;
+    -fx-text-fill: -text-muted;
+    -fx-padding: 8 6 2 6;
+}
+.dl-log-state.error { -fx-text-fill: #f25573; }
 .dl-scroll .scroll-bar:vertical { -fx-pref-width: 10; }
 .dl-scroll .scroll-bar:vertical .thumb {
     -fx-background-color: rgba(255, 255, 255, 0.28);
