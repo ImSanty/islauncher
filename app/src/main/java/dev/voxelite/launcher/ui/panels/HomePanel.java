@@ -1839,8 +1839,11 @@ public final class HomePanel implements Panel {
             options.getStyleClass().add("import-options");
             importCards = List.of(fileCard, folderCard);
 
+            /* botón secundario del tema (mismo que el Cancelar del form de
+               instancia); el text-link muted del popup original leía como una
+               label suelta dentro de las cards (feedback 2026-12-25). */
             Button cancelBtn = new Button("Cancelar");
-            cancelBtn.getStyleClass().add("popup-cancel");
+            cancelBtn.getStyleClass().add("toolbar-button");
             cancelBtn.setOnAction(e -> closePicker());
             HBox cancelRow = new HBox(cancelBtn);
             cancelRow.setAlignment(Pos.CENTER);

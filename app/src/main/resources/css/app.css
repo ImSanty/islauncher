@@ -103,15 +103,6 @@ Label {
 }
 .popup-button:hover { -fx-background-color: #2edc68; } /* aprox del brightness(1.03) */
 
-/* salida muted de popups con opciones multiples (picker de import) */
-.popup-cancel {
-    -fx-background-color: transparent;
-    -fx-text-fill: -text-muted;
-    -fx-font-size: 13px;
-    -fx-cursor: hand;
-}
-.popup-cancel:hover { -fx-text-fill: #f5f5f5; }
-
 /* ----------------------------------------------------------------- import */
 
 /* Picker de importar (redesign 2026-12-25): cards de opción con chip verde +
