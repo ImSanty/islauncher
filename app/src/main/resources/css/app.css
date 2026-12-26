@@ -1411,6 +1411,9 @@ TextField:focused, PasswordField:focused {
 .tile-sub { -fx-font-size: 11px; -fx-text-fill: -text-muted; }
 .tile-flow { -fx-padding: 4 0; }
 .instance-section-box { -fx-padding: 4 0; }
+/* Gap izquierdo de la columna de tiles (feedback 2026-12-25: quedaban pegadas
+   al borde de la ventana; 12px las alinea con el toolbar de arriba). */
+.instance-area { -fx-padding: 0 0 0 12; }
 
 /* Group headers de sección (Servidor / Local): chevron + titulo + chip de
    count verde; colapsan al click. */
