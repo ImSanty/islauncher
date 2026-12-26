@@ -57,6 +57,13 @@ public final class TitleBarTheme {
         de Win11; las sin barra —splash— lo necesitan explícito). */
     private static final int DWMWCP_ROUND = 2;
 
+    /** SetWindowPos: no mover / no redimensionar (solo z-order). */
+    private static final int SWP_NOMOVE = 0x0002;
+    private static final int SWP_NOSIZE = 0x0001;
+    /** HWND_TOPMOST / HWND_NOTOPMOST (JNA 5.14 no los expone → se construyen). */
+    private static final WinDef.HWND HWND_TOPMOST = new WinDef.HWND(Pointer.createConstant(-1L));
+    private static final WinDef.HWND HWND_NOTOPMOST = new WinDef.HWND(Pointer.createConstant(-2L));
+
     private static final int MAX_RETRY = 30; // ~3 s a 100 ms
     /** Intervalo de relectura del tema del SO para el watcher (ms). */
     private static final long POLL_INTERVAL_MS = 1000;
@@ -207,6 +214,72 @@ public final class TitleBarTheme {
                 DWMWA_WINDOW_CORNER_PREFERENCE, value, 4);
         } catch (Throwable ignore) {
             // no-op: Win < 11 conserva puntas cuadradas
+        }
+    }
+
+    /**
+     * Lleva una ventana al frente de todas las demás al lanzarse (feedback
+     * 2026-12-25: al abrirla desde cmd quedaba detrás de cualquier app). El
+     * truco TOPMOST→NOTOPMOST via SetWindowPos fuerza el z-order aunque
+     * SetForegroundWindow esté restringido (process recién lanzado sin input).
+     * minWidth desambigua el título compartido splash/main (main ≥ min).
+     */
+    public static void bringToFront(Stage stage) {
+        if (!com.sun.jna.Platform.isWindows() || stage == null) {
+            return;
+        }
+        String title = stage.getTitle();
+        if (title == null || title.isEmpty()) {
+            return;
+        }
+        stage.toFront();
+        stage.requestFocus();
+        int minWidth = (int) Math.max(0, stage.getMinWidth());
+        Platform.runLater(() -> frontWithRetry(title, minWidth, 0));
+    }
+
+    private static void frontWithRetry(String title, int minWidth, int attempt) {
+        WinDef.HWND hwnd = findHwndByMinWidth(title, minWidth);
+        if (hwnd != null) {
+            forceForeground(hwnd);
+            return;
+        }
+        if (attempt < MAX_RETRY) {
+            PauseTransition retry = new PauseTransition(Duration.millis(100));
+            retry.setOnFinished(e -> frontWithRetry(title, minWidth, attempt + 1));
+            retry.play();
+        }
+    }
+
+    /** HWND por título, solo si es al menos tan angosta como minWidth. */
+    private static WinDef.HWND findHwndByMinWidth(String title, int minWidth) {
+        try {
+            WinDef.HWND hwnd = User32.INSTANCE.FindWindow(null, title);
+            if (hwnd == null) {
+                return null;
+            }
+            if (minWidth > 0) {
+                WinDef.RECT rect = new WinDef.RECT();
+                if (User32.INSTANCE.GetWindowRect(hwnd, rect)
+                        && (rect.right - rect.left) < minWidth) {
+                    return null; // más angosta (splash) → reintentar
+                }
+            }
+            return hwnd;
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    private static void forceForeground(WinDef.HWND hwnd) {
+        try {
+            User32.INSTANCE.SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0,
+                SWP_NOMOVE | SWP_NOSIZE);
+            User32.INSTANCE.SetWindowPos(hwnd, HWND_NOTOPMOST, 0, 0, 0, 0,
+                SWP_NOMOVE | SWP_NOSIZE);
+            User32.INSTANCE.SetForegroundWindow(hwnd);
+        } catch (Throwable ignore) {
+            // no-op: la ventana queda donde esté (z-order default del SO)
         }
     }
 

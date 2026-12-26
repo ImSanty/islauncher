@@ -175,6 +175,9 @@ public final class AppShell {
         TaskbarProgress.init();
         // Barra de título nativa: seguir el dark/light mode del SO (Windows).
         TitleBarTheme.applyToStage(stage);
+        // Al lanzarse, al frente de las demás apps (feedback 2026-12-25: desde
+        // cmd quedaba detrás de todo). Solo en el arranque, no permanently.
+        TitleBarTheme.bringToFront(stage);
 
         scene.addEventFilter(KeyEvent.KEY_PRESSED, e -> {
             if (e.isControlDown() && e.getCode() == KeyCode.W) {

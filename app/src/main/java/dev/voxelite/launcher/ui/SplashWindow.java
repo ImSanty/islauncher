@@ -87,6 +87,10 @@ public final class SplashWindow {
         // barra → no hereda el frame redondeado; se aplica vía DWM). maxWidth
         // 700 desambigua el título compartido con la ventana principal.
         TitleBarTheme.roundCorners(stage, 700);
+        // El splash/update también va al frente al lanzarse (feedback 2026-12-25:
+        // quedaba detrás de las demás apps). Al abrirse la main aún no existe,
+        // así FindWindow por título devuelve el splash.
+        TitleBarTheme.bringToFront(stage);
 
         // T5.10: fade-in del splash (index.js startAnimation): icon opacity
         // 0→1 en 0.3s a los 100ms; message/author/status 1.5s a los 600ms;
