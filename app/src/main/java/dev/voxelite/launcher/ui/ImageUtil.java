@@ -28,6 +28,12 @@ public final class ImageUtil {
         return new Image(ImageUtil.class.getResource(path).toExternalForm());
     }
 
+    /** Image desde una ruta de disco: "C:/..." no es URL valida para JavaFX
+     *  (unknown protocol c) → se carga via el URI file:// del Path. */
+    public static Image file(String path) {
+        return new Image(java.nio.file.Path.of(path).toUri().toString());
+    }
+
     // rework v4: iconos SVG (lucide, ISC) rasterizados a PNG en resources/icons;
     // cache simple — son estáticos y se comparten entre ImageViews.
     private static final java.util.Map<String, Image> icons =

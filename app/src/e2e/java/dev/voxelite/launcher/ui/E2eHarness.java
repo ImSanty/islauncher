@@ -372,6 +372,13 @@ public final class E2eHarness {
         ui(() -> shell.homePanel.instanceForm().loaderCombo().getSelectionModel().select("NeoForge"));
         Thread.sleep(1500);
         shotWin("Nueva instancia", "form-loader.png");
+        /* Icono desde ruta de disco (ImageUtil.file): "C:/..." como URL cae en
+           unknown protocol c → se verifica el load file:// con un png real. */
+        java.net.URL url = ImageUtil.class.getResource("/images/default/snapshot.png");
+        String iconPath = url == null ? null : new java.io.File(url.toURI()).getAbsolutePath();
+        boolean iconOk = iconPath != null
+            && ui(() -> !ImageUtil.file(iconPath).isError());
+        e2eMarker("icon-file-load=" + iconOk);
         clickFX(shell.homePanel.instanceForm().cancelButton());
         e2eMarker("formshot-done");
     }

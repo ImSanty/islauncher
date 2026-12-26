@@ -444,7 +444,7 @@ public final class InstanceForm {
         clearFieldErrors();
         iconPath = instance.icon();
         if (iconPath != null && !iconPath.isBlank()) {
-            javafx.scene.image.Image image = new javafx.scene.image.Image(iconPath);
+            javafx.scene.image.Image image = ImageUtil.file(iconPath);
             if (image.isError()) {
                 iconPath = null;
             } else {
@@ -663,7 +663,7 @@ public final class InstanceForm {
             return;
         }
         iconPath = file.getAbsolutePath();
-        javafx.scene.image.Image image = new javafx.scene.image.Image(iconPath);
+        javafx.scene.image.Image image = ImageUtil.file(iconPath);
         if (image.isError()) {
             iconHint.getStyleClass().add("form-error");
             iconHint.setText("No se pudo leer la imagen");

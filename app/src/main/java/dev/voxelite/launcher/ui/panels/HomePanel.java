@@ -1305,7 +1305,7 @@ public final class HomePanel implements Panel {
         LocalInstance local = instance.local();
         if (local != null && local.icon() != null && !local.icon().isBlank()) {
             try {
-                javafx.scene.image.Image img = new javafx.scene.image.Image(local.icon());
+                javafx.scene.image.Image img = ImageUtil.file(local.icon());
                 if (!img.isError()) {
                     custom = img;
                 }
@@ -1552,7 +1552,7 @@ public final class HomePanel implements Panel {
         LocalInstance local = instance.local();
         if (local != null && local.icon() != null && !local.icon().isBlank()) {
             try {
-                javafx.scene.image.Image image = new javafx.scene.image.Image(local.icon());
+                javafx.scene.image.Image image = ImageUtil.file(local.icon());
                 if (!image.isError()) {
                     return image;
                 }
