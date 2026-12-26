@@ -15,6 +15,7 @@ import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
 import com.sun.management.OperatingSystemMXBean;
 
+import javafx.animation.PauseTransition;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.image.Image;
@@ -34,6 +35,7 @@ import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.stage.FileChooser;
+import javafx.util.Duration;
 
 import dev.voxelite.launcher.LauncherApp;
 import dev.voxelite.launcher.core.config.RemoteConfig.InstanceEntry;
@@ -1083,7 +1085,7 @@ public final class SettingsPanel implements Panel {
         VBox info = new VBox(8, nameRow, meta);
         HBox.setHgrow(info, Priority.ALWAYS);
         updateButton = styleButton(new Button("Comprobar actualizaciones"), false);
-        updateButton.setOnAction(e -> checkUpdates());
+        updateButton.setOnAction(e -> onUpdateButton());
         HBox card = new HBox(16, tile, info, updateButton);
         card.getStyleClass().add("about-card");
         card.setAlignment(Pos.CENTER_LEFT);
@@ -1091,13 +1093,26 @@ public final class SettingsPanel implements Panel {
     }
 
     private Button updateButton;
+    /** Version hallada por el check manual; no-null deja el boton en estado
+     *  "reiniciar para instalar" (primary verde) hasta que el usuario lo clickea. */
+    private String updateFoundVersion;
+
+    /** Estado del boton: con update pendiente, el click reinicia; si no, check. */
+    private void onUpdateButton() {
+        if (updateFoundVersion != null) {
+            restartForUpdate();
+            return;
+        }
+        checkUpdates();
+    }
 
     /** Check manual (pedido usuario 2026-12-26): el mismo check no-fatal del
-     *  splash. Si hay update, el popup OK reinicia el launcher — al arrancar
-     *  de nuevo el splash chequea e instala (downloadAndInstall desacoplado). */
+     *  splash, SIN popup (pedido usuario: el boton mismo es expresivo):
+     *  "Comprobando..." → sin update "Sin actualizaciones" (vuelve a idle en
+     *  2.5s); con update primary verde "Reiniciar para instalar vX", y el click
+     *  reinicia el launcher (el splash al arrancar chequea e instala). */
     private void checkUpdates() {
         updateButton.setDisable(true);
-        String label = updateButton.getText();
         updateButton.setText("Comprobando...");
         ctx.exec(() -> {
             UpdateChecker.Info info = null;
@@ -1109,17 +1124,19 @@ public final class SettingsPanel implements Panel {
             UpdateChecker.Info found = info;
             ctx.runLater(() -> {
                 updateButton.setDisable(false);
-                updateButton.setText(label);
-                if (found == null) {
-                    shell.popupOpen("Actualizaciones", "No hay actualizaciones disponibles.",
-                        "var(--color)", true, true, false);
-                } else {
-                    shell.popupOpen("Actualizacion disponible",
-                        "Version " + found.version() + " disponible.<br/>"
-                            + "El launcher se reiniciara para instalarla.",
-                        "var(--color)", true, true, false);
-                    shell.popup().okButton().setOnAction(ev -> restartForUpdate());
+                if (found != null) {
+                    updateFoundVersion = found.version();
+                    applyButtonStyle(updateButton, true);
+                    updateButton.setText("Reiniciar para instalar v" + found.version());
+                    return;
                 }
+                updateButton.setText("Sin actualizaciones");
+                PauseTransition back = new PauseTransition(Duration.seconds(2.5));
+                back.setOnFinished(e -> {
+                    updateButton.setText("Comprobar actualizaciones");
+                    applyButtonStyle(updateButton, false);
+                });
+                back.play();
             });
         });
     }
@@ -1133,8 +1150,6 @@ public final class SettingsPanel implements Panel {
                 new ProcessBuilder(exe).start();
             } catch (Exception e) {
                 ctx.launcherLog.error("update: no se pudo relanzar el launcher (" + e.getMessage() + ")");
-                ctx.runLater(() -> shell.popupOpen("Error",
-                    "No se pudo reiniciar el launcher; cerralo y reabrilo.", "red", true, true, false));
                 return;
             }
             ctx.runLater(() -> System.exit(0));
@@ -1178,6 +1193,13 @@ public final class SettingsPanel implements Panel {
      */
     private static Button styleButton(Button b, boolean primary) {
         b.getStyleClass().add("settings-btn");
+        applyButtonStyle(b, primary);
+        return b;
+    }
+
+    /** Solo el style inline (la clase settings-btn ya va en styleButton): el
+     *  boton de update cambia de variante en runtime (ghost ↔ primary). */
+    private static void applyButtonStyle(Button b, boolean primary) {
         b.setStyle((primary
             ? "-fx-background-color: #0dd166; -fx-text-fill: #f5f5f5;"
             : "-fx-background-color: -surface; -fx-text-fill: #f5f5f5;"
@@ -1185,7 +1207,6 @@ public final class SettingsPanel implements Panel {
             + "-fx-background-radius: 10; -fx-border-radius: 10;"
             + "-fx-font-size: 14px; -fx-font-weight: bold;"
             + "-fx-padding: 0 18; -fx-min-height: 38; -fx-cursor: hand;");
-        return b;
     }
 
     /** Fila del sidebar: icono SVG + label (fallback text-only si el SVG falla). */

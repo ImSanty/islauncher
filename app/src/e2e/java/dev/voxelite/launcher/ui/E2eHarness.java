@@ -108,14 +108,14 @@ public final class E2eHarness {
             clickFX(shell.settingsPanel.navItemById("credits"));
             Thread.sleep(600);
             shotWin("Configuración", "13-settings-credits.png");
-            /* check manual (2026-12-26): en dev el check devuelve null → popup
-               "No hay actualizaciones"; se captura el popup + el boton. */
+            /* check manual (2026-12-26): sin popup — en dev el check devuelve
+               null → el boton pasa a "Sin actualizaciones" por 2.5s. */
             clickFX(shell.settingsPanel.updateButton());
-            if (waitFor(() -> ui(() -> shell.popup().showing()), 8000)) {
-                Thread.sleep(400);
-                shotWin("Actualizacion", "15-update-popup.png");
+            if (waitFor(() -> ui(() -> "Sin actualizaciones"
+                    .equals(shell.settingsPanel.updateButton().getText())), 8000)) {
+                Thread.sleep(300);
+                shotWin("Configuración", "15-update-noupdate.png");
             }
-            ui(() -> shell.popupClose());
         }
         e2eMarker("aboutshot-ok");
     }
